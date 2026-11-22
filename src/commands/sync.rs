@@ -242,6 +242,68 @@ pub async fn sync_source(
     result
 }
 
+/// What [`upsert_calendar`] does with a calendar it has not seen before.
+#[derive(Clone, Copy)]
+enum NewCalendar {
+    /// What the source says ([`new_calendars_sync`]): a sync.
+    SourceSetting,
+    /// Unsynced whatever the source says: a listing for review.
+    Unsynced,
+}
+
+/// List a CalDAV source's calendars into the cache without fetching any
+/// event, for its owner to review. Calendars already known keep their
+/// setting; a new one starts unsynced even when the source syncs calendars
+/// found later, since the listing may be of an account just connected (a
+/// source pointed elsewhere on its edit page). Returns the number of
+/// calendars listed.
+pub async fn discover_caldav_calendars(
+    pool: &SqlitePool,
+    client: &CaldavClient,
+    source_id: &str,
+) -> Result<usize> {
+    let principal = client.discover_principal().await?;
+    let calendar_home = client.discover_calendar_home(&principal).await?;
+    let calendars = client.list_calendars(&calendar_home).await?;
+    for cal_info in &calendars {
+        upsert_calendar(pool, source_id, cal_info, NewCalendar::Unsynced).await?;
+    }
+    Ok(calendars.len())
+}
+
+/// Whether a calendar `source_id` lists for the first time starts synced.
+/// Only if its owner said so (`sync_new_calendars`, which only the calendar
+/// picker and `calrs source calendars --sync-new` turn on, so never before
+/// the owner has set the source up), or if the admin manages the source
+/// (Exchange through the service account), whose calendars always synced
+/// on their own. A source that is gone answers `false`.
+async fn new_calendars_sync(pool: &SqlitePool, source_id: &str) -> bool {
+    sqlx::query_scalar::<_, bool>(
+        "SELECT sync_new_calendars = 1 OR managed = 1 FROM caldav_sources WHERE id = ?",
+    )
+    .bind(source_id)
+    .fetch_optional(pool)
+    .await
+    .ok()
+    .flatten()
+    .unwrap_or(false)
+}
+
+/// Set what `source_id` does with calendars it lists for the first time
+/// from now on (see [`new_calendars_sync`]).
+pub(crate) async fn set_sync_new_calendars(
+    pool: &SqlitePool,
+    source_id: &str,
+    enabled: bool,
+) -> Result<()> {
+    sqlx::query("UPDATE caldav_sources SET sync_new_calendars = ? WHERE id = ?")
+        .bind(enabled)
+        .bind(source_id)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
 /// Turn the calendars that failed during a sync into the sync's error.
 fn calendar_failures_result(failures: &[String]) -> Result<()> {
     if failures.is_empty() {
@@ -271,7 +333,7 @@ async fn sync_caldav_calendars(
     for cal_info in &calendars {
         // Upsert calendar and get stored state
         let (cal_id, stored_ctag, stored_sync_token, sync_enabled) =
-            upsert_calendar(pool, source_id, cal_info).await?;
+            upsert_calendar(pool, source_id, cal_info, NewCalendar::SourceSetting).await?;
         let generation = calendar_generation(pool, &cal_id).await;
 
         let cal_label = cal_info.display_name.as_deref().unwrap_or(&cal_info.href);
@@ -950,12 +1012,20 @@ async fn sync_ews_calendars(
             cal.display_name = Some(crate::ews::global::neutral_calendar_name(n));
         }
     }
-    let not_synced: Vec<String> =
-        sqlx::query_scalar("SELECT href FROM calendars WHERE source_id = ? AND sync_enabled = 0")
-            .bind(source_id)
-            .fetch_all(pool)
-            .await
-            .unwrap_or_default();
+    // Only folders that are turned on are fetched. A folder listed for the
+    // first time is fetched only if it will be created synced below (see
+    // `upsert_calendar_provider`), so an unsynced one is not fetched, not
+    // even once.
+    let known: std::collections::HashMap<String, bool> = sqlx::query_as::<_, (String, bool)>(
+        "SELECT href, sync_enabled FROM calendars WHERE source_id = ?",
+    )
+    .bind(source_id)
+    .fetch_all(pool)
+    .await
+    .unwrap_or_default()
+    .into_iter()
+    .collect();
+    let new_synced = new_calendars_sync(pool, source_id).await;
     // A source that has no calendar yet is meeting its mailbox for the first
     // time (or again, after `forget_mailbox`): the moment to pick where
     // bookings go.
@@ -976,13 +1046,14 @@ async fn sync_ews_calendars(
 
     let mut fetched = Vec::with_capacity(calendars.len());
     for cal_info in &calendars {
-        if not_synced.contains(&cal_info.id) {
+        let fetch = known.get(&cal_info.id).copied().unwrap_or(new_synced);
+        if !fetch {
             fetched.push(None);
-            continue;
+        } else {
+            fetched.push(Some(
+                provider.fetch_events_since(&cal_info.id, &since_iso).await,
+            ));
         }
-        fetched.push(Some(
-            provider.fetch_events_since(&cal_info.id, &since_iso).await,
-        ));
     }
     let default_href = if first_discovery {
         default_write_calendar(pool, provider, source_id, &calendars).await
@@ -2084,11 +2155,11 @@ async fn upsert_calendar_provider(
         }
         None => {
             let id = Uuid::new_v4().to_string();
-            // Someone else's calendar does not make the user busy until they
-            // say so: a colleague's meetings are not the host's. Only the
-            // first discovery decides; the user's later choice stands.
+            // Listed, not synced, unless the owner chose to sync calendars
+            // found later or the admin manages the source.
+            let sync_enabled = new_calendars_sync(pool, source_id).await;
             sqlx::query(
-                "INSERT INTO calendars (id, source_id, href, display_name, color, ctag, is_busy, read_only) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO calendars (id, source_id, href, display_name, color, ctag, is_busy, read_only, sync_enabled) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             )
             .bind(&id)
             .bind(source_id)
@@ -2098,9 +2169,10 @@ async fn upsert_calendar_provider(
             .bind(&cal_info.change_marker)
             .bind(!cal_info.shared)
             .bind(cal_info.read_only)
+            .bind(sync_enabled)
             .execute(pool)
             .await?;
-            Ok((id, None, None, true))
+            Ok((id, None, None, sync_enabled))
         }
     }
 }
@@ -2222,11 +2294,14 @@ async fn upsert_provider_events(
 // --- Helper functions ---
 
 /// Upsert a calendar record and return (cal_id, stored_ctag,
-/// stored_sync_token, sync_enabled)
+/// stored_sync_token, sync_enabled). A new calendar starts with
+/// `sync_new`, unsynced unless its owner chose to sync calendars
+/// found later.
 async fn upsert_calendar(
     pool: &SqlitePool,
     source_id: &str,
     cal_info: &crate::caldav::CalendarInfo,
+    sync_new: NewCalendar,
 ) -> Result<(String, Option<String>, Option<String>, bool)> {
     let existing: Option<(String, Option<String>, Option<String>, bool)> = sqlx::query_as(
         "SELECT id, ctag, sync_token, sync_enabled FROM calendars WHERE source_id = ? AND href = ?",
@@ -2249,18 +2324,26 @@ async fn upsert_calendar(
         }
         None => {
             let id = Uuid::new_v4().to_string();
+            let sync_enabled = match sync_new {
+                NewCalendar::SourceSetting => new_calendars_sync(pool, source_id).await,
+                NewCalendar::Unsynced => false,
+            };
+            // No ctag yet: none of its events has been fetched. The sync
+            // stores it after the first fetch (`update_calendar_sync_state`).
+            // Stored now, a calendar listed by discovery would look
+            // unchanged to the next sync and stay empty.
             sqlx::query(
-                "INSERT INTO calendars (id, source_id, href, display_name, color, ctag) VALUES (?, ?, ?, ?, ?, ?)",
+                "INSERT INTO calendars (id, source_id, href, display_name, color, sync_enabled) VALUES (?, ?, ?, ?, ?, ?)",
             )
             .bind(&id)
             .bind(source_id)
             .bind(&cal_info.href)
             .bind(&cal_info.display_name)
             .bind(&cal_info.color)
-            .bind(&cal_info.ctag)
+            .bind(sync_enabled)
             .execute(pool)
             .await?;
-            Ok((id, None, None, true))
+            Ok((id, None, None, sync_enabled))
         }
     }
 }
@@ -3048,7 +3131,10 @@ mod tests {
             .bind(&account_id).bind(&user_id).execute(pool).await.unwrap();
         sqlx::query("INSERT INTO event_types (id, account_id, slug, title, duration_min) VALUES (?, ?, 'intro', 'Intro', 30)")
             .bind(&et_id).bind(&account_id).execute(pool).await.unwrap();
-        sqlx::query("INSERT INTO caldav_sources (id, account_id, name, url, username, write_calendar_href) VALUES (?, ?, 'test', 'https://dav.example.com/', 'user', '/calendars/host/default/')")
+        // A source its owner has set up with calendars found later synced,
+        // which is how every source behaved before the selection. Tests of
+        // a new source turn `sync_new_calendars` off themselves.
+        sqlx::query("INSERT INTO caldav_sources (id, account_id, name, url, username, write_calendar_href, sync_new_calendars) VALUES (?, ?, 'test', 'https://dav.example.com/', 'user', '/calendars/host/default/', 1)")
             .bind(&source_id).bind(&account_id).execute(pool).await.unwrap();
 
         (source_id, et_id)
@@ -4000,7 +4086,8 @@ END:VCALENDAR
             .execute(pool).await.unwrap();
         sqlx::query("INSERT INTO event_types (id, account_id, slug, title, duration_min) VALUES (?, ?, 'intro', 'Intro', 30)")
             .bind(&event_type).bind(&account).execute(pool).await.unwrap();
-        sqlx::query("INSERT INTO caldav_sources (id, account_id, name, url, username, write_calendar_href, provider_type) VALUES (?, ?, 'Provider', 'https://example.com/', 'host', 'write', ?)")
+        // Set up, with calendars found later synced (see `seed_fixtures`).
+        sqlx::query("INSERT INTO caldav_sources (id, account_id, name, url, username, write_calendar_href, provider_type, sync_new_calendars) VALUES (?, ?, 'Provider', 'https://example.com/', 'host', 'write', ?, 1)")
             .bind(&source).bind(&account).bind(kind).execute(pool).await.unwrap();
         let (calendar, _, _, _) =
             upsert_calendar_provider(pool, &source, &snapshot_provider("write").calendar)
@@ -6138,6 +6225,205 @@ END:VCALENDAR
         );
     }
 
+    /// The first sync of a new source (calendars found later not synced,
+    /// the default) lists its calendars, all unsynced, without a single
+    /// REPORT, then syncs only what its owner turns on.
+    #[tokio::test]
+    async fn a_new_source_lists_its_calendars_without_fetching_any() {
+        let pool = setup_test_db().await;
+        let (source_id, _) = seed_fixtures(&pool).await;
+        set_sync_new_calendars(&pool, &source_id, false)
+            .await
+            .unwrap();
+        let key = [0u8; 32];
+        let (base, requests) = spawn_two_calendar_dav().await;
+        let client = CaldavClient::new(&base, "user", "pw");
+
+        sync_source(&pool, &key, &client, &source_id).await.unwrap();
+        let seen = requests.lock().unwrap().clone();
+        assert!(
+            !seen.iter().any(|r| r.starts_with("REPORT")),
+            "the first sync fetched events: {seen:?}"
+        );
+        let off: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM calendars WHERE source_id = ? AND sync_enabled = 0",
+        )
+        .bind(&source_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(off, 2, "both calendars are listed unsynced");
+
+        let mine: String = sqlx::query_scalar(
+            "SELECT id FROM calendars WHERE source_id = ? AND href = '/cals/mine/'",
+        )
+        .bind(&source_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        set_calendar_sync_enabled(&pool, &source_id, &mine, true)
+            .await
+            .unwrap();
+        requests.lock().unwrap().clear();
+        sync_source(&pool, &key, &client, &source_id).await.unwrap();
+        let seen = requests.lock().unwrap().clone();
+        assert!(seen.iter().any(|r| r.starts_with("REPORT /cals/mine")));
+        assert!(
+            !seen.iter().any(|r| r.contains("/cals/colleague")),
+            "the calendar left off was requested: {seen:?}"
+        );
+        assert_eq!(
+            calendar_event_count(&pool, &source_id, "/cals/mine/").await,
+            1
+        );
+    }
+
+    /// A calendar listed by `--discover` and then turned on has no event
+    /// yet, so the next sync fetches it even though its ctag has not changed
+    /// since the listing.
+    #[tokio::test]
+    async fn a_calendar_listed_by_discovery_is_fetched_by_the_next_sync() {
+        let pool = setup_test_db().await;
+        let (source_id, _) = seed_fixtures(&pool).await;
+        let key = [0u8; 32];
+        let (base, requests) = spawn_two_calendar_dav().await;
+        let client = CaldavClient::new(&base, "user", "pw");
+
+        assert_eq!(
+            discover_caldav_calendars(&pool, &client, &source_id)
+                .await
+                .unwrap(),
+            2
+        );
+        let mine: String = sqlx::query_scalar(
+            "SELECT id FROM calendars WHERE source_id = ? AND href = '/cals/mine/'",
+        )
+        .bind(&source_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        set_calendar_sync_enabled(&pool, &source_id, &mine, true)
+            .await
+            .unwrap();
+        requests.lock().unwrap().clear();
+        sync_source(&pool, &key, &client, &source_id).await.unwrap();
+        let seen = requests.lock().unwrap().clone();
+        assert!(
+            seen.iter().any(|r| r.starts_with("REPORT /cals/mine")),
+            "the listed calendar was skipped as unchanged: {seen:?}"
+        );
+        assert_eq!(
+            calendar_event_count(&pool, &source_id, "/cals/mine/").await,
+            1
+        );
+    }
+
+    /// A sync lists a calendar the source shows for the first time but
+    /// never fetches it; calendars already known keep their own setting.
+    #[tokio::test]
+    async fn a_calendar_found_by_a_sync_is_listed_but_not_fetched() {
+        let pool = setup_test_db().await;
+        let (source_id, _) = seed_fixtures(&pool).await;
+        set_sync_new_calendars(&pool, &source_id, false)
+            .await
+            .unwrap();
+        let key = [0u8; 32];
+        let (base, requests) = spawn_two_calendar_dav().await;
+        let client = CaldavClient::new(&base, "user", "pw");
+        // `/cals/mine/` is known and synced; `/cals/colleague/` is new.
+        sqlx::query("INSERT INTO calendars (id, source_id, href, display_name) VALUES ('known', ?, '/cals/mine/', 'Mine')")
+            .bind(&source_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        sync_source(&pool, &key, &client, &source_id).await.unwrap();
+        let seen = requests.lock().unwrap().clone();
+        assert!(seen.iter().any(|r| r.starts_with("REPORT /cals/mine")));
+        assert!(
+            !seen.iter().any(|r| r.starts_with("REPORT /cals/colleague")),
+            "the new calendar was fetched: {seen:?}"
+        );
+        let colleague_synced: bool = sqlx::query_scalar(
+            "SELECT sync_enabled FROM calendars WHERE source_id = ? AND href = '/cals/colleague/'",
+        )
+        .bind(&source_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert!(!colleague_synced);
+    }
+
+    /// Once the owner chose to sync calendars found later, a sync creates
+    /// one synced and fetches it at once.
+    #[tokio::test]
+    async fn calendars_found_later_follow_the_owners_choice() {
+        let pool = setup_test_db().await;
+        let (source_id, _) = seed_fixtures(&pool).await;
+        let key = [0u8; 32];
+        let (base, requests) = spawn_two_calendar_dav().await;
+        let client = CaldavClient::new(&base, "user", "pw");
+        sqlx::query("INSERT INTO calendars (id, source_id, href, display_name) VALUES ('known', ?, '/cals/mine/', 'Mine')")
+            .bind(&source_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        set_sync_new_calendars(&pool, &source_id, true)
+            .await
+            .unwrap();
+
+        sync_source(&pool, &key, &client, &source_id).await.unwrap();
+        let seen = requests.lock().unwrap().clone();
+        assert!(
+            seen.iter().any(|r| r.starts_with("REPORT /cals/colleague")),
+            "the new calendar was not fetched: {seen:?}"
+        );
+        let colleague_synced: bool = sqlx::query_scalar(
+            "SELECT sync_enabled FROM calendars WHERE source_id = ? AND href = '/cals/colleague/'",
+        )
+        .bind(&source_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert!(colleague_synced);
+    }
+
+    /// A listing for review (`--discover`, a source pointed at another
+    /// account) creates its new calendars unsynced even when the source
+    /// syncs calendars found later.
+    #[tokio::test]
+    async fn a_listing_for_review_never_turns_a_calendar_on() {
+        let pool = setup_test_db().await;
+        let (source_id, _) = seed_fixtures(&pool).await;
+        let (base, _) = spawn_two_calendar_dav().await;
+        let client = CaldavClient::new(&base, "user", "pw");
+        set_sync_new_calendars(&pool, &source_id, true)
+            .await
+            .unwrap();
+
+        assert_eq!(
+            discover_caldav_calendars(&pool, &client, &source_id)
+                .await
+                .unwrap(),
+            2
+        );
+        let on: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM calendars WHERE source_id = ? AND sync_enabled = 1",
+        )
+        .bind(&source_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(on, 0);
+        let sync_new: bool =
+            sqlx::query_scalar("SELECT sync_new_calendars FROM caldav_sources WHERE id = ?")
+                .bind(&source_id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert!(sync_new, "the listing leaves the owner's choice alone");
+    }
+
     #[tokio::test]
     async fn caldav_sync_never_fetches_a_calendar_that_is_not_synced() {
         let pool = setup_test_db().await;
@@ -6146,7 +6432,8 @@ END:VCALENDAR
         let (base, requests) = spawn_two_calendar_dav().await;
         let client = CaldavClient::new(&base, "user", "pw");
 
-        // First sync: both calendars are discovered, synced by default.
+        // First sync: both calendars are discovered, synced as the source
+        // syncs calendars found later.
         sync_source(&pool, &key, &client, &source_id).await.unwrap();
         assert!(requests
             .lock()
@@ -6455,7 +6742,9 @@ END:VCALENDAR
         let pool = setup_test_db().await;
         let (source_id, _) = seed_fixtures(&pool).await;
         let key = [0u8; 32];
-        sqlx::query("INSERT INTO calendars (id, source_id, href, display_name, sync_enabled) VALUES (?, ?, 'colleague', 'colleague', 0)")
+        sqlx::query("INSERT INTO calendars (id, source_id, href, display_name, sync_enabled) VALUES (?, ?, 'colleague', 'colleague', 0), (?, ?, 'mine', 'mine', 1)")
+            .bind(Uuid::new_v4().to_string())
+            .bind(&source_id)
             .bind(Uuid::new_v4().to_string())
             .bind(&source_id)
             .execute(&pool)
@@ -6468,5 +6757,126 @@ END:VCALENDAR
             .unwrap();
 
         assert_eq!(*provider.0.lock().unwrap(), vec!["mine".to_string()]);
+    }
+
+    /// The first sync of a Graph (or EWS-through-the-trait) source lists its
+    /// calendars, all unsynced, and fetches none of them.
+    #[tokio::test]
+    async fn provider_sync_never_fetches_a_new_calendar() {
+        let pool = setup_test_db().await;
+        let (source_id, _) = seed_fixtures(&pool).await;
+        set_sync_new_calendars(&pool, &source_id, false)
+            .await
+            .unwrap();
+        let key = [0u8; 32];
+        let provider = TwoFolderProvider(Default::default());
+
+        sync_provider_source(&pool, &key, &provider, &source_id)
+            .await
+            .unwrap();
+
+        assert!(provider.0.lock().unwrap().is_empty());
+        let synced: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM calendars WHERE source_id = ? AND sync_enabled = 1",
+        )
+        .bind(&source_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let listed: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM calendars WHERE source_id = ?")
+            .bind(&source_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!((listed, synced), (2, 0));
+    }
+
+    /// A source the admin manages keeps its old rule: the folders its
+    /// mailbox lists for the first time are synced and fetched at once.
+    #[tokio::test]
+    async fn a_managed_ews_source_still_syncs_new_folders() {
+        let pool = setup_test_db().await;
+        let (source_id, _) = seed_fixtures(&pool).await;
+        let key = [0u8; 32];
+        sqlx::query("UPDATE caldav_sources SET managed = 1 WHERE id = ?")
+            .bind(&source_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let provider = TwoFolderProvider(Default::default());
+
+        sync_ews_source(&pool, &key, &provider, &source_id)
+            .await
+            .unwrap();
+
+        let mut fetched = provider.0.lock().unwrap().clone();
+        fetched.sort();
+        assert_eq!(fetched, ["colleague", "mine"]);
+        let synced: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM calendars WHERE source_id = ? AND sync_enabled = 1",
+        )
+        .bind(&source_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(synced, 2);
+    }
+
+    /// With calendars found later turned on, a folder the mailbox lists for
+    /// the first time is created synced and fetched.
+    #[tokio::test]
+    async fn ews_sync_fetches_a_new_folder_when_the_owner_chose_so() {
+        let pool = setup_test_db().await;
+        let (source_id, _) = seed_fixtures(&pool).await;
+        let key = [0u8; 32];
+        sqlx::query("INSERT INTO calendars (id, source_id, href, display_name, sync_enabled) VALUES (?, ?, 'mine', 'mine', 0)")
+            .bind(Uuid::new_v4().to_string())
+            .bind(&source_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        set_sync_new_calendars(&pool, &source_id, true)
+            .await
+            .unwrap();
+        let provider = TwoFolderProvider(Default::default());
+
+        sync_ews_source(&pool, &key, &provider, &source_id)
+            .await
+            .unwrap();
+
+        assert_eq!(*provider.0.lock().unwrap(), vec!["colleague".to_string()]);
+    }
+
+    /// A folder the mailbox lists for the first time is created unsynced and
+    /// not fetched, not even once.
+    #[tokio::test]
+    async fn ews_sync_never_fetches_a_new_folder() {
+        let pool = setup_test_db().await;
+        let (source_id, _) = seed_fixtures(&pool).await;
+        set_sync_new_calendars(&pool, &source_id, false)
+            .await
+            .unwrap();
+        let key = [0u8; 32];
+        sqlx::query("INSERT INTO calendars (id, source_id, href, display_name, sync_enabled) VALUES (?, ?, 'mine', 'mine', 1)")
+            .bind(Uuid::new_v4().to_string())
+            .bind(&source_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let provider = TwoFolderProvider(Default::default());
+
+        sync_ews_source(&pool, &key, &provider, &source_id)
+            .await
+            .unwrap();
+
+        assert_eq!(*provider.0.lock().unwrap(), vec!["mine".to_string()]);
+        let colleague_synced: bool = sqlx::query_scalar(
+            "SELECT sync_enabled FROM calendars WHERE source_id = ? AND href = 'colleague'",
+        )
+        .bind(&source_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert!(!colleague_synced);
     }
 }

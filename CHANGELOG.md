@@ -204,6 +204,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Added
+
+- **No calendar is synced before its owner turns it on** (#324 follow-up) - Adding a source used to sync every calendar the server listed at once, so a Kerio Connect account fetched all its colleagues' calendars before their owner could turn them off. Now every calendar a source lists for the first time starts unsynced, for CalDAV, Google, Exchange and Microsoft 365 alike, and nothing is fetched from it until its owner checks it. A source added from the dashboard lists its calendars and opens the selection with none checked, on the edit page for a password source and on the **Calendars** page for Google and Microsoft; **Save and sync** runs the first sync on the chosen calendars only, then goes on to the write calendar setup as before. A source left without saving syncs nothing, and the sources page says so. A calendar that appears later, such as a newly shared one, shows up unchecked too, unless the owner checks **Also sync calendars that appear on this source later** on the selection (off by default, and only applied once the selection is saved). Exchange sources managed by the admin keep syncing their calendars on their own. Calendars of existing sources keep their setting; calendars they list from now on start unsynced. CLI: `calrs source calendars <source> --discover` reads a CalDAV source's calendar list without fetching events, and `--sync-new <true|false>` sets the choice for calendars found later. Migration `20261109160000_source_sync_new_calendars`.
+
 ## [2.0.0] - 2026-11-20
 
 **calrs 2.0 is final.** It is rc.4 plus one fix, after four betas and four release candidates tested on real instances.

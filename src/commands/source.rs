@@ -90,6 +90,14 @@ pub enum SourceCommands {
         /// href or display name; repeatable)
         #[arg(long)]
         disable: Vec<String>,
+        /// CalDAV only: read the calendar list from the server again,
+        /// without fetching any event
+        #[arg(long)]
+        discover: bool,
+        /// Whether calendars the source lists later start synced (true) or
+        /// not (false, the default)
+        #[arg(long, value_name = "BOOL")]
+        sync_new: Option<bool>,
     },
 }
 
@@ -305,6 +313,17 @@ pub async fn run(pool: &SqlitePool, key: &[u8; 32], cmd: SourceCommands) -> Resu
                 factory::label(&provider),
                 &id[..8]
             );
+
+            // No calendar of a source is synced before its owner turns it on.
+            println!(
+                "No calendar is synced yet. List them with `calrs sync`{}, then pick them with:",
+                if provider == factory::kinds::CALDAV {
+                    format!(" or `calrs source calendars {} --discover`", &id[..8])
+                } else {
+                    String::new()
+                }
+            );
+            println!("  calrs source calendars {} --enable <calendar>", &id[..8]);
         }
         SourceCommands::List => {
             let sources: Vec<(String, String, String, String, Option<String>, String)> =
@@ -442,19 +461,73 @@ pub async fn run(pool: &SqlitePool, key: &[u8; 32], cmd: SourceCommands) -> Resu
             id,
             enable,
             disable,
+            discover,
+            sync_new,
         } => {
             let source_id = resolve_source_id(pool, &id).await?;
-            let (source_name,): (String,) =
-                sqlx::query_as("SELECT name FROM caldav_sources WHERE id = ?")
-                    .bind(&source_id)
-                    .fetch_one(pool)
-                    .await?;
+            #[allow(clippy::type_complexity)]
+            let (
+                source_name,
+                url,
+                username,
+                password_enc,
+                auth_type,
+                access_token_enc,
+                token_expires_at,
+                provider_type,
+            ): (
+                String,
+                String,
+                String,
+                Option<String>,
+                String,
+                Option<String>,
+                Option<String>,
+                String,
+            ) = sqlx::query_as(
+                "SELECT name, url, username, password_enc, auth_type, access_token_enc, \
+                     token_expires_at, provider_type FROM caldav_sources WHERE id = ?",
+            )
+            .bind(&source_id)
+            .fetch_one(pool)
+            .await?;
+
+            if discover {
+                if provider_type != factory::kinds::CALDAV {
+                    bail!("--discover works with CalDAV sources only; run `calrs sync` instead");
+                }
+                let client = crate::oauth2_caldav::build_client_for_source(
+                    pool,
+                    key,
+                    &source_id,
+                    &url,
+                    &auth_type,
+                    &username,
+                    password_enc.as_deref(),
+                    access_token_enc.as_deref(),
+                    token_expires_at.as_deref(),
+                )
+                .await?;
+                crate::commands::sync::discover_caldav_calendars(pool, &client, &source_id).await?;
+            }
 
             let calendars = list_source_calendars(pool, &source_id).await?;
             if calendars.is_empty() {
+                if !enable.is_empty() || !disable.is_empty() {
+                    bail!(
+                        "'{}' has no calendars yet, so none can be enabled or disabled",
+                        source_name
+                    );
+                }
+                if let Some(sync_new) = sync_new {
+                    crate::commands::sync::set_sync_new_calendars(pool, &source_id, sync_new)
+                        .await?;
+                }
                 println!(
-                    "No calendars discovered for '{}' yet. Run `calrs sync` first.",
-                    source_name
+                    "No calendars discovered for '{}' yet. Run `calrs source calendars {} --discover` \
+                     to list them without syncing, or `calrs sync`.",
+                    source_name,
+                    &source_id[..8.min(source_id.len())]
                 );
                 return Ok(());
             }
@@ -466,6 +539,11 @@ pub async fn run(pool: &SqlitePool, key: &[u8; 32], cmd: SourceCommands) -> Resu
             }
             for wanted in &disable {
                 changes.push((find_calendar(&calendars, wanted)?.to_string(), false));
+            }
+            // Stored only once every name has resolved, so a typo changes
+            // nothing.
+            if let Some(sync_new) = sync_new {
+                crate::commands::sync::set_sync_new_calendars(pool, &source_id, sync_new).await?;
             }
             for (calendar_id, enabled) in &changes {
                 crate::commands::sync::set_calendar_sync_enabled(
@@ -493,6 +571,20 @@ pub async fn run(pool: &SqlitePool, key: &[u8; 32], cmd: SourceCommands) -> Resu
                 })
                 .collect();
             println!("{}", Table::new(rows));
+            let syncs_new: bool = sqlx::query_scalar(
+                "SELECT sync_new_calendars = 1 OR managed = 1 FROM caldav_sources WHERE id = ?",
+            )
+            .bind(&source_id)
+            .fetch_one(pool)
+            .await?;
+            println!(
+                "  Calendars found later: {}",
+                if syncs_new {
+                    "synced"
+                } else {
+                    "not synced (turn on with --sync-new true)"
+                }
+            );
             if changes.iter().any(|(_, enabled)| *enabled) {
                 println!(
                     "{}",
@@ -774,6 +866,8 @@ mod tests {
                 id: "ab".to_string(),
                 enable: vec![],
                 disable: vec![],
+                discover: false,
+                sync_new: None,
             },
         )
         .await
@@ -828,5 +922,50 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(left, ["ab34-two"]);
+    }
+
+    /// `--sync-new` with a calendar name that does not resolve fails and
+    /// leaves the source's setting as it was.
+    #[tokio::test]
+    async fn a_typo_in_a_calendar_name_keeps_the_sync_new_setting() {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(SqliteConnectOptions::from_str("sqlite::memory:").unwrap())
+            .await
+            .unwrap();
+        crate::db::migrate(&pool).await.unwrap();
+        sqlx::query("INSERT INTO accounts (id, name, email, timezone) VALUES ('acc', 'A', 'a@example.com', 'UTC')")
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO caldav_sources (id, account_id, name, url, username) VALUES ('src-1', 'acc', 'Kerio', 'https://dav.example.com/', 'u')")
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO calendars (id, source_id, href, display_name, sync_enabled) VALUES ('cal-1', 'src-1', '/cals/mine/', 'Mine', 0)")
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        assert!(run(
+            &pool,
+            &[0u8; 32],
+            SourceCommands::Calendars {
+                id: "src-1".to_string(),
+                enable: vec!["DoesNotExist".to_string()],
+                disable: vec![],
+                discover: false,
+                sync_new: Some(true),
+            },
+        )
+        .await
+        .is_err());
+
+        let sync_new: bool =
+            sqlx::query_scalar("SELECT sync_new_calendars FROM caldav_sources WHERE id = 'src-1'")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert!(!sync_new, "the failed command must not store --sync-new");
     }
 }
