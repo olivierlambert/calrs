@@ -39,6 +39,11 @@ pub enum EventTypeCommands {
         #[arg(long, value_parser = parse_cli_date)]
         bookable_until: Option<NaiveDate>,
     },
+    /// Show, set or clear the organizer override for an event type
+    Organizer {
+        #[command(subcommand)]
+        command: EventTypeOrganizerCommands,
+    },
     /// List event types
     List,
     /// Show available slots for an event type
@@ -50,6 +55,129 @@ pub enum EventTypeCommands {
         #[arg(long, default_value = "7")]
         days: i32,
     },
+}
+
+/// Subcommands of `calrs event-type organizer`.
+#[derive(Debug, Subcommand)]
+pub enum EventTypeOrganizerCommands {
+    /// Show the organizer override for an event type
+    Show {
+        /// Event type slug
+        slug: String,
+    },
+    /// Set the organizer override (email; optional display name)
+    Set {
+        /// Event type slug
+        slug: String,
+        /// Organizer email address (must belong to a local user)
+        email: String,
+        /// Organizer display name (defaults to the user's name)
+        #[arg(long)]
+        name: Option<String>,
+    },
+    /// Clear the organizer override (restore roster-first behaviour)
+    Clear {
+        /// Event type slug
+        slug: String,
+    },
+}
+
+/// Resolve an event type by slug for the organizer subcommands. A slug is
+/// not guaranteed unique (personal and team event types may share one), so an
+/// ambiguous match is refused rather than guessed.
+async fn resolve_event_type_id(pool: &SqlitePool, slug: &str) -> Result<String> {
+    let ids: Vec<String> = sqlx::query_scalar(
+        "SELECT id FROM event_types WHERE slug = ? ORDER BY created_at",
+    )
+    .bind(slug)
+    .fetch_all(pool)
+    .await?;
+    match ids.len() {
+        0 => anyhow::bail!("No event type with slug '{}'", slug),
+        1 => Ok(ids.into_iter().next().unwrap()),
+        n => anyhow::bail!(
+            "Slug '{}' is ambiguous ({n} event types share it); pass a unique id instead",
+            slug
+        ),
+    }
+}
+
+async fn run_organizer(pool: &SqlitePool, cmd: EventTypeOrganizerCommands) -> Result<()> {
+    match cmd {
+        EventTypeOrganizerCommands::Show { slug } => {
+            let id = resolve_event_type_id(pool, &slug).await?;
+            let row: Option<(Option<String>, Option<String>)> = sqlx::query_as(
+                "SELECT organizer_override_email, organizer_override_name FROM event_types WHERE id = ?",
+            )
+            .bind(&id)
+            .fetch_optional(pool)
+            .await?;
+            match row {
+                Some((Some(email), name)) => {
+                    println!("Event type: {} ({})", slug, &id);
+                    println!("Organizer email: {}", email);
+                    println!(
+                        "Organizer name:  {}",
+                        name.filter(|n| !n.trim().is_empty()).unwrap_or_else(|| "(default — user's name)".to_string())
+                    );
+                }
+                _ => println!("No organizer override set for event type '{}' (roster-first).", slug),
+            }
+        }
+        EventTypeOrganizerCommands::Set { slug, email, name } => {
+            let email = email.trim().to_string();
+            if email.is_empty() {
+                anyhow::bail!("Organizer email must not be empty");
+            }
+            // The override must reference a local enabled user: it is the
+            // identity the system is authorized to send as, never an
+            // arbitrary address.
+            let user: Option<(String, String)> = sqlx::query_as(
+                "SELECT id, name FROM users WHERE email = ? AND enabled = 1",
+            )
+            .bind(&email)
+            .fetch_optional(pool)
+            .await?;
+            let (_, user_name) = user.ok_or_else(|| {
+                anyhow::anyhow!("No enabled local user with email '{}'", email)
+            })?;
+            let id = resolve_event_type_id(pool, &slug).await?;
+            let display = name
+                .map(|n| n.trim().to_string())
+                .filter(|n| !n.is_empty())
+                .unwrap_or(user_name);
+            sqlx::query(
+                "UPDATE event_types SET organizer_override_email = ?, organizer_override_name = ? WHERE id = ?",
+            )
+            .bind(&email)
+            .bind(&display)
+            .bind(&id)
+            .execute(pool)
+            .await?;
+            println!(
+                "{} Organizer override set for '{}': {} <{}>",
+                "\u{2713}".green(),
+                slug,
+                display,
+                email
+            );
+        }
+        EventTypeOrganizerCommands::Clear { slug } => {
+            let id = resolve_event_type_id(pool, &slug).await?;
+            sqlx::query(
+                "UPDATE event_types SET organizer_override_email = NULL, organizer_override_name = NULL WHERE id = ?",
+            )
+            .bind(&id)
+            .execute(pool)
+            .await?;
+            println!(
+                "{} Organizer override cleared for '{}' (roster-first restored).",
+                "\u{2713}".green(),
+                slug
+            );
+        }
+    }
+    Ok(())
 }
 
 fn parse_cli_date(s: &str) -> Result<NaiveDate, String> {
@@ -423,6 +551,7 @@ pub async fn run(pool: &SqlitePool, cmd: EventTypeCommands) -> Result<()> {
                     .dimmed()
             );
         }
+        EventTypeCommands::Organizer { command } => run_organizer(pool, command).await?,
         EventTypeCommands::List => {
             let types: Vec<(
                 String,
