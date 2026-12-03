@@ -752,7 +752,7 @@ pub(super) async fn book_team(
             "slot bounds do not read as times".to_string(),
         ));
     };
-    let (assigned_user_id, host_name, host_email, member_contacts) = if is_collective {
+    let (assigned_user_id, mut host_name, mut host_email, member_contacts) = if is_collective {
         let members: Vec<(String, String, String, Option<String>)> = sqlx::query_as(
             "SELECT u.id, u.name, COALESCE(u.booking_email, u.email), u.language FROM users u
              JOIN team_members tm ON tm.user_id = u.id
@@ -820,6 +820,19 @@ pub(super) async fn book_team(
             }
         }
     };
+
+    // A configured organizer override replaces the roster-derived guest-facing
+    // host identity (name/email) for a collective booking, WITHOUT touching
+    // the participant roster that drives availability, write-back and host
+    // notifications. `member_contacts` still holds every roster member, so
+    // write-back and per-host notifications keep fanning out to hh and mc;
+    // only the canonical organizer the guest sees changes.
+    if is_collective {
+        if let Some((_user_id, o_name, o_email)) = organizer_override(&state.pool, &et_id).await {
+            host_name = o_name;
+            host_email = o_email;
+        }
+    }
 
     // Check booking frequency limits
     if would_exceed_frequency_limit(&state.pool, &et_id, slot_start, assigned_user_id.as_deref())
@@ -916,15 +929,26 @@ pub(super) async fn book_team(
     }
     // A collective booking's organizer comes from the roster, which can
     // change before the next push: store the one this booking was created
-    // with (#161). Round-robin resolves through the stable assigned id.
-    let (organizer_user_id, organizer_name, organizer_email) = match member_contacts.first() {
-        Some((first_id, _, _, _)) => (
-            Some(first_id.clone()),
-            Some(host_name.clone()),
-            Some(host_email.clone()),
-        ),
-        None => (None, None, None),
-    };
+    // with (#161). Round-robin resolves through the stable assigned id. An
+    // administrator-pinned organizer override (a stable, company-owned
+    // identity) wins over the roster when set; the roster still decides the
+    // participants, availability and write destinations.
+    let (organizer_user_id, organizer_name, organizer_email) =
+        match organizer_override(&state.pool, &et_id).await {
+            Some((user_id, name, email)) => {
+                // Rebuild the guest-facing host identity so the guest sees
+                // the configured organizer, not the roster's first member.
+                (Some(user_id), Some(name.clone()), Some(email.clone()))
+            }
+            None => match member_contacts.first() {
+                Some((first_id, _, _, _)) => (
+                    Some(first_id.clone()),
+                    Some(host_name.clone()),
+                    Some(host_email.clone()),
+                ),
+                None => (None, None, None),
+            },
+        };
     // The transaction only wraps the writes. It is opened after every check
     // above, so this request never waits for a pool connection while it
     // holds one: those checks read through the pool, and with every

@@ -634,3 +634,172 @@ async fn dashboard_cancel_by_another_member_keeps_the_original_organizer() {
     let declined = take_guest_mail(&mails).await;
     assert_eq!(mail_header(&declined, "Reply-To"), Some("ann@test.com"));
 }
+
+
+/// #per-event-organizer-override: a configured override becomes the canonical
+/// organizer of a NEW collective booking, without being added to the roster.
+/// The roster still provides the write destinations and host notifications;
+/// only the canonical organizer / guest-facing organizer changes.
+#[tokio::test]
+async fn collective_booking_uses_configured_organizer_override() {
+    let _env = crate::test_support::ENV_LOCK.lock().await;
+    let (app, pool, _, _) = setup_test_app().await;
+    let (port, mails) = spawn_capturing_mta().await;
+    use_capturing_mta(&pool, port).await;
+    let (team_id, team_et) = seed_team_event_type(&pool).await;
+    sqlx::query(
+        "UPDATE event_types SET scheduling_mode = 'collective' WHERE id = ?",
+    )
+    .bind(&team_et)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // A stable company identity, a user that is NOT a team member.
+    let owner = insert_role_user(&pool, "scheduling@corp.test", "user").await;
+    sqlx::query(
+        "UPDATE event_types SET organizer_override_email = 'scheduling@corp.test', organizer_override_name = 'Corp Scheduling' WHERE id = ?",
+    )
+    .bind(&team_et)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // One roster member (the roster must still drive availability/write-back).
+    let bob = add_named_member(&pool, &team_id, "Bob", "bob@test.com").await;
+    let (dav_base, puts) = spawn_recording_dav().await;
+    seed_write_source(&pool, &bob, &dav_base).await;
+
+    let csrf = "csrf-override-book";
+    let response = app
+        .clone()
+        .oneshot(post_form_unauthed(
+            "/team/horizon-team/team-sync/book",
+            csrf,
+            &book_body(csrf),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200);
+
+    let (booking_id, uid): (String, String) = sqlx::query_as(
+        "SELECT id, uid FROM bookings WHERE event_type_id = ?",
+    )
+    .bind(&team_et)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    // The snapshot carries the configured identity, NOT the roster's first
+    // member and NOT the owner's bare account name.
+    assert_eq!(
+        stored_organizer(&pool, &booking_id).await,
+        (
+            Some(owner.clone()),
+            Some("Corp Scheduling".to_string()),
+            Some("scheduling@corp.test".to_string()),
+        )
+    );
+
+    // The pushed CalDAV event names the configured organizer.
+    assert_eq!(
+        last_pushed_organizer(&puts),
+        "ORGANIZER;CN=Corp Scheduling:mailto:scheduling@corp.test"
+    );
+
+    // The guest's confirmation replies to the configured organizer.
+    let confirmed = take_guest_mail(&mails).await;
+    assert_eq!(
+        mail_header(&confirmed, "Reply-To"),
+        Some("scheduling@corp.test")
+    );
+
+    // `booking_host_identity` resolves the snapshot back to the override for
+    // later lifecycle operations (reschedule/cancel/retry), not the roster.
+    assert_eq!(
+        booking_host_identity(&pool, &uid).await,
+        Some((
+            "Corp Scheduling".to_string(),
+            "scheduling@corp.test".to_string(),
+            None,
+        ))
+    );
+}
+
+/// #per-event-organizer-override: enabling an override does not rewrite the
+/// organizer of an EXISTING booking -- its snapshot stays authoritative.
+#[tokio::test]
+async fn existing_booking_keeps_roster_organizer_after_override_enabled() {
+    let _env = crate::test_support::ENV_LOCK.lock().await;
+    let (app, pool, _, _) = setup_test_app().await;
+    let (port, _mails) = spawn_capturing_mta().await;
+    use_capturing_mta(&pool, port).await;
+    let (team_id, team_et) = seed_team_event_type(&pool).await;
+    sqlx::query(
+        "UPDATE event_types SET scheduling_mode = 'collective' WHERE id = ?",
+    )
+    .bind(&team_et)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let bob = add_named_member(&pool, &team_id, "Bob", "bob@test.com").await;
+    let (dav_base, _puts) = spawn_recording_dav().await;
+    seed_write_source(&pool, &bob, &dav_base).await;
+
+    // Book with NO override: roster-first (Bob).
+    let csrf = "csrf-existing-book";
+    let response = app
+        .clone()
+        .oneshot(post_form_unauthed(
+            "/team/horizon-team/team-sync/book",
+            csrf,
+            &book_body(csrf),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200);
+    let (booking_id, uid): (String, String) = sqlx::query_as(
+        "SELECT id, uid FROM bookings WHERE event_type_id = ?",
+    )
+    .bind(&team_et)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        stored_organizer(&pool, &booking_id).await,
+        (
+            Some(bob.clone()),
+            Some("Bob & Test User".to_string()),
+            Some("bob@test.com".to_string()),
+        )
+    );
+
+    // Enable the override AFTER the booking exists.
+    let owner = insert_role_user(&pool, "scheduling@corp.test", "user").await;
+    sqlx::query(
+        "UPDATE event_types SET organizer_override_email = 'scheduling@corp.test', organizer_override_name = 'Corp Scheduling' WHERE id = ?",
+    )
+    .bind(&team_et)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // The stored snapshot still resolves to Bob (roster), not the override.
+    assert_eq!(
+        booking_host_identity(&pool, &uid).await,
+        Some((
+            "Bob & Test User".to_string(),
+            "bob@test.com".to_string(),
+            None,
+        ))
+    );
+    assert_eq!(
+        stored_organizer(&pool, &booking_id).await,
+        (
+            Some(bob.clone()),
+            Some("Bob & Test User".to_string()),
+            Some("bob@test.com".to_string()),
+        )
+    );
+    let _ = owner;
+}

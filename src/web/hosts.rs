@@ -27,6 +27,43 @@ use super::*;
 ///
 /// Returns `None` only when the booking or its host row is gone, so callers
 /// can keep whatever they resolved themselves.
+/// The optional per-event-type organizer override: a stable, company-owned
+/// identity an administrator pinned for this event type, in place of the
+/// roster-derived organizer. Returns `(user_id, name, email)` when configured
+/// and resolvable to a local enabled user, `None` otherwise (backward-
+/// compatible roster-first behaviour).
+///
+/// `user_id` is the *owner user's* id behind the override address: it is used
+/// only to pick the language of organizer-addressed email, never to grant
+/// host-note or calendar access (those follow the roster, not the organizer).
+pub(crate) async fn organizer_override(
+    pool: &SqlitePool,
+    event_type_id: &str,
+) -> Option<(String, String, String)> {
+    let row: (Option<String>, Option<String>) =
+        sqlx::query_as("SELECT organizer_override_email, organizer_override_name FROM event_types WHERE id = ?")
+            .bind(event_type_id)
+            .fetch_optional(pool)
+            .await
+            .ok()
+            .flatten()?;
+    let (email, name) = row;
+    let email = email.filter(|e| !e.trim().is_empty())?;
+    let user: (String, String) = sqlx::query_as(
+        "SELECT u.id, u.name FROM users u WHERE u.email = ? AND u.enabled = 1",
+    )
+    .bind(&email)
+    .fetch_optional(pool)
+    .await
+    .ok()
+    .flatten()?;
+    let (user_id, user_name) = user;
+    let display = name
+        .filter(|n| !n.trim().is_empty())
+        .unwrap_or(user_name);
+    Some((user_id, display, email))
+}
+
 pub(crate) async fn booking_host_identity(
     pool: &SqlitePool,
     booking_uid: &str,

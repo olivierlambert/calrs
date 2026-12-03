@@ -1,0 +1,26 @@
+-- Optional per-event-type organizer override (#per-event-organizer-override).
+--
+-- By default a collective team booking's calendar ORGANIZER (and the guest
+-- email's Reply-To) come from the roster: the first eligible member's address
+-- with every name joined (book_team, hosts.rs::booking_host_identity). That
+-- makes a founder's name, or the alphabetical sort of the roster, decide the
+-- company's scheduling identity.
+--
+-- These columns let an administrator pin a stable, company-owned organizer
+-- identity (e.g. "Solvurax Meetings <bookings@solvurax.com>") for a given
+-- event type, WITHOUT adding that identity to the collective roster: the
+-- roster still decides required participants, availability and calendar
+-- write destinations; only the canonical organizer changes.
+--
+-- organizer_override_email  organizer address (must resolve to a local enabled
+--                           user, whose id becomes the booking's
+--                           organizer_user_id, and whose name becomes the
+--                           display name when organizer_override_name is NULL).
+--                           NULL = default roster-first behaviour.
+-- organizer_override_name   organizer display name. NULL falls back to the
+--                           selected account's own name.
+--
+-- Existing bookings are unaffected: the booking-level organizer_* snapshot
+-- (migration 070) stays authoritative and is never rewritten.
+ALTER TABLE event_types ADD COLUMN organizer_override_email TEXT;
+ALTER TABLE event_types ADD COLUMN organizer_override_name TEXT;
