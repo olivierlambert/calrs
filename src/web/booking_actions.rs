@@ -883,9 +883,8 @@ pub(super) async fn booking_ics(
     Path(token): Path<String>,
 ) -> axum::response::Response {
     #[allow(clippy::type_complexity)]
+    #[allow(clippy::type_complexity)]
     let booking: Option<(
-        String,
-        String,
         String,
         String,
         String,
@@ -898,12 +897,10 @@ pub(super) async fn booking_ics(
         Option<String>,
     )> = sqlx::query_as(
         "SELECT b.uid, b.guest_name, b.guest_email, COALESCE(b.guest_timezone, 'UTC'), \
-                CASE b.time_version WHEN 1 THEN b.start_at ELSE rtrim(b.start_at, 'Z') END AS start_at, CASE b.time_version WHEN 1 THEN b.end_at ELSE rtrim(b.end_at, 'Z') END AS end_at, et.title, u.name, COALESCE(u.booking_email, u.email), \
+                CASE b.time_version WHEN 1 THEN b.start_at ELSE rtrim(b.start_at, 'Z') END AS start_at, CASE b.time_version WHEN 1 THEN b.end_at ELSE rtrim(b.end_at, 'Z') END AS end_at, et.title, \
                 COALESCE(NULLIF(b.meeting_url, ''), et.location_value), et.id, b.notes
              FROM bookings b
              JOIN event_types et ON et.id = b.event_type_id
-             JOIN accounts a ON a.id = et.account_id
-             JOIN users u ON u.id = COALESCE(b.assigned_user_id, a.user_id)
              WHERE b.cancel_token = ? AND b.status IN ('confirmed', 'pending')",
     )
     .bind(&token)
@@ -919,8 +916,6 @@ pub(super) async fn booking_ics(
         start_at,
         end_at,
         event_title,
-        host_name,
-        host_email,
         location,
         et_id,
         notes,
@@ -932,6 +927,30 @@ pub(super) async fn booking_ics(
         )
             .into_response();
     };
+
+    // The organizer a download names must be the booking's stored organizer
+    // snapshot (a collective booking carries the configured override, if any),
+    // not the event type owner. Same identity the write-back and guest emails
+    // use, so the ICS's ORGANIZER agrees with what the guest's calendar shows.
+    let (host_name, host_email) =
+        match super::booking_host_identity(&state.pool, &uid).await {
+            Some((name, email, _)) => (name, email),
+            None => {
+                let owner: (String, String) = sqlx::query_as(
+                    "SELECT u.name, COALESCE(u.booking_email, u.email) FROM users u \
+                     JOIN accounts a ON a.user_id = u.id \
+                     JOIN event_types et ON et.account_id = a.id \
+                     WHERE et.id = ?",
+                )
+                .bind(&et_id)
+                .fetch_optional(&state.pool)
+                .await
+                .ok()
+                .flatten()
+                .unwrap_or_default();
+                owner
+            }
+        };
 
     // start_at/end_at are stored in the event type's tz; the ICS carries
     // guest-local wall-clock like every other consumer. See #101.
@@ -998,11 +1017,9 @@ pub(super) async fn guest_cancel_form(
 ) -> impl IntoResponse {
     let visitor = crate::i18n::detect_from_headers(&headers);
     let booking: Option<(String, String, String, String, String, String, Option<String>)> = sqlx::query_as(
-        "SELECT b.guest_name, b.guest_email, CASE b.time_version WHEN 1 THEN b.start_at ELSE rtrim(b.start_at, 'Z') END AS start_at, CASE b.time_version WHEN 1 THEN b.end_at ELSE rtrim(b.end_at, 'Z') END AS end_at, et.title, u.name, b.language
+        "SELECT b.uid, b.guest_name, b.guest_email, CASE b.time_version WHEN 1 THEN b.start_at ELSE rtrim(b.start_at, 'Z') END AS start_at, CASE b.time_version WHEN 1 THEN b.end_at ELSE rtrim(b.end_at, 'Z') END AS end_at, et.title, b.language
              FROM bookings b
              JOIN event_types et ON et.id = b.event_type_id
-             JOIN accounts a ON a.id = et.account_id
-             JOIN users u ON u.id = COALESCE(b.assigned_user_id, a.user_id)
              WHERE b.cancel_token = ? AND b.status IN ('confirmed', 'pending')",
     )
     .bind(&token)
@@ -1010,7 +1027,7 @@ pub(super) async fn guest_cancel_form(
     .await
     .unwrap_or(None);
 
-    let (guest_name, _guest_email, start_at, end_at, event_title, host_name, booking_language) =
+    let (uid, guest_name, _guest_email, start_at, end_at, event_title, booking_language) =
         match booking {
             Some(b) => b,
             None => {
@@ -1042,6 +1059,13 @@ pub(super) async fn guest_cancel_form(
         };
 
     let lang = token_page_lang(booking_language.as_deref(), visitor);
+
+    // Name the booking's organizer (a collective booking's stored override
+    // snapshot, if any), not the event type owner, on the cancel page.
+    let host_name = super::booking_host_identity(&state.pool, &uid)
+        .await
+        .map(|(name, _email, _lang)| name)
+        .unwrap_or_else(|| event_title.clone());
 
     // Block the GET form before any state mutation if the booking falls
     // inside the host's configured cancel-notice window.
