@@ -22,8 +22,9 @@ const VARS: [&str; 3] = [
 
 /// Clears the runtime-settings env vars for the duration of a test and puts
 /// them back afterwards, so one test cannot leak an override into the next.
-/// It also resets the process-wide trusted proxy cache to the default on
-/// both ends, since a test saving that setting fills it for every test.
+/// It also resets the process-wide trusted proxy cache and the runtime
+/// settings cache (base URL, private-host allowlist) to the default on both
+/// ends, since a test saving that setting fills it for every test.
 /// Hold [`ENV_LOCK`] for as long as you hold this.
 pub(crate) struct EnvGuard {
     old: Vec<(&'static str, Option<String>)>,
@@ -39,6 +40,7 @@ impl EnvGuard {
             std::env::remove_var(n);
         }
         crate::trusted_proxies::set_from_db(None);
+        crate::settings::reset_cache_for_tests();
         Self { old }
     }
 }
@@ -46,6 +48,7 @@ impl EnvGuard {
 impl Drop for EnvGuard {
     fn drop(&mut self) {
         crate::trusted_proxies::set_from_db(None);
+        crate::settings::reset_cache_for_tests();
         for (n, v) in &self.old {
             match v {
                 Some(v) => std::env::set_var(n, v),

@@ -1293,3 +1293,32 @@ fn vendored_phosphor_icons_keep_their_licence() {
         "every icon in the partial has its SVG in assets/phosphor/regular"
     );
 }
+
+/// #475: the global sync loader (`#calrs-sync-loader` in `base.html`) must be
+/// hidden on history navigation and bfcache restores, or a browser back from
+/// a booking page leaves the "Checking availability" overlay stuck on screen.
+/// Substring checks only, so rewording the comment or reformatting the script
+/// does not fail this.
+#[test]
+fn sync_loader_hides_on_popstate_and_pageshow() {
+    let base = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("templates/base.html"),
+    )
+    .expect("read base.html");
+    assert!(
+        base.contains("addEventListener('pageshow'"),
+        "base.html must hide the sync loader on pageshow (bfcache restore, #475)"
+    );
+    assert!(
+        base.contains("e.persisted"),
+        "the pageshow handler must check e.persisted (#475)"
+    );
+    assert!(
+        base.contains("addEventListener('popstate'"),
+        "base.html must hide the sync loader on popstate (#475)"
+    );
+    assert!(
+        base.contains("calrsLoader.hide()"),
+        "the history handlers must hide the loader via calrsLoader.hide() (#475)"
+    );
+}

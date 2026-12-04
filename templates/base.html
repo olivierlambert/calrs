@@ -551,6 +551,17 @@
       if (el) el.style.display = 'none';
     }
   };
+  // #475: a page restored from the back/forward cache comes back frozen
+  // mid-navigation, loader overlay and all, and no script runs again.
+  // pageshow fires on bfcache restores (persisted = true); popstate covers
+  // in-page history moves. Either way, the loader must not outlive the
+  // navigation that showed it.
+  window.addEventListener('pageshow', function(e) {
+    if (e.persisted) calrsLoader.hide();
+  });
+  window.addEventListener('popstate', function() {
+    calrsLoader.hide();
+  });
   </script>
   {% if impersonating %}
   <div style="position: fixed; top: 0; left: 0; right: 0; z-index: 9999; background: #f59e0b; color: #000; text-align: center; padding: 0.5rem 1rem; font-size: 0.875rem; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 0.75rem;">

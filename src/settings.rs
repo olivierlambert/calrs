@@ -116,6 +116,16 @@ fn set_cache(base_url: Option<String>, allow_private_hosts: Option<Vec<String>>)
     }
 }
 
+/// Tests only: reset the cached runtime settings to their defaults, so one
+/// test's `load_from_db` cannot leak its values into the next test through the
+/// process-wide cache (the config and admin tests write `allow_private_hosts`,
+/// and a later test reading it would see the stale list). Hold `ENV_LOCK` for
+/// as long as you hold this, like [`crate::test_support::EnvGuard`] does.
+#[cfg(test)]
+pub(crate) fn reset_cache_for_tests() {
+    set_cache(None, None);
+}
+
 /// Load the DB-backed runtime settings from `auth_config` into the cache. Safe
 /// to call multiple times (startup, after admin save, before CLI validation).
 /// Silently leaves the cache untouched on error — the env fallback still works.
