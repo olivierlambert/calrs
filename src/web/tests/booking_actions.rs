@@ -977,6 +977,101 @@ async fn host_cancel_unaffected_by_notice() {
 // --- Host reschedule ---
 
 #[tokio::test]
+async fn host_direct_move_requires_owner_and_csrf_and_keeps_confirmation() {
+    let (app, pool, session, et_id) = setup_test_app().await;
+    sqlx::query("UPDATE event_types SET requires_confirmation = 1 WHERE id = ?")
+        .bind(&et_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let monday = NaiveDate::parse_from_str(&far_future_monday(), "%Y-%m-%d").unwrap();
+    let start = Utc.from_utc_datetime(&monday.and_hms_opt(14, 0, 0).unwrap());
+    let id = insert_v1_booking(&pool, &et_id, "guest@test.com", start, 30, "confirmed", &[]).await;
+    let tuesday = (monday + Duration::days(1)).format("%Y-%m-%d").to_string();
+    let uri = format!("/dashboard/bookings/{id}/move");
+    let original: String = sqlx::query_scalar("SELECT start_at FROM bookings WHERE id = ?")
+        .bind(&id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+
+    let (_, other_session) =
+        insert_test_user_with_session(&pool, "Other", "other-move@test.com", "othermove").await;
+    assert_eq!(app.clone().oneshot(get(&uri)).await.unwrap().status(), 303);
+    assert_eq!(
+        app.clone()
+            .oneshot(get_authed(&uri, &other_session))
+            .await
+            .unwrap()
+            .status(),
+        404
+    );
+    let page = app
+        .clone()
+        .oneshot(get_authed(&uri, &session))
+        .await
+        .unwrap();
+    assert_eq!(page.status(), 200);
+    let token: String = sqlx::query_scalar("SELECT reschedule_token FROM bookings WHERE id = ?")
+        .bind(&id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(
+        !body_string(page).await.contains(&token),
+        "host page must not expose the guest token"
+    );
+
+    let body = format!("_csrf=bad&date={tuesday}&time=10%3A00&tz=UTC");
+    let denied = app
+        .clone()
+        .oneshot(post_form(&uri, &session, "good", &body))
+        .await
+        .unwrap();
+    assert_eq!(denied.status(), 403);
+    let denied = app
+        .clone()
+        .oneshot(post_form(&uri, &other_session, "good", &body))
+        .await
+        .unwrap();
+    assert_eq!(denied.status(), 404);
+    let unchanged: String = sqlx::query_scalar("SELECT start_at FROM bookings WHERE id = ?")
+        .bind(&id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(unchanged, original);
+
+    let body = format!("_csrf=good&date={tuesday}&time=10%3A00&tz=UTC");
+    let moved = app
+        .clone()
+        .oneshot(post_form(&uri, &session, "good", &body))
+        .await
+        .unwrap();
+    assert_eq!(moved.status(), 200);
+    let (new_start, status): (String, String) =
+        sqlx::query_as("SELECT start_at, status FROM bookings WHERE id = ?")
+            .bind(&id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(new_start, format!("{tuesday}T10:00:00Z"));
+    assert_eq!(status, "confirmed");
+    sqlx::query("UPDATE bookings SET status = 'cancelled' WHERE id = ?")
+        .bind(&id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        app.oneshot(get_authed(&uri, &session))
+            .await
+            .unwrap()
+            .status(),
+        404
+    );
+}
+
+#[tokio::test]
 async fn host_reschedule_page_returns_200() {
     let (app, pool, session, et_id) = setup_test_app().await;
 

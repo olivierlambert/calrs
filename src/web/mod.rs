@@ -1363,6 +1363,10 @@ pub async fn create_router(
             get(host_reschedule_slots).post(host_reschedule_booking),
         )
         .route(
+            "/dashboard/bookings/{id}/move",
+            get(host_move_slots).post(host_move_booking),
+        )
+        .route(
             "/dashboard/bookings/{id}/reschedule/resend",
             post(host_resend_reschedule),
         )

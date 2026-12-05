@@ -1418,6 +1418,63 @@ pub(super) struct RescheduleForm {
     tz: Option<String>,
 }
 
+fn reschedule_base_path(token: &str, host_booking_id: Option<&str>) -> String {
+    match host_booking_id {
+        Some(id) => format!("/dashboard/bookings/{id}/move"),
+        None => format!("/booking/reschedule/{token}"),
+    }
+}
+
+/// Resolve the token only after checking ownership. The token stays out of
+/// host-facing URLs, while the existing reschedule checks remain shared.
+async fn host_move_token(
+    pool: &sqlx::SqlitePool,
+    booking_id: &str,
+    user_id: &str,
+) -> Option<String> {
+    sqlx::query_scalar(
+        "SELECT b.reschedule_token FROM bookings b
+         JOIN event_types et ON et.id = b.event_type_id
+         JOIN accounts a ON a.id = et.account_id
+         WHERE b.id = ? AND a.user_id = ? AND b.status IN ('confirmed', 'pending')",
+    )
+    .bind(booking_id)
+    .bind(user_id)
+    .fetch_optional(pool)
+    .await
+    .ok()
+    .flatten()
+}
+
+pub(super) async fn host_move_slots(
+    State(state): State<Arc<AppState>>,
+    auth_user: crate::auth::AuthUser,
+    headers: HeaderMap,
+    Path(booking_id): Path<String>,
+    Query(mut query): Query<RescheduleQuery>,
+) -> Response {
+    let Some(token) = host_move_token(&state.pool, &booking_id, &auth_user.user.id).await else {
+        return axum::http::StatusCode::NOT_FOUND.into_response();
+    };
+    if query.tz.is_none() {
+        query.tz = Some(auth_user.user.timezone.clone());
+    }
+    reschedule_slots_page(state, headers, token, query, Some(&booking_id)).await
+}
+
+pub(super) async fn host_move_booking(
+    State(state): State<Arc<AppState>>,
+    auth_user: crate::auth::AuthUser,
+    headers: HeaderMap,
+    Path(booking_id): Path<String>,
+    Form(form): Form<RescheduleForm>,
+) -> Response {
+    let Some(token) = host_move_token(&state.pool, &booking_id, &auth_user.user.id).await else {
+        return axum::http::StatusCode::NOT_FOUND.into_response();
+    };
+    reschedule_booking_action(state, headers, token, form, Some(auth_user.user.id.clone())).await
+}
+
 /// Guest reschedule: show slot picker or confirmation page
 pub(super) async fn guest_reschedule_slots(
     State(state): State<Arc<AppState>>,
@@ -1425,6 +1482,16 @@ pub(super) async fn guest_reschedule_slots(
     Path(token): Path<String>,
     Query(query): Query<RescheduleQuery>,
 ) -> impl IntoResponse {
+    reschedule_slots_page(state, headers, token, query, None).await
+}
+
+async fn reschedule_slots_page(
+    state: Arc<AppState>,
+    headers: HeaderMap,
+    token: String,
+    query: RescheduleQuery,
+    host_booking_id: Option<&str>,
+) -> Response {
     let visitor = crate::i18n::detect_from_headers(&headers);
     // Look up booking by reschedule_token
     let booking: Option<(String, String, String, String, String, String, Option<String>)> = sqlx::query_as(
@@ -1553,7 +1620,11 @@ pub(super) async fn guest_reschedule_slots(
             .fetch_one(&state.pool)
             .await
             .unwrap_or_else(|_| "UTC".into());
-    let old_tz = old_guest_tz.parse::<Tz>().unwrap_or(Tz::UTC);
+    let old_tz = if host_booking_id.is_some() {
+        parse_guest_tz(query.tz.as_deref())
+    } else {
+        old_guest_tz.parse::<Tz>().unwrap_or(Tz::UTC)
+    };
     let old_stored_tz = get_host_tz(&state.pool, &et_id).await;
     let (old_date, old_start_time, old_end_time) =
         booking_strings_in_guest_tz(&start_at, &end_at, old_stored_tz, old_tz);
@@ -1581,7 +1652,11 @@ pub(super) async fn guest_reschedule_slots(
         let new_start_time_str = new_time.format("%H:%M").to_string();
         let new_end_time_str = new_end.time().format("%H:%M").to_string();
 
-        let back_url = format!("/booking/reschedule/{}?tz={}", token, guest_tz.name());
+        let back_url = format!(
+            "{}?tz={}",
+            reschedule_base_path(&token, host_booking_id),
+            guest_tz.name()
+        );
 
         let tmpl = match state
             .templates
@@ -1694,7 +1769,7 @@ pub(super) async fn guest_reschedule_slots(
 
     let tz_options = timezone_options(&guest_tz_name, lang);
 
-    let reschedule_base = format!("/booking/reschedule/{}", token);
+    let reschedule_base = reschedule_base_path(&token, host_booking_id);
 
     // Empty unless the booking belongs to a whole roster, in which case the
     // sidebar renders the team card instead of a single host: its first
@@ -1780,6 +1855,16 @@ pub(super) async fn guest_reschedule_booking(
     Path(token): Path<String>,
     Form(form): Form<RescheduleForm>,
 ) -> impl IntoResponse {
+    reschedule_booking_action(state, headers, token, form, None).await
+}
+
+async fn reschedule_booking_action(
+    state: Arc<AppState>,
+    headers: HeaderMap,
+    token: String,
+    form: RescheduleForm,
+    direct_host_user_id: Option<String>,
+) -> Response {
     if let Err(resp) = verify_csrf_token(&headers, &form._csrf) {
         return resp;
     }
@@ -1972,6 +2057,18 @@ pub(super) async fn guest_reschedule_booking(
     crate::test_support::checkpoint(&format!("reschedule:{token}"));
     let booking_guard = crate::resources::booking_lock().await;
 
+    // Ownership can change after the initial route check while calendars are
+    // refreshed. Recheck it under the same lock as the conditional update.
+    if let Some(ref user_id) = direct_host_user_id {
+        if host_move_token(&state.pool, &booking_id, user_id)
+            .await
+            .as_deref()
+            != Some(token.as_str())
+        {
+            return axum::http::StatusCode::NOT_FOUND.into_response();
+        }
+    }
+
     // The row was read before the lock was free. A cancellation, decline,
     // expiry or another reschedule may have committed since: refuse then,
     // before any check or write (#421). Raw stored values are kept for the
@@ -2133,7 +2230,7 @@ pub(super) async fn guest_reschedule_booking(
     // - Host-initiated reschedule → confirmed (host already approved)
     // - Guest-initiated + requires_confirmation → pending (needs host approval)
     // - Guest-initiated + no confirmation needed → confirmed (auto-approved)
-    let host_initiated = reschedule_by_host != 0;
+    let host_initiated = direct_host_user_id.is_some() || reschedule_by_host != 0;
     let needs_approval = !host_initiated && requires_confirmation != 0;
     let new_status = if needs_approval {
         "pending"
