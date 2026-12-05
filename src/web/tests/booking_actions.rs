@@ -979,7 +979,9 @@ async fn host_cancel_unaffected_by_notice() {
 #[tokio::test]
 async fn host_direct_move_requires_owner_and_csrf_and_keeps_confirmation() {
     let (app, pool, session, et_id) = setup_test_app().await;
-    sqlx::query("UPDATE event_types SET requires_confirmation = 1 WHERE id = ?")
+    // Guest actions would be inside this notice window; the authenticated
+    // host must still be able to move the booking.
+    sqlx::query("UPDATE event_types SET requires_confirmation = 1, reschedule_notice_min = 86400 WHERE id = ?")
         .bind(&et_id)
         .execute(&pool)
         .await

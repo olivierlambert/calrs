@@ -1522,28 +1522,30 @@ async fn reschedule_slots_page(
     // Block the slot picker before any costly work (CalDAV sync, slot
     // computation, template render) if the booking falls inside the host's
     // configured reschedule-notice window.
-    if let Some((notice_min, host_email)) = fetch_notice_min_and_host_email(
-        &state.pool,
-        "reschedule_token",
-        &token,
-        "reschedule_notice_min",
-    )
-    .await
-    {
-        if let Some(resp) = check_notice_window(
-            &state,
-            notice_min,
-            &start_at,
-            &host_email,
-            "reschedule",
-            lang,
-        ) {
-            tracing::info!(
-                action = "reschedule",
-                booking_id = %booking_id,
-                "guest action blocked by notice window"
-            );
-            return resp;
+    if host_booking_id.is_none() {
+        if let Some((notice_min, host_email)) = fetch_notice_min_and_host_email(
+            &state.pool,
+            "reschedule_token",
+            &token,
+            "reschedule_notice_min",
+        )
+        .await
+        {
+            if let Some(resp) = check_notice_window(
+                &state,
+                notice_min,
+                &start_at,
+                &host_email,
+                "reschedule",
+                lang,
+            ) {
+                tracing::info!(
+                    action = "reschedule",
+                    booking_id = %booking_id,
+                    "guest action blocked by notice window"
+                );
+                return resp;
+            }
         }
     }
 
@@ -1952,28 +1954,30 @@ async fn reschedule_booking_action(
     // Defensive notice-window check on POST too: the GET may have been
     // cached, or the cutoff may have rolled over between page load and
     // submit. Either way, never mutate state inside the blocked window.
-    if let Some((notice_min, host_email)) = fetch_notice_min_and_host_email(
-        &state.pool,
-        "reschedule_token",
-        &token,
-        "reschedule_notice_min",
-    )
-    .await
-    {
-        if let Some(resp) = check_notice_window(
-            &state,
-            notice_min,
-            &old_start_at,
-            &host_email,
-            "reschedule",
-            lang,
-        ) {
-            tracing::info!(
-                action = "reschedule",
-                booking_id = %booking_id,
-                "guest action blocked by notice window (POST)"
-            );
-            return resp;
+    if direct_host_user_id.is_none() {
+        if let Some((notice_min, host_email)) = fetch_notice_min_and_host_email(
+            &state.pool,
+            "reschedule_token",
+            &token,
+            "reschedule_notice_min",
+        )
+        .await
+        {
+            if let Some(resp) = check_notice_window(
+                &state,
+                notice_min,
+                &old_start_at,
+                &host_email,
+                "reschedule",
+                lang,
+            ) {
+                tracing::info!(
+                    action = "reschedule",
+                    booking_id = %booking_id,
+                    "guest action blocked by notice window (POST)"
+                );
+                return resp;
+            }
         }
     }
 
