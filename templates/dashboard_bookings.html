@@ -48,6 +48,11 @@
   .bk-pager .ui-pager { margin-top: 0; }
   .bk-card .card-subhead { margin-bottom: 0.25rem; }
   .bk-delete-select { align-self: center; margin-inline-end: 0.5rem; }
+  .tt-row.has-delete-select { grid-template-columns: 1.3rem 6.4rem 0.7rem minmax(0, 1fr) auto; }
+  @media (max-width: 600px) {
+    .tt-row.has-delete-select { grid-template-columns: 1.3rem 4.6rem 0.7rem minmax(0, 1fr); }
+    .tt-row.has-delete-select .tt-acts { grid-column: 4; }
+  }
   .bk-delete-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
 </style>
 
@@ -185,14 +190,14 @@
 {% macro hosted_section(sec_id, heading, rows, total, pg) -%}
 <section class="card-part" aria-labelledby="{{ sec_id }}">
   <div class="card-subhead bk-delete-head"><h2 id="{{ sec_id }}">{{ heading }}<span class="num">{{ total }}</span></h2>
-  {% if sec_id == "bk-cancelled" %}<form id="delete-ended-selected" method="post" action="/dashboard/bookings/delete" data-confirm="{{ t('bookings-delete-confirm') }}" onsubmit="this.elements.booking_ids.value=Array.from(document.querySelectorAll('.bk-delete-select:checked')).map(function(x){return x.value}).join(','); return this.elements.booking_ids.value && confirm(this.dataset.confirm)">
+  {% if sec_id == "bk-cancelled" %}<form id="delete-ended-selected" method="post" action="/dashboard/bookings/delete" data-confirm="{{ t('bookings-delete-confirm') }}" onsubmit="this.elements.booking_ids.value=Array.from(document.querySelectorAll('.bk-delete-select:checked')).map(function(x){return x.value}).join(','); return !!this.elements.booking_ids.value && confirm(this.dataset.confirm)">
     <input type="hidden" name="return_to" value="{{ cancelled_return }}">
     <input type="hidden" name="booking_ids" value="">
     <button type="submit" class="ui-btn ui-btn--sm ui-btn--danger">{{ t("bookings-delete-selected") }}</button>
   </form>{% endif %}</div>
   <ol class="ledger" data-filter-list>
   {% for b in rows %}
-  <li class="tt-row" data-filter-text="{{ b.event_title }} {{ b.guest_name }} {{ b.guest_email }}">
+  <li class="tt-row{% if sec_id == 'bk-cancelled' and b.can_delete %} has-delete-select{% endif %}" data-filter-text="{{ b.event_title }} {{ b.guest_name }} {{ b.guest_email }}">
     {% if sec_id == "bk-cancelled" and b.can_delete %}<input class="bk-delete-select" type="checkbox" value="{{ b.id }}" aria-label="{{ t('bookings-delete-select') }}: {{ b.guest_name }}">{% endif %}
     {{ dated_time(b) }}
     <i class="g {{ b.status_mark }}" role="img" aria-label="{% if b.status_label %}{{ b.status_label }}{% else %}{{ t('overview-ruler-booked') }}{% endif %}"></i>
@@ -204,7 +209,7 @@
     <div class="tt-acts booking-actions">
       {% if b.status_label %}<span class="tt-due">{{ b.status_label }}</span>{% endif %}
       {{ notes_link(b) }}
-      {% if sec_id == "bk-cancelled" and b.can_delete %}<form method="post" action="/dashboard/bookings/{{ b.id }}/delete" data-confirm="{{ t('bookings-delete-confirm') }}" onsubmit="return confirm(this.dataset.confirm)">
+      {% if sec_id == "bk-cancelled" and b.can_delete %}<form method="post" action="/dashboard/bookings/{{ b.id }}/delete" data-confirm="{{ t('bookings-delete-confirm-one') }}" onsubmit="return confirm(this.dataset.confirm)">
         <input type="hidden" name="return_to" value="{{ cancelled_return }}">
         <button type="submit" class="ui-btn ui-btn--sm ui-btn--danger" aria-label="{{ t('bookings-delete-one') }}: {{ b.guest_name }}">{{ ic.icon("trash") }} {{ t("bookings-delete-one") }}</button>
       </form>{% endif %}

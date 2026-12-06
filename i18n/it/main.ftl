@@ -611,6 +611,7 @@ bookings-delete-one = Elimina definitivamente
 bookings-delete-selected = Elimina definitivamente la selezione
 bookings-delete-select = Seleziona prenotazione
 bookings-delete-confirm = Eliminare definitivamente le prenotazioni selezionate? L’operazione è irreversibile.
+bookings-delete-confirm-one = Eliminare definitivamente questa prenotazione? L’operazione è irreversibile.
 bookings-delete-invalid = Seleziona da una a 100 prenotazioni distinte.
 bookings-delete-not-allowed = Almeno una prenotazione non può essere eliminata. Sono ammesse solo le tue prenotazioni annullate o rifiutate.
 bookings-delete-pending = Almeno una prenotazione contiene ancora dati di calendario, notifica o API. Riprova più tardi.

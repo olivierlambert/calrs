@@ -611,6 +611,7 @@ bookings-delete-one = Endgültig löschen
 bookings-delete-selected = Auswahl endgültig löschen
 bookings-delete-select = Buchung auswählen
 bookings-delete-confirm = Ausgewählte Buchung(en) endgültig löschen? Dies kann nicht rückgängig gemacht werden.
+bookings-delete-confirm-one = Diese Buchung endgültig löschen? Dies kann nicht rückgängig gemacht werden.
 bookings-delete-invalid = Bitte wähle eine bis 100 verschiedene Buchungen aus.
 bookings-delete-not-allowed = Mindestens eine Buchung kann nicht gelöscht werden. Nur eigene abgesagte oder abgelehnte Buchungen sind zulässig.
 bookings-delete-pending = Mindestens eine Buchung hat noch Kalender-, Benachrichtigungs- oder API-Einträge. Bitte später erneut versuchen.

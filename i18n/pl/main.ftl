@@ -685,6 +685,7 @@ bookings-delete-one = Usuń trwale
 bookings-delete-selected = Usuń zaznaczone trwale
 bookings-delete-select = Wybierz rezerwację
 bookings-delete-confirm = Trwale usunąć wybrane rezerwacje? Tej czynności nie można cofnąć.
+bookings-delete-confirm-one = Trwale usunąć tę rezerwację? Tej czynności nie można cofnąć.
 bookings-delete-invalid = Wybierz od jednej do 100 różnych rezerwacji.
 bookings-delete-not-allowed = Co najmniej jednej rezerwacji nie można usunąć. Można usuwać tylko własne anulowane lub odrzucone rezerwacje.
 bookings-delete-pending = Co najmniej jedna rezerwacja ma jeszcze wpisy kalendarza, powiadomień lub API. Spróbuj ponownie później.

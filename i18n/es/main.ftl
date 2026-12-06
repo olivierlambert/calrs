@@ -614,6 +614,7 @@ bookings-delete-one = Eliminar definitivamente
 bookings-delete-selected = Eliminar selección definitivamente
 bookings-delete-select = Seleccionar reserva
 bookings-delete-confirm = ¿Eliminar definitivamente las reservas seleccionadas? Esta acción no se puede deshacer.
+bookings-delete-confirm-one = ¿Eliminar definitivamente esta reserva? Esta acción no se puede deshacer.
 bookings-delete-invalid = Selecciona entre una y 100 reservas distintas.
 bookings-delete-not-allowed = Al menos una reserva no se puede eliminar. Solo se permiten tus propias reservas canceladas o rechazadas.
 bookings-delete-pending = Al menos una reserva aún tiene registros de calendario, notificaciones o API. Inténtalo más tarde.

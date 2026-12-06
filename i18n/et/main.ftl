@@ -611,6 +611,7 @@ bookings-delete-one = Kustuta jäädavalt
 bookings-delete-selected = Kustuta valitud jäädavalt
 bookings-delete-select = Vali broneering
 bookings-delete-confirm = Kas kustutada valitud broneeringud jäädavalt? Seda ei saa tagasi võtta.
+bookings-delete-confirm-one = Kas kustutada see broneering jäädavalt? Seda ei saa tagasi võtta.
 bookings-delete-invalid = Vali üks kuni 100 erinevat broneeringut.
 bookings-delete-not-allowed = Vähemalt üht broneeringut ei saa kustutada. Lubatud on ainult sinu enda tühistatud või tagasi lükatud broneeringud.
 bookings-delete-pending = Vähemalt ühel broneeringul on veel kalendri-, teavituse- või API-kirjeid. Proovi hiljem uuesti.

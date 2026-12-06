@@ -636,6 +636,7 @@ bookings-delete-one = Delete permanently
 bookings-delete-selected = Delete selected permanently
 bookings-delete-select = Select booking
 bookings-delete-confirm = Permanently delete the selected booking(s)? This cannot be undone.
+bookings-delete-confirm-one = Permanently delete this booking? This cannot be undone.
 bookings-delete-invalid = Select between one and 100 distinct bookings.
 bookings-delete-not-allowed = At least one booking cannot be deleted. Only your own cancelled or declined bookings are allowed.
 bookings-delete-pending = At least one booking still has calendar, notification, or API records. Try again later.
