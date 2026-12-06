@@ -1138,6 +1138,7 @@ async fn host_direct_move_confirms_pending_booking_with_meeting_link() {
     let uri = format!("/dashboard/bookings/{id}/move");
     let body = format!("_csrf=good&date={tuesday}&time=10%3A00&tz=UTC");
     let response = app
+        .clone()
         .oneshot(post_form(&uri, &session, "good", &body))
         .await
         .unwrap();
@@ -1171,6 +1172,39 @@ async fn host_direct_move_confirms_pending_booking_with_meeting_link() {
             meeting_url.as_deref().unwrap()
         );
     }
+
+    // A previous confirmation changes attendee wording, but this new
+    // pending -> confirmed transition still needs a confirmed webhook.
+    let another = insert_v1_booking(
+        &pool,
+        &et_id,
+        "again@test.com",
+        start + Duration::hours(1),
+        30,
+        "pending",
+        &[],
+    )
+    .await;
+    sqlx::query("UPDATE bookings SET first_confirmed_at = datetime('now') WHERE id = ?")
+        .bind(&another)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let another_uri = format!("/dashboard/bookings/{another}/move");
+    let another_body = format!("_csrf=good&date={tuesday}&time=11%3A00&tz=UTC");
+    let response = app
+        .oneshot(post_form(&another_uri, &session, "good", &another_body))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200);
+    let events: Vec<String> = sqlx::query_scalar(
+        "SELECT event FROM webhook_deliveries WHERE booking_uid = (SELECT uid FROM bookings WHERE id = ?) ORDER BY seq",
+    )
+    .bind(&another)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(events, ["booking.confirmed", "booking.rescheduled"]);
 }
 
 #[tokio::test]

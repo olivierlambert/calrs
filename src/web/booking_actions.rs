@@ -2381,13 +2381,19 @@ async fn reschedule_booking_action(
     // confirmed booking may still need an auto meeting link before either
     // payload is filled and dispatched.
     let first_confirmation = was_pending && new_status == "confirmed" && !attendees_told;
-    let confirmed_webhook = if first_confirmation {
+    let confirmed_webhook = if was_pending && new_status == "confirmed" {
         Some(webhooks::reserve(&state.pool, &booking_id, webhooks::Event::Confirmed).await)
     } else {
         None
     };
-    let rescheduled_webhook =
-        webhooks::reserve(&state.pool, &booking_id, webhooks::Event::Rescheduled).await;
+    let reschedule_context = webhooks::Context::rescheduled(&old_start_at, &old_end_at, new_status);
+    let rescheduled_webhook = webhooks::reserve_with_context(
+        &state.pool,
+        &booking_id,
+        webhooks::Event::Rescheduled,
+        reschedule_context.clone(),
+    )
+    .await;
     let loc_value = if new_status == "confirmed" {
         resolve_booking_location(
             &state,
@@ -2409,13 +2415,7 @@ async fn reschedule_booking_action(
     if let Some(webhook) = confirmed_webhook {
         webhook.fill(webhooks::Context::default()).await;
     }
-    rescheduled_webhook
-        .fill(webhooks::Context::rescheduled(
-            &old_start_at,
-            &old_end_at,
-            new_status,
-        ))
-        .await;
+    rescheduled_webhook.fill(reschedule_context).await;
     if let Some(old_rid) = release_old {
         resource_release_one(&state.pool, &state.secret_key, &uid, &old_rid).await;
     }
