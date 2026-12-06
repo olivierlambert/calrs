@@ -608,6 +608,14 @@ bookings-empty-link-label = links naar afspraaktypes
 bookings-search-placeholder = Zoek gasten, e-mails of afspraken
 bookings-recent = Afgelopen 30 dagen
 bookings-cancelled = Geannuleerd en afgewezen
+bookings-delete-one = Definitief verwijderen
+bookings-delete-selected = Selectie definitief verwijderen
+bookings-delete-select = Boeking selecteren
+bookings-delete-confirm = De geselecteerde boekingen definitief verwijderen? Dit kan niet ongedaan worden gemaakt.
+bookings-delete-confirm-one = Deze boeking definitief verwijderen? Dit kan niet ongedaan worden gemaakt.
+bookings-delete-invalid = Selecteer één tot 100 verschillende boekingen.
+bookings-delete-not-allowed = Minstens één boeking kan niet worden verwijderd. Alleen je eigen geannuleerde of afgewezen boekingen zijn toegestaan.
+bookings-delete-pending = Minstens één boeking heeft nog agenda-, meldings- of API-gegevens. Probeer het later opnieuw.
 
 # Host notes on a booking (templates/booking_notes.html, bookings page, overview, host emails)
 

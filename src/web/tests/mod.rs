@@ -20,6 +20,7 @@ mod branding;
 mod calendar_week_start;
 mod concurrency;
 mod dashboard;
+mod delete_ended_bookings;
 mod directory;
 mod duplicate_event_type;
 mod emails;

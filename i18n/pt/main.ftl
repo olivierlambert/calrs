@@ -607,6 +607,14 @@ bookings-empty-link-label = links de tipos de evento
 bookings-search-placeholder = Buscar convidados, e-mails ou reuniões
 bookings-recent = Últimos 30 dias
 bookings-cancelled = Cancelados e recusados
+bookings-delete-one = Eliminar permanentemente
+bookings-delete-selected = Eliminar seleção permanentemente
+bookings-delete-select = Selecionar reserva
+bookings-delete-confirm = Eliminar permanentemente as reservas selecionadas? Esta ação não pode ser desfeita.
+bookings-delete-confirm-one = Eliminar permanentemente esta reserva? Esta ação não pode ser desfeita.
+bookings-delete-invalid = Seleciona entre uma e 100 reservas diferentes.
+bookings-delete-not-allowed = Pelo menos uma reserva não pode ser eliminada. Apenas as tuas reservas canceladas ou recusadas são permitidas.
+bookings-delete-pending = Pelo menos uma reserva ainda tem registos de calendário, notificação ou API. Tenta novamente mais tarde.
 
 # Host notes on a booking (templates/booking_notes.html, bookings page, overview, host emails)
 

@@ -925,6 +925,30 @@ async fn booking_resources_to_reserve(
             }
         }
     }
+    if for_release {
+        // A resource may have been detached after the reservation was sent.
+        // Keep retrying any release that has no successful remote DELETE.
+        let tracked: Vec<(
+            String,
+            String,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+        )> = sqlx::query_as(
+            "SELECT r.id, r.feed_url, r.caldav_url, r.caldav_username, r.caldav_password
+             FROM resources r JOIN booking_resource_releases br ON br.resource_id = r.id
+             WHERE br.booking_uid = ? AND br.released_at IS NULL",
+        )
+        .bind(booking_uid)
+        .fetch_all(pool)
+        .await
+        .unwrap_or_default();
+        for row in tracked {
+            if !rows.iter().any(|(id, _, _, _, _)| *id == row.0) {
+                rows.push(row);
+            }
+        }
+    }
 
     rows.into_iter()
         .map(|(id, feed_url, caldav_url, user, pw)| {
@@ -1024,6 +1048,21 @@ pub(super) async fn resource_push_booking(
             tracing::debug!(resource_id = %resource_id, "resource reservation skipped: read-only (no CalDAV URL)");
             continue;
         };
+        // Record uncertainty before network I/O: a process can stop after
+        // the PUT succeeds but before it sees the response.
+        if let Err(e) = sqlx::query(
+            "INSERT INTO booking_resource_releases (booking_uid, resource_id, released_at)
+             VALUES (?, ?, NULL)
+             ON CONFLICT(booking_uid, resource_id) DO UPDATE SET released_at = NULL",
+        )
+        .bind(booking_uid)
+        .bind(resource_id)
+        .execute(pool)
+        .await
+        {
+            tracing::error!(resource_id = %resource_id, uid = %booking_uid, error = %e, "resource reservation not tracked; skipping remote write");
+            continue;
+        }
         let candidates = resource_write_candidates(
             pool,
             key,
@@ -1314,8 +1353,8 @@ pub(super) async fn resource_release_one(
     .await;
 }
 
-/// Shared per-resource release: remote DELETE with credential candidates,
-/// then local cache cleanup so availability recovers immediately.
+/// Shared per-resource release: only a successful remote DELETE permits local
+/// cache cleanup and records that permanent booking deletion is safe.
 async fn release_reservation_target(
     pool: &SqlitePool,
     key: &[u8; 32],
@@ -1346,12 +1385,27 @@ async fn release_reservation_target(
         } else if !deleted {
             tracing::error!(resource_id = %resource_id, uid = %booking_uid, "resource reservation could not be released; remove the event manually from the resource calendar");
         }
+        if deleted {
+            let result = sqlx::query(
+                "INSERT INTO booking_resource_releases (booking_uid, resource_id, released_at)
+                 VALUES (?, ?, datetime('now'))
+                 ON CONFLICT(booking_uid, resource_id) DO UPDATE SET released_at = excluded.released_at",
+            )
+            .bind(booking_uid)
+            .bind(resource_id)
+            .execute(pool)
+            .await;
+            if let Err(e) = result {
+                tracing::error!(resource_id = %resource_id, uid = %booking_uid, error = %e, "resource release outcome not recorded");
+                return;
+            }
+            let _ = sqlx::query("DELETE FROM resource_events WHERE resource_id = ? AND uid = ?")
+                .bind(resource_id)
+                .bind(booking_uid)
+                .execute(pool)
+                .await;
+        }
     }
-    let _ = sqlx::query("DELETE FROM resource_events WHERE resource_id = ? AND uid = ?")
-        .bind(resource_id)
-        .bind(booking_uid)
-        .execute(pool)
-        .await;
 }
 
 pub(crate) async fn resource_delete_booking(pool: &SqlitePool, key: &[u8; 32], booking_uid: &str) {

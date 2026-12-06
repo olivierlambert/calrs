@@ -607,6 +607,14 @@ bookings-empty-link-label = link ai tipi di evento
 bookings-search-placeholder = Cerca ospiti, email o incontri
 bookings-recent = Ultimi 30 giorni
 bookings-cancelled = Annullate e rifiutate
+bookings-delete-one = Elimina definitivamente
+bookings-delete-selected = Elimina definitivamente la selezione
+bookings-delete-select = Seleziona prenotazione
+bookings-delete-confirm = Eliminare definitivamente le prenotazioni selezionate? L’operazione è irreversibile.
+bookings-delete-confirm-one = Eliminare definitivamente questa prenotazione? L’operazione è irreversibile.
+bookings-delete-invalid = Seleziona da una a 100 prenotazioni distinte.
+bookings-delete-not-allowed = Almeno una prenotazione non può essere eliminata. Sono ammesse solo le tue prenotazioni annullate o rifiutate.
+bookings-delete-pending = Almeno una prenotazione contiene ancora dati di calendario, notifica o API. Riprova più tardi.
 
 # Host notes on a booking (templates/booking_notes.html, bookings page, overview, host emails)
 

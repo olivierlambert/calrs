@@ -607,6 +607,14 @@ bookings-empty-link-label = sündmuse tüüpide linke
 bookings-search-placeholder = Otsi külalisi, e-posti või kohtumisi
 bookings-recent = Viimased 30 päeva
 bookings-cancelled = Tühistatud ja tagasi lükatud
+bookings-delete-one = Kustuta jäädavalt
+bookings-delete-selected = Kustuta valitud jäädavalt
+bookings-delete-select = Vali broneering
+bookings-delete-confirm = Kas kustutada valitud broneeringud jäädavalt? Seda ei saa tagasi võtta.
+bookings-delete-confirm-one = Kas kustutada see broneering jäädavalt? Seda ei saa tagasi võtta.
+bookings-delete-invalid = Vali üks kuni 100 erinevat broneeringut.
+bookings-delete-not-allowed = Vähemalt üht broneeringut ei saa kustutada. Lubatud on ainult sinu enda tühistatud või tagasi lükatud broneeringud.
+bookings-delete-pending = Vähemalt ühel broneeringul on veel kalendri-, teavituse- või API-kirjeid. Proovi hiljem uuesti.
 
 # Host notes on a booking (templates/booking_notes.html, bookings page, overview, host emails)
 

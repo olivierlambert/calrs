@@ -657,6 +657,15 @@ pub(super) async fn dashboard_bookings(
         Some("reschedule-pending") => {
             crate::i18n::translate(auth_user.lang, "bookings-error-reschedule-pending", None)
         }
+        Some("delete-invalid-selection") => {
+            crate::i18n::translate(auth_user.lang, "bookings-delete-invalid", None)
+        }
+        Some("delete-not-allowed") => {
+            crate::i18n::translate(auth_user.lang, "bookings-delete-not-allowed", None)
+        }
+        Some("delete-pending-side-effects") => {
+            crate::i18n::translate(auth_user.lang, "bookings-delete-pending", None)
+        }
         Some("reschedule-resend-too-soon") => crate::i18n::translate(
             auth_user.lang,
             "bookings-error-reschedule-resend-too-soon",
@@ -890,9 +899,20 @@ pub(super) async fn dashboard_bookings(
         )
         .collect();
 
-    let recent_ctx = hosted_bookings_ctx(recent_bookings, host_tz, auth_user.lang, &answer_rows);
-    let cancelled_ctx =
-        hosted_bookings_ctx(cancelled_bookings, host_tz, auth_user.lang, &answer_rows);
+    let recent_ctx = hosted_bookings_ctx(
+        recent_bookings,
+        host_tz,
+        auth_user.lang,
+        user_id,
+        &answer_rows,
+    );
+    let cancelled_ctx = hosted_bookings_ctx(
+        cancelled_bookings,
+        host_tz,
+        auth_user.lang,
+        user_id,
+        &answer_rows,
+    );
 
     let (impersonating, impersonating_name, _) = impersonation_ctx(&auth_user);
 
@@ -903,6 +923,7 @@ pub(super) async fn dashboard_bookings(
             error_message => error_message,
             recent_bookings => recent_ctx,
             cancelled_bookings => cancelled_ctx,
+            cancelled_return => pages.href(BookingSection::Cancelled.anchor()),
             pending_bookings => pending_ctx,
             claimable_bookings => claimable_ctx,
             bookings => bookings_ctx,
@@ -1226,6 +1247,7 @@ type HostedBookingRow = (
     String,
     String,
     Option<String>,
+    Option<String>,
 );
 
 /// One page of the bookings `user_id` hosts under the host-notes rule
@@ -1265,7 +1287,7 @@ async fn hosted_bookings(
                 CASE b.time_version WHEN 1 THEN b.end_at ELSE rtrim(b.end_at, 'Z') END,
                 et.title, COALESCE(NULLIF(et.timezone, ''), u.timezone, 'UTC'),
                 COALESCE(NULLIF(b.guest_timezone, ''), 'UTC'), b.status,
-                COALESCE(b.notes, ''), b.host_notes",
+                COALESCE(b.notes, ''), b.host_notes, a.user_id",
         ),
         order,
         PageParams::new(pages.get(section)),
@@ -1278,6 +1300,7 @@ fn hosted_bookings_ctx(
     rows: &[HostedBookingRow],
     host_tz: &str,
     lang: &str,
+    user_id: &str,
     answer_rows: &dyn Fn(&str) -> Vec<minijinja::Value>,
 ) -> Vec<minijinja::Value> {
     rows.iter()
@@ -1294,6 +1317,7 @@ fn hosted_bookings_ctx(
                 status,
                 notes,
                 host_notes,
+                owner_id,
             )| {
                 let ended = status == "cancelled" || status == "declined";
                 context! {
@@ -1305,6 +1329,7 @@ fn hosted_bookings_ctx(
                     notes => notes.trim(),
                     answers => answer_rows(id.as_str()),
                     host_notes => host_notes.as_deref().unwrap_or(""),
+                    can_delete => ended && owner_id.as_deref() == Some(user_id),
                     status_mark => if ended { "x" } else { "c" },
                     status_label => match status.as_str() {
                         "cancelled" => crate::i18n::translate(lang, "admin-st-cancelled", None),
@@ -2034,6 +2059,230 @@ pub(super) async fn cancel_booking(
     }
     host_cancel_booking(&state, &auth_user.user, &booking_id, form.reason).await;
     Redirect::to(&bookings_return(form.return_to.as_deref(), None)).into_response()
+}
+
+#[derive(Deserialize)]
+pub(super) struct DeleteEndedForm {
+    _csrf: Option<String>,
+    booking_ids: Option<String>,
+    return_to: Option<String>,
+}
+
+/// Delete an ended booking without sending another cancellation. A pending
+/// calendar removal or webhook delivery must finish before its source row
+/// disappears; foreign-key children are then removed by SQLite cascades.
+pub(super) async fn delete_ended_booking(
+    State(state): State<Arc<AppState>>,
+    auth_user: crate::auth::AuthUser,
+    headers: HeaderMap,
+    Path(booking_id): Path<String>,
+    Form(form): Form<DeleteEndedForm>,
+) -> impl IntoResponse {
+    if let Err(resp) = verify_csrf_token(&headers, &form._csrf) {
+        return resp;
+    }
+    retry_ended_resource_releases(
+        &state,
+        &auth_user.user.id,
+        std::slice::from_ref(&booking_id),
+    )
+    .await;
+    let result = delete_ended_booking_rows(&state.pool, &auth_user.user.id, &[booking_id]).await;
+    let error = result.as_ref().err().map(DeleteEndedError::code);
+    Redirect::to(&bookings_return(form.return_to.as_deref(), error)).into_response()
+}
+
+pub(super) async fn delete_ended_bookings(
+    State(state): State<Arc<AppState>>,
+    auth_user: crate::auth::AuthUser,
+    headers: HeaderMap,
+    Form(form): Form<DeleteEndedForm>,
+) -> impl IntoResponse {
+    if let Err(resp) = verify_csrf_token(&headers, &form._csrf) {
+        return resp;
+    }
+    let ids: Vec<String> = form
+        .booking_ids
+        .unwrap_or_default()
+        .split(',')
+        .map(str::to_string)
+        .collect();
+    retry_ended_resource_releases(&state, &auth_user.user.id, &ids).await;
+    let result = delete_ended_booking_rows(&state.pool, &auth_user.user.id, &ids).await;
+    let error = result.as_ref().err().map(DeleteEndedError::code);
+    Redirect::to(&bookings_return(form.return_to.as_deref(), error)).into_response()
+}
+
+/// Retry remote resource cleanup only after every selected booking was
+/// verified as an ended booking owned by this host. The deletion itself still
+/// rechecks ownership, status and release evidence in one transaction.
+async fn retry_ended_resource_releases(state: &AppState, user_id: &str, ids: &[String]) {
+    if ids.is_empty() || ids.len() > 100 {
+        return;
+    }
+    let mut uids = Vec::with_capacity(ids.len());
+    for id in ids {
+        let row: Option<(String, String)> = sqlx::query_as(
+            "SELECT b.uid, b.status FROM bookings b
+             JOIN event_types et ON et.id = b.event_type_id
+             JOIN accounts a ON a.id = et.account_id
+             WHERE b.id = ? AND a.user_id = ?",
+        )
+        .bind(id)
+        .bind(user_id)
+        .fetch_optional(&state.pool)
+        .await
+        .ok()
+        .flatten();
+        match row {
+            Some((uid, status)) if matches!(status.as_str(), "cancelled" | "declined") => {
+                uids.push(uid)
+            }
+            _ => return,
+        }
+    }
+    for uid in uids {
+        resource_delete_booking(&state.pool, &state.secret_key, &uid).await;
+    }
+}
+
+#[derive(Debug)]
+pub(super) enum DeleteEndedError {
+    InvalidSelection,
+    NotAllowed,
+    PendingSideEffects,
+    Database(sqlx::Error),
+}
+
+impl DeleteEndedError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::InvalidSelection => "delete-invalid-selection",
+            Self::NotAllowed => "delete-not-allowed",
+            Self::PendingSideEffects => "delete-pending-side-effects",
+            Self::Database(error) => {
+                tracing::error!(%error, "delete ended bookings failed");
+                "delete-failed"
+            }
+        }
+    }
+}
+
+pub(super) async fn delete_ended_booking_rows(
+    pool: &SqlitePool,
+    user_id: &str,
+    ids: &[String],
+) -> Result<(), DeleteEndedError> {
+    use std::collections::HashSet;
+    if ids.is_empty()
+        || ids.len() > 100
+        || ids.iter().any(|id| id.is_empty() || id.len() > 100)
+        || ids.iter().collect::<HashSet<_>>().len() != ids.len()
+    {
+        return Err(DeleteEndedError::InvalidSelection);
+    }
+    let mut tx = pool.begin().await.map_err(DeleteEndedError::Database)?;
+    let mut uids = Vec::with_capacity(ids.len());
+    for id in ids {
+        let row: Option<(String, String)> = sqlx::query_as(
+            "SELECT b.uid, b.status FROM bookings b
+             JOIN event_types et ON et.id = b.event_type_id
+             JOIN accounts a ON a.id = et.account_id
+             WHERE b.id = ? AND a.user_id = ?",
+        )
+        .bind(id)
+        .bind(user_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(DeleteEndedError::Database)?;
+        let Some((uid, status)) = row else {
+            return Err(DeleteEndedError::NotAllowed);
+        };
+        if status != "cancelled" && status != "declined" {
+            return Err(DeleteEndedError::NotAllowed);
+        }
+        let pending: (i64, i64, i64, i64, i64) = sqlx::query_as(
+            "SELECT (SELECT COUNT(*) FROM booking_write_copies WHERE booking_uid = ?),
+                    (SELECT COUNT(*) FROM webhook_deliveries WHERE booking_uid = ? AND state IN ('pending', 'reserved')),
+                    (SELECT COUNT(*) FROM resource_events WHERE uid = ?
+                        AND (status IS NULL OR status != 'CANCELLED')
+                        AND (transp IS NULL OR transp != 'TRANSPARENT')),
+                    (SELECT COUNT(*) FROM api_idempotency WHERE response IS NOT NULL AND instr(response, ?) > 0),
+                    (SELECT COUNT(*) FROM booking_resource_releases WHERE booking_uid = ? AND released_at IS NULL)",
+        )
+        .bind(&uid)
+        .bind(&uid)
+        .bind(&uid)
+        .bind(id)
+        .bind(&uid)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(DeleteEndedError::Database)?;
+        if pending.0 != 0 || pending.1 != 0 || pending.2 != 0 || pending.3 != 0 || pending.4 != 0 {
+            return Err(DeleteEndedError::PendingSideEffects);
+        }
+        // Legacy bookings predate the release ledger. Require a successful
+        // remote DELETE for every currently attached writable resource, even
+        // when an earlier failed release already removed its local cache row.
+        let targets: Vec<(String, String, Option<String>)> = sqlx::query_as(
+            "SELECT r.id, r.feed_url, r.caldav_url FROM resources r
+             WHERE r.id = (SELECT assigned_resource_id FROM bookings WHERE id = ?)
+                OR r.id IN (SELECT resource_id FROM event_type_resources
+                            WHERE event_type_id = (SELECT event_type_id FROM bookings WHERE id = ?))",
+        )
+        .bind(id)
+        .bind(id)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(DeleteEndedError::Database)?;
+        for (resource_id, feed_url, caldav_url) in targets {
+            let writable = caldav_url.as_deref().is_some_and(|url| !url.is_empty())
+                || crate::resources::derive_caldav_url(&feed_url).is_some();
+            if writable {
+                let released: i64 = sqlx::query_scalar(
+                    "SELECT COUNT(*) FROM booking_resource_releases
+                     WHERE booking_uid = ? AND resource_id = ? AND released_at IS NOT NULL",
+                )
+                .bind(&uid)
+                .bind(&resource_id)
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(DeleteEndedError::Database)?;
+                if released == 0 {
+                    return Err(DeleteEndedError::PendingSideEffects);
+                }
+            }
+        }
+        uids.push(uid);
+    }
+    for (id, uid) in ids.iter().zip(uids.iter()) {
+        // Failed deliveries cannot progress. Remove their retained guest
+        // payloads with the booking; active deliveries still block deletion.
+        sqlx::query("DELETE FROM webhook_deliveries WHERE booking_uid = ? AND state = 'failed'")
+            .bind(uid)
+            .execute(&mut *tx)
+            .await
+            .map_err(DeleteEndedError::Database)?;
+        let result = sqlx::query(
+            "DELETE FROM bookings WHERE id = ? AND uid = ? AND status IN ('cancelled', 'declined')
+             AND event_type_id IN (SELECT et.id FROM event_types et
+                 JOIN accounts a ON a.id = et.account_id WHERE a.user_id = ?)",
+        )
+        .bind(id)
+        .bind(uid)
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(DeleteEndedError::Database)?;
+        if result.rows_affected() != 1 {
+            return Err(DeleteEndedError::NotAllowed);
+        }
+    }
+    tx.commit().await.map_err(DeleteEndedError::Database)?;
+    for (id, uid) in ids.iter().zip(uids.iter()) {
+        tracing::info!(booking_id = %id, booking_uid = %uid, actor_user_id = %user_id, "ended booking permanently deleted");
+    }
+    Ok(())
 }
 
 /// What `host_cancel_booking` did.

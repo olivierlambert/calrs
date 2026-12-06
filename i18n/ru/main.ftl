@@ -706,6 +706,14 @@ bookings-empty-link-label = ссылками на типы встреч
 bookings-search-placeholder = Поиск по гостям, эл. почте и встречам
 bookings-recent = Последние 30 дней
 bookings-cancelled = Отменённые и отклонённые
+bookings-delete-one = Удалить навсегда
+bookings-delete-selected = Удалить выбранные навсегда
+bookings-delete-select = Выбрать бронирование
+bookings-delete-confirm = Удалить выбранные бронирования навсегда? Это действие нельзя отменить.
+bookings-delete-confirm-one = Удалить это бронирование навсегда? Это действие нельзя отменить.
+bookings-delete-invalid = Выберите от одного до 100 разных бронирований.
+bookings-delete-not-allowed = По крайней мере одно бронирование нельзя удалить. Разрешено удалять только свои отменённые или отклонённые бронирования.
+bookings-delete-pending = Для хотя бы одного бронирования ещё есть записи календаря, уведомлений или API. Повторите попытку позже.
 
 # Host notes on a booking (templates/booking_notes.html, bookings page, overview, host emails)
 
