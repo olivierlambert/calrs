@@ -986,9 +986,21 @@ async fn host_direct_move_requires_owner_and_csrf_and_keeps_confirmation() {
         .execute(&pool)
         .await
         .unwrap();
+    sqlx::query("UPDATE users SET language = 'en', timezone = 'UTC' WHERE id = (SELECT a.user_id FROM event_types et JOIN accounts a ON a.id = et.account_id WHERE et.id = ?)")
+        .bind(&et_id)
+        .execute(&pool)
+        .await
+        .unwrap();
     let monday = NaiveDate::parse_from_str(&far_future_monday(), "%Y-%m-%d").unwrap();
     let start = Utc.from_utc_datetime(&monday.and_hms_opt(14, 0, 0).unwrap());
     let id = insert_v1_booking(&pool, &et_id, "guest@test.com", start, 30, "confirmed", &[]).await;
+    sqlx::query(
+        "UPDATE bookings SET guest_timezone = 'Europe/Paris', language = 'fr' WHERE id = ?",
+    )
+    .bind(&id)
+    .execute(&pool)
+    .await
+    .unwrap();
     let tuesday = (monday + Duration::days(1)).format("%Y-%m-%d").to_string();
     let uri = format!("/dashboard/bookings/{id}/move");
     let original: String = sqlx::query_scalar("SELECT start_at FROM bookings WHERE id = ?")
@@ -1019,10 +1031,22 @@ async fn host_direct_move_requires_owner_and_csrf_and_keeps_confirmation() {
         .fetch_one(&pool)
         .await
         .unwrap();
+    let page_html = body_string(page).await;
+    assert!(page_html.contains("<html lang=\"en\">"));
     assert!(
-        !body_string(page).await.contains(&token),
+        !page_html.contains(&token),
         "host page must not expose the guest token"
     );
+    let confirm_uri = format!("{uri}?date={tuesday}&time=10%3A00&tz=UTC");
+    let confirm_page = app
+        .clone()
+        .oneshot(get_authed(&confirm_uri, &session))
+        .await
+        .unwrap();
+    assert_eq!(confirm_page.status(), 200);
+    let confirm_html = body_string(confirm_page).await;
+    assert!(confirm_html.contains("<html lang=\"en\">"));
+    assert!(confirm_html.contains("Confirm reschedule"));
 
     let body = format!("_csrf=bad&date={tuesday}&time=10%3A00&tz=UTC");
     let denied = app
@@ -1051,14 +1075,21 @@ async fn host_direct_move_requires_owner_and_csrf_and_keeps_confirmation() {
         .await
         .unwrap();
     assert_eq!(moved.status(), 200);
-    let (new_start, status): (String, String) =
-        sqlx::query_as("SELECT start_at, status FROM bookings WHERE id = ?")
-            .bind(&id)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+    let moved_html = body_string(moved).await;
+    assert!(moved_html.contains("<html lang=\"en\">"));
+    assert!(moved_html.contains("Rescheduled!"));
+    let (new_start, status, guest_timezone, guest_language): (String, String, String, String) =
+        sqlx::query_as(
+            "SELECT start_at, status, guest_timezone, language FROM bookings WHERE id = ?",
+        )
+        .bind(&id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
     assert_eq!(new_start, format!("{tuesday}T10:00:00Z"));
     assert_eq!(status, "confirmed");
+    assert_eq!(guest_timezone, "Europe/Paris");
+    assert_eq!(guest_language, "fr");
     sqlx::query("UPDATE bookings SET status = 'cancelled' WHERE id = ?")
         .bind(&id)
         .execute(&pool)
@@ -1071,6 +1102,75 @@ async fn host_direct_move_requires_owner_and_csrf_and_keeps_confirmation() {
             .status(),
         404
     );
+}
+
+#[tokio::test]
+async fn host_direct_move_confirms_pending_booking_with_meeting_link() {
+    let (app, pool, session, et_id) = setup_test_app().await;
+    sqlx::query("UPDATE event_types SET requires_confirmation = 1, location_type = 'jitsi_auto', location_value = NULL WHERE id = ?")
+        .bind(&et_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE auth_config SET jitsi_base_url = 'https://meet.example', jitsi_pattern = '{random}' WHERE id = 'singleton'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let owner_id: String = sqlx::query_scalar("SELECT a.user_id FROM event_types et JOIN accounts a ON a.id = et.account_id WHERE et.id = ?")
+        .bind(&et_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let secret = crate::crypto::encrypt_value(&[0u8; 32], "0123456789abcdef").unwrap();
+    sqlx::query("INSERT INTO webhooks (id, user_id, event_type_id, url, secret_enc) VALUES (?, ?, ?, 'https://93.184.215.14/hook', ?)")
+        .bind(uuid::Uuid::new_v4().to_string())
+        .bind(owner_id)
+        .bind(&et_id)
+        .bind(secret)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let monday = NaiveDate::parse_from_str(&far_future_monday(), "%Y-%m-%d").unwrap();
+    let start = Utc.from_utc_datetime(&monday.and_hms_opt(14, 0, 0).unwrap());
+    let id = insert_v1_booking(&pool, &et_id, "guest@test.com", start, 30, "pending", &[]).await;
+    let tuesday = (monday + Duration::days(1)).format("%Y-%m-%d").to_string();
+    let uri = format!("/dashboard/bookings/{id}/move");
+    let body = format!("_csrf=good&date={tuesday}&time=10%3A00&tz=UTC");
+    let response = app
+        .oneshot(post_form(&uri, &session, "good", &body))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200);
+    let (status, meeting_url): (String, Option<String>) =
+        sqlx::query_as("SELECT status, meeting_url FROM bookings WHERE id = ?")
+            .bind(&id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(status, "confirmed");
+    assert!(meeting_url
+        .as_deref()
+        .is_some_and(|url| url.starts_with("https://meet.example/")));
+    let deliveries: Vec<(String, String)> = sqlx::query_as(
+        "SELECT event, payload FROM webhook_deliveries WHERE booking_uid = (SELECT uid FROM bookings WHERE id = ?) ORDER BY seq",
+    )
+    .bind(&id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(deliveries.len(), 2);
+    for (event, payload) in deliveries {
+        assert!(matches!(
+            event.as_str(),
+            "booking.confirmed" | "booking.rescheduled"
+        ));
+        let body: serde_json::Value = serde_json::from_str(&payload).unwrap();
+        assert_eq!(
+            body["booking"]["location"]["value"],
+            meeting_url.as_deref().unwrap()
+        );
+    }
 }
 
 #[tokio::test]

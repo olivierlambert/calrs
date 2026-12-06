@@ -1459,7 +1459,15 @@ pub(super) async fn host_move_slots(
     if query.tz.is_none() {
         query.tz = Some(auth_user.user.timezone.clone());
     }
-    reschedule_slots_page(state, headers, token, query, Some(&booking_id)).await
+    reschedule_slots_page(
+        state,
+        headers,
+        token,
+        query,
+        Some(&booking_id),
+        Some(auth_user.lang),
+    )
+    .await
 }
 
 pub(super) async fn host_move_booking(
@@ -1472,7 +1480,15 @@ pub(super) async fn host_move_booking(
     let Some(token) = host_move_token(&state.pool, &booking_id, &auth_user.user.id).await else {
         return axum::http::StatusCode::NOT_FOUND.into_response();
     };
-    reschedule_booking_action(state, headers, token, form, Some(auth_user.user.id.clone())).await
+    reschedule_booking_action(
+        state,
+        headers,
+        token,
+        form,
+        Some(auth_user.user.id.clone()),
+        Some(auth_user.lang),
+    )
+    .await
 }
 
 /// Guest reschedule: show slot picker or confirmation page
@@ -1482,7 +1498,7 @@ pub(super) async fn guest_reschedule_slots(
     Path(token): Path<String>,
     Query(query): Query<RescheduleQuery>,
 ) -> impl IntoResponse {
-    reschedule_slots_page(state, headers, token, query, None).await
+    reschedule_slots_page(state, headers, token, query, None, None).await
 }
 
 async fn reschedule_slots_page(
@@ -1491,6 +1507,7 @@ async fn reschedule_slots_page(
     token: String,
     query: RescheduleQuery,
     host_booking_id: Option<&str>,
+    host_lang: Option<&'static str>,
 ) -> Response {
     let visitor = crate::i18n::detect_from_headers(&headers);
     // Look up booking by reschedule_token
@@ -1510,14 +1527,14 @@ async fn reschedule_slots_page(
             None => {
                 return render_booking_action_error_keys_in(
                     &state,
-                    visitor,
+                    host_lang.unwrap_or(visitor),
                     "bae-title-invalid-link",
                     "bae-body-reschedule-link-invalid",
                 );
             }
         };
 
-    let lang = token_page_lang(booking_language.as_deref(), visitor);
+    let lang = host_lang.unwrap_or_else(|| token_page_lang(booking_language.as_deref(), visitor));
 
     // Block the slot picker before any costly work (CalDAV sync, slot
     // computation, template render) if the booking falls inside the host's
@@ -1857,7 +1874,7 @@ pub(super) async fn guest_reschedule_booking(
     Path(token): Path<String>,
     Form(form): Form<RescheduleForm>,
 ) -> impl IntoResponse {
-    reschedule_booking_action(state, headers, token, form, None).await
+    reschedule_booking_action(state, headers, token, form, None, None).await
 }
 
 async fn reschedule_booking_action(
@@ -1866,6 +1883,7 @@ async fn reschedule_booking_action(
     token: String,
     form: RescheduleForm,
     direct_host_user_id: Option<String>,
+    host_lang: Option<&'static str>,
 ) -> Response {
     if let Err(resp) = verify_csrf_token(&headers, &form._csrf) {
         return resp;
@@ -1874,7 +1892,7 @@ async fn reschedule_booking_action(
     let client_ip = client_ip_for_rate_limit(&headers);
     if state.booking_limiter.check_limited(&client_ip).await {
         return Html(crate::i18n::translate(
-            crate::i18n::detect_from_headers(&headers),
+            host_lang.unwrap_or_else(|| crate::i18n::detect_from_headers(&headers)),
             "error-too-many-requests",
             None,
         ))
@@ -1937,19 +1955,30 @@ async fn reschedule_booking_action(
         None => {
             return render_booking_action_error_keys_in(
                 &state,
-                crate::i18n::detect_from_headers(&headers),
+                host_lang.unwrap_or_else(|| crate::i18n::detect_from_headers(&headers)),
                 "bae-title-invalid-link",
                 "bae-body-reschedule-link-invalid",
             );
         }
     };
 
-    // Past the rate limit: the page and every email use the language stored
-    // with the booking, as the slot picker did (#209).
-    let lang = token_page_lang(
+    let stored_guest_timezone: String =
+        sqlx::query_scalar("SELECT COALESCE(guest_timezone, 'UTC') FROM bookings WHERE id = ?")
+            .bind(&booking_id)
+            .fetch_one(&state.pool)
+            .await
+            .unwrap_or_else(|_| "UTC".to_string());
+
+    // The host sees their own UI language; guest messages keep the booking's.
+    let guest_lang = token_page_lang(
         stored_language.as_deref(),
-        crate::i18n::detect_from_headers(&headers),
+        if host_lang.is_some() {
+            "en"
+        } else {
+            crate::i18n::detect_from_headers(&headers)
+        },
     );
+    let lang = host_lang.unwrap_or(guest_lang);
 
     // Defensive notice-window check on POST too: the GET may have been
     // cached, or the cutoff may have rolled over between page load and
@@ -1998,7 +2027,16 @@ async fn reschedule_booking_action(
     };
 
     let guest_tz = parse_guest_tz(form.tz.as_deref());
-    let new_guest_timezone = guest_tz.name().to_string();
+    let notification_tz = if direct_host_user_id.is_some() {
+        stored_guest_timezone.parse::<Tz>().unwrap_or(Tz::UTC)
+    } else {
+        guest_tz
+    };
+    let new_guest_timezone = if direct_host_user_id.is_some() {
+        stored_guest_timezone
+    } else {
+        guest_tz.name().to_string()
+    };
     let host_tz = get_host_tz(&state.pool, &et_id).await;
 
     // The URL carries guest-local date/time; convert to host-local for storage
@@ -2090,13 +2128,13 @@ async fn reschedule_booking_action(
         Ok(row) => row,
         Err(e) => return internal_error_response("database query", &e),
     };
-    let (raw_start_at, raw_end_at) = match current {
+    let (raw_start_at, raw_end_at, was_pending) = match current {
         Some((status, tok, raw_start, raw_end, shown))
             if matches!(status.as_str(), "confirmed" | "pending")
                 && tok == token
                 && shown == format!("{old_start_at}|{old_end_at}") =>
         {
-            (raw_start, raw_end)
+            (raw_start, raw_end, status == "pending")
         }
         _ => {
             drop(booking_guard);
@@ -2339,16 +2377,45 @@ async fn reschedule_booking_action(
         }
         return internal_error_response("database query", &e);
     }
-    // The new status (confirmed, or pending when it needs approval) rides
-    // in the payload, the old times in `previous`. Queued before the
-    // resource release below, which is a network call.
-    webhooks::enqueue(
-        &state.pool,
-        &booking_id,
-        webhooks::Event::Rescheduled,
-        webhooks::Context::rescheduled(&old_start_at, &old_end_at, new_status),
-    )
-    .await;
+    // Reserve delivery rows immediately after the move commits. A newly
+    // confirmed booking may still need an auto meeting link before either
+    // payload is filled and dispatched.
+    let first_confirmation = was_pending && new_status == "confirmed" && !attendees_told;
+    let confirmed_webhook = if first_confirmation {
+        Some(webhooks::reserve(&state.pool, &booking_id, webhooks::Event::Confirmed).await)
+    } else {
+        None
+    };
+    let rescheduled_webhook =
+        webhooks::reserve(&state.pool, &booking_id, webhooks::Event::Rescheduled).await;
+    let loc_value = if new_status == "confirmed" {
+        resolve_booking_location(
+            &state,
+            &booking_id,
+            &et_id,
+            Some(meeting::confirm_host_user_id(
+                assigned_member.as_deref(),
+                host_user_id.as_str(),
+            )),
+            loc_value.as_deref(),
+            &guest_name,
+            &guest_email,
+            true,
+        )
+        .await
+    } else {
+        loc_value
+    };
+    if let Some(webhook) = confirmed_webhook {
+        webhook.fill(webhooks::Context::default()).await;
+    }
+    rescheduled_webhook
+        .fill(webhooks::Context::rescheduled(
+            &old_start_at,
+            &old_end_at,
+            new_status,
+        ))
+        .await;
     if let Some(old_rid) = release_old {
         resource_release_one(&state.pool, &state.secret_key, &uid, &old_rid).await;
     }
@@ -2388,14 +2455,16 @@ async fn reschedule_booking_action(
             }
         }
     };
-    let booking_language = Some(lang.to_string());
+    let booking_language = Some(guest_lang.to_string());
 
     // Legacy values use the event-type timezone; new values are UTC. Convert into the
     // guest's tz so `RescheduleDetails` carries guest-local wall-clock for
     // both the OLD and NEW times — matches the contract used elsewhere and
     // lets `host_time_display` correctly recover the host wall-clock.
     let (old_date, old_start_time, old_end_time) =
-        booking_strings_in_guest_tz(&old_start_at, &old_end_at, host_tz, guest_tz);
+        booking_strings_in_guest_tz(&old_start_at, &old_end_at, host_tz, notification_tz);
+    let (guest_new_date, guest_new_start_time, guest_new_end_time) =
+        booking_strings_in_guest_tz(&new_start_at, &new_end_at, host_tz, notification_tz);
 
     // Both branches below hand `new_guest_timezone` to the email details, so
     // keep a copy for the SMS that follows them.
@@ -2447,9 +2516,9 @@ async fn reschedule_booking_action(
                 old_date,
                 old_start_time,
                 old_end_time,
-                new_date: form.date.clone(),
-                new_start_time: form.time.clone(),
-                new_end_time: guest_end_time.clone(),
+                new_date: guest_new_date.clone(),
+                new_start_time: guest_new_start_time.clone(),
+                new_end_time: guest_new_end_time.clone(),
                 guest_name: guest_name.clone(),
                 guest_email: guest_email.clone(),
                 guest_timezone: new_guest_timezone.clone(),
@@ -2487,9 +2556,9 @@ async fn reschedule_booking_action(
             let pending_details = crate::email::BookingDetails {
                 utc_times: crate::booking_time::ics_times(&new_start_at, &new_end_at),
                 event_title: et_title.clone(),
-                date: form.date.clone(),
-                start_time: form.time.clone(),
-                end_time: guest_end_time.clone(),
+                date: guest_new_date.clone(),
+                start_time: guest_new_start_time.clone(),
+                end_time: guest_new_end_time.clone(),
                 guest_name: guest_name.clone(),
                 guest_email: guest_email.clone(),
                 guest_timezone: new_guest_timezone,
@@ -2548,9 +2617,9 @@ async fn reschedule_booking_action(
         let push_details = crate::email::BookingDetails {
             utc_times: crate::booking_time::ics_times(&new_start_at, &new_end_at),
             event_title: et_title.clone(),
-            date: form.date.clone(),
-            start_time: form.time.clone(),
-            end_time: guest_end_time.clone(),
+            date: guest_new_date.clone(),
+            start_time: guest_new_start_time.clone(),
+            end_time: guest_new_end_time.clone(),
             guest_name: guest_name.clone(),
             guest_email: guest_email.clone(),
             guest_timezone: new_guest_timezone.clone(),
@@ -2580,6 +2649,17 @@ async fn reschedule_booking_action(
         )
         .await;
         resource_push_booking(&state.pool, &state.secret_key, &uid, &push_details).await;
+        if first_confirmation {
+            notify_watchers(
+                &state.pool,
+                &state.secret_key,
+                &booking_id,
+                &et_id,
+                &push_details.host_name,
+                &push_details,
+            )
+            .await;
+        }
 
         if let Ok(Some(smtp_config)) =
             crate::email::load_smtp_config(&state.pool, &state.secret_key).await
@@ -2607,9 +2687,9 @@ async fn reschedule_booking_action(
                 old_date,
                 old_start_time,
                 old_end_time,
-                new_date: form.date.clone(),
-                new_start_time: form.time.clone(),
-                new_end_time: guest_end_time.clone(),
+                new_date: guest_new_date.clone(),
+                new_start_time: guest_new_start_time.clone(),
+                new_end_time: guest_new_end_time.clone(),
                 guest_name: guest_name.clone(),
                 guest_email: guest_email.clone(),
                 guest_timezone: new_guest_timezone,
@@ -2719,10 +2799,10 @@ async fn reschedule_booking_action(
                     crate::sms::SmsContext {
                         phone,
                         event_title: &et_title,
-                        date: &form.date,
-                        start_time: &form.time,
+                        date: &guest_new_date,
+                        start_time: &guest_new_start_time,
                         timezone: &sms_timezone,
-                        lang: Some(lang),
+                        lang: Some(guest_lang),
                     },
                 )
                 .await;
