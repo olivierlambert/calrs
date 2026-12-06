@@ -2081,7 +2081,12 @@ pub(super) async fn delete_ended_booking(
     if let Err(resp) = verify_csrf_token(&headers, &form._csrf) {
         return resp;
     }
-    retry_ended_resource_releases(&state, &auth_user.user.id, &[booking_id.clone()]).await;
+    retry_ended_resource_releases(
+        &state,
+        &auth_user.user.id,
+        std::slice::from_ref(&booking_id),
+    )
+    .await;
     let result = delete_ended_booking_rows(&state.pool, &auth_user.user.id, &[booking_id]).await;
     let error = result.as_ref().err().map(DeleteEndedError::code);
     Redirect::to(&bookings_return(form.return_to.as_deref(), error)).into_response()
