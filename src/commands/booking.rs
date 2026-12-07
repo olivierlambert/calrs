@@ -386,8 +386,8 @@ pub async fn run(pool: &SqlitePool, key: &[u8; 32], cmd: BookingCommands) -> Res
                 bail!("This slot already has a booking awaiting confirmation");
             }
             sqlx::query(
-                "INSERT INTO bookings (time_version, id, event_type_id, uid, guest_name, guest_email, guest_timezone, notes, start_at, end_at, cancel_token, reschedule_token, assigned_resource_id)
-                 VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO bookings (resource_release_version, time_version, id, event_type_id, uid, guest_name, guest_email, guest_timezone, notes, start_at, end_at, cancel_token, reschedule_token, assigned_resource_id)
+                 VALUES (1, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             )
             .bind(&id)
             .bind(&et_id)
@@ -764,6 +764,7 @@ pub async fn run(pool: &SqlitePool, key: &[u8; 32], cmd: BookingCommands) -> Res
                             }
                         }
                     }
+                    crate::db::finish_booking_cancellation(pool, &full_id).await;
                 }
                 None => {
                     println!("{} No confirmed booking found matching '{}'", "✗".red(), id);
@@ -787,7 +788,7 @@ async fn cancel_if_confirmed(
     reason: Option<String>,
 ) -> Result<bool> {
     let updated = sqlx::query(
-        "UPDATE bookings SET status = 'cancelled', ics_sequence = ics_sequence + 1 WHERE id = ? AND status = 'confirmed'",
+        "UPDATE bookings SET status = 'cancelled', cancellation_in_progress = 1, ics_sequence = ics_sequence + 1 WHERE id = ? AND status = 'confirmed'",
     )
     .bind(booking_id)
     .execute(pool)

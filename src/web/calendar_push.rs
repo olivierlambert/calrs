@@ -245,20 +245,20 @@ pub(super) async fn push_to_sources(
     };
     let mut preserved_meet_href = false;
 
-    for (
-        source_id,
-        url,
-        username,
-        password_enc,
-        calendar_href,
-        auth_type,
-        access_token_enc,
-        token_expires_at,
-        provider_type,
-        oauth2_provider,
-        source_name,
-    ) in sources
-    {
+    for row in sources {
+        let (
+            source_id,
+            url,
+            username,
+            password_enc,
+            calendar_href,
+            auth_type,
+            access_token_enc,
+            token_expires_at,
+            provider_type,
+            oauth2_provider,
+            source_name,
+        ) = row;
         if crate::google_meet::should_skip_caldav_put(
             pool,
             booking_uid,
@@ -269,6 +269,25 @@ pub(super) async fn push_to_sources(
         )
         .await
         {
+            let intent = match super::write_targets::begin_calendar_write(
+                pool,
+                booking_uid,
+                user_id,
+                row,
+            )
+            .await
+            {
+                Ok(Some(id)) => id,
+                Ok(None) => return failures,
+                Err(error) => {
+                    tracing::error!(uid = %booking_uid, %error, "calendar write intent not recorded; skipping remote write");
+                    failures.push(PushFailure {
+                        message: format!("{source_name}: could not record calendar write intent"),
+                        refusal: None,
+                    });
+                    continue;
+                }
+            };
             let stored_href: Option<Option<String>> =
                 sqlx::query_scalar("SELECT caldav_calendar_href FROM bookings WHERE uid = ?")
                     .bind(booking_uid)
@@ -375,6 +394,7 @@ pub(super) async fn push_to_sources(
                     });
                 }
             }
+            crate::db::finish_calendar_write(pool, &intent, true).await;
             continue;
         }
 
@@ -421,6 +441,25 @@ pub(super) async fn push_to_sources(
             &attendee_ics
         } else {
             &without_attendees
+        };
+        let intent = match super::write_targets::begin_calendar_write(
+            pool,
+            booking_uid,
+            user_id,
+            row,
+        )
+        .await
+        {
+            Ok(Some(id)) => id,
+            Ok(None) => return failures,
+            Err(error) => {
+                tracing::error!(uid = %booking_uid, %error, "calendar write intent not recorded; skipping remote write");
+                failures.push(PushFailure {
+                    message: format!("{source_name}: could not record calendar write intent"),
+                    refusal: None,
+                });
+                continue;
+            }
         };
         let written = crate::providers::put_and_verify(
             provider.as_ref(),
@@ -469,6 +508,15 @@ pub(super) async fn push_to_sources(
         if event_may_exist && track {
             record_copy(pool, booking_uid, user_id, source_id, calendar_href).await;
         }
+
+        // A transport failure may be ambiguous even when the provider did not
+        // report a verified write. Retain the target unless refusal is known.
+        let may_exist = event_may_exist
+            || written
+                .as_ref()
+                .err()
+                .is_some_and(|error| error.permanent_refusal().is_none());
+        crate::db::finish_calendar_write(pool, &intent, may_exist).await;
 
         match written {
             Ok(()) => {
@@ -798,6 +846,16 @@ pub(crate) async fn caldav_delete_booking(
         }
     };
 
+    let intents = super::write_targets::calendar_intents_before_delete(
+        pool,
+        booking_uid,
+        &source_id,
+        &url,
+        &username,
+        &provider_type,
+        &calendar_href,
+    )
+    .await;
     let delete_result = match write_provider_for_source(
         pool,
         key,
@@ -819,6 +877,8 @@ pub(crate) async fn caldav_delete_booking(
     };
     if let Err(e) = delete_result {
         tracing::error!(uid = %booking_uid, error = %e, "calendar event delete failed");
+    } else {
+        super::write_targets::forget_finished_calendar_intents(pool, &intents).await;
     }
     // A push under the source setting writes the booking to the write
     // calendar of every source of the host, not only the one stored (a
@@ -925,6 +985,30 @@ async fn booking_resources_to_reserve(
             }
         }
     }
+    if for_release {
+        // A resource may have been detached after the reservation was sent.
+        // Keep retrying any release that has no successful remote DELETE.
+        let tracked: Vec<(
+            String,
+            String,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+        )> = sqlx::query_as(
+            "SELECT r.id, r.feed_url, r.caldav_url, r.caldav_username, r.caldav_password
+             FROM resources r JOIN booking_resource_releases br ON br.resource_id = r.id
+             WHERE br.booking_uid = ? AND br.released_at IS NULL",
+        )
+        .bind(booking_uid)
+        .fetch_all(pool)
+        .await
+        .unwrap_or_default();
+        for row in tracked {
+            if !rows.iter().any(|(id, _, _, _, _)| *id == row.0) {
+                rows.push(row);
+            }
+        }
+    }
 
     rows.into_iter()
         .map(|(id, feed_url, caldav_url, user, pw)| {
@@ -989,6 +1073,19 @@ pub(super) async fn resource_write_candidates(
     out
 }
 
+// Serialize resource writes and releases for the same booking without
+// holding the global availability lock across network requests.
+// A bounded set of locks avoids retaining one mutex per historical booking.
+fn resource_operation_lock(booking_uid: &str) -> &'static tokio::sync::Mutex<()> {
+    use std::hash::{Hash, Hasher};
+
+    static LOCKS: [tokio::sync::Mutex<()>; 64] = [const { tokio::sync::Mutex::const_new(()) }; 64];
+
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    booking_uid.hash(&mut hasher);
+    &LOCKS[(hasher.finish() % LOCKS.len() as u64) as usize]
+}
+
 /// Push the booking into each required resource calendar (reservation).
 /// Uses the booking's own uid, so a re-push (reschedule) overwrites in
 /// place. Failure is non-fatal: the booking stays confirmed and calrs' own
@@ -999,6 +1096,7 @@ pub(super) async fn resource_push_booking(
     booking_uid: &str,
     details: &crate::email::BookingDetails,
 ) {
+    let _operation_guard = resource_operation_lock(booking_uid).lock().await;
     let targets = booking_resources_to_reserve(pool, booking_uid, false).await;
     if targets.is_empty() {
         return;
@@ -1036,6 +1134,31 @@ pub(super) async fn resource_push_booking(
         if candidates.is_empty() {
             tracing::warn!(resource_id = %resource_id, uid = %booking_uid, "resource reservation skipped: no write credentials available");
             continue;
+        }
+        // Record uncertainty before network I/O: a process can stop after
+        // the PUT succeeds but before it sees the response.
+        match sqlx::query(
+            "INSERT INTO booking_resource_releases (booking_uid, resource_id, collection_url, released_at)
+             SELECT ?, ?, ?, NULL FROM bookings
+             WHERE uid = ? AND status = 'confirmed'
+             ON CONFLICT(booking_uid, resource_id, collection_url) DO UPDATE SET released_at = NULL",
+        )
+        .bind(booking_uid)
+        .bind(resource_id)
+        .bind(url)
+        .bind(booking_uid)
+        .execute(pool)
+        .await
+        {
+            Ok(result) if result.rows_affected() == 1 => {}
+            Ok(_) => {
+                tracing::debug!(uid = %booking_uid, "resource reservation skipped: booking no longer confirmed");
+                return;
+            }
+            Err(e) => {
+                tracing::error!(resource_id = %resource_id, uid = %booking_uid, error = %e, "resource reservation not tracked; skipping remote write");
+                continue;
+            }
         }
         let mut written = false;
         for (username, password) in &candidates {
@@ -1280,6 +1403,47 @@ pub(crate) async fn with_invite_holders(
     }
 }
 
+/// Retain the previous target of a legacy booking before changing its assignment.
+pub(super) async fn remember_legacy_resource_release(
+    conn: &mut sqlx::SqliteConnection,
+    booking_uid: &str,
+    resource_id: &str,
+) -> Result<(), sqlx::Error> {
+    let row: Option<(String, Option<String>)> = sqlx::query_as(
+        "SELECT r.feed_url, r.caldav_url FROM resources r
+         JOIN bookings b ON b.assigned_resource_id = r.id
+         WHERE b.uid = ? AND r.id = ? AND b.resource_release_version = 0
+           AND NOT (b.status = 'pending' AND b.first_confirmed_at IS NULL
+               AND COALESCE(datetime(b.created_at) > (SELECT datetime(applied_at)
+                   FROM _migrations WHERE name = '071_booking_first_confirmed'), 0))
+           AND NOT EXISTS (SELECT 1 FROM booking_resource_releases br
+                           WHERE br.booking_uid = b.uid AND br.resource_id = r.id)",
+    )
+    .bind(booking_uid)
+    .bind(resource_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if let Some((feed_url, caldav_url)) = row {
+        if let Some(url) = caldav_url
+            .filter(|u| !u.is_empty())
+            .or_else(|| crate::resources::derive_caldav_url(&feed_url))
+        {
+            sqlx::query(
+                "INSERT INTO booking_resource_releases
+                 (booking_uid, resource_id, collection_url, released_at)
+                 VALUES (?, ?, ?, NULL)
+                 ON CONFLICT(booking_uid, resource_id, collection_url) DO NOTHING",
+            )
+            .bind(booking_uid)
+            .bind(resource_id)
+            .bind(url)
+            .execute(&mut *conn)
+            .await?;
+        }
+    }
+    Ok(())
+}
+
 /// Release one specific resource's reservation for a booking, fetched by
 /// id (used when a reschedule re-pick moves the booking off a resource the
 /// row no longer references).
@@ -1289,6 +1453,7 @@ pub(super) async fn resource_release_one(
     booking_uid: &str,
     resource_id: &str,
 ) {
+    let _operation_guard = resource_operation_lock(booking_uid).lock().await;
     let row: Option<(String, Option<String>, Option<String>, Option<String>)> = sqlx::query_as(
         "SELECT feed_url, caldav_url, caldav_username, caldav_password FROM resources WHERE id = ?",
     )
@@ -1314,8 +1479,8 @@ pub(super) async fn resource_release_one(
     .await;
 }
 
-/// Shared per-resource release: remote DELETE with credential candidates,
-/// then local cache cleanup so availability recovers immediately.
+/// Shared per-resource release: only a successful remote DELETE permits local
+/// cache cleanup and records that permanent booking deletion is safe.
 async fn release_reservation_target(
     pool: &SqlitePool,
     key: &[u8; 32],
@@ -1325,13 +1490,76 @@ async fn release_reservation_target(
     service_user: Option<&str>,
     service_pw: Option<&str>,
 ) {
-    if let Some(url) = caldav_url {
-        let candidates =
-            resource_write_candidates(pool, key, url, service_user, service_pw, None).await;
+    // Resolve each recorded collection independently. The current resource
+    // configuration is only a fallback for bookings without a known target.
+    let tracked: Vec<(String, Option<String>, Option<String>)> = match sqlx::query_as(
+        "SELECT collection_url, legacy_feed_url, released_at FROM booking_resource_releases
+         WHERE booking_uid = ? AND resource_id = ? ORDER BY collection_url",
+    )
+    .bind(booking_uid)
+    .bind(resource_id)
+    .fetch_all(pool)
+    .await
+    {
+        Ok(rows) => rows,
+        Err(e) => {
+            tracing::error!(resource_id = %resource_id, uid = %booking_uid, error = %e, "resource release targets could not be read");
+            return;
+        }
+    };
+    let cached: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM resource_events WHERE resource_id = ? AND uid = ?)",
+    )
+    .bind(resource_id)
+    .bind(booking_uid)
+    .fetch_one(pool)
+    .await
+    .unwrap_or(true);
+    let targets: Vec<(String, String)> = if tracked.is_empty() {
+        caldav_url
+            .into_iter()
+            .map(|url| (url.to_string(), url.to_string()))
+            .collect()
+    } else {
+        tracked
+            .into_iter()
+            .filter_map(|(collection, legacy_feed, released)| {
+                if released.is_some() && !cached {
+                    return None;
+                }
+                let url = if !collection.is_empty() {
+                    Some(collection.clone())
+                } else if let Some(feed) = legacy_feed {
+                    crate::resources::derive_caldav_url(&feed)
+                } else {
+                    caldav_url.map(str::to_string)
+                };
+                if url.is_none() {
+                    tracing::warn!(resource_id = %resource_id, uid = %booking_uid, "resource release target cannot be resolved");
+                }
+                url.map(|url| (collection, url))
+            })
+            .collect()
+    };
+    for (collection, url) in targets {
+        // A resource's current service credentials must never be sent to a
+        // different origin from the one they are currently configured for.
+        let origin = crate::resources::url_origin(&url);
+        let same_origin =
+            origin.is_some() && caldav_url.and_then(crate::resources::url_origin) == origin;
+        let candidates = resource_write_candidates(
+            pool,
+            key,
+            &url,
+            if same_origin { service_user } else { None },
+            if same_origin { service_pw } else { None },
+            None,
+        )
+        .await;
         let mut deleted = false;
         for (username, password) in &candidates {
-            let client = crate::caldav::CaldavClient::new(url, username, password);
-            match client.delete_event(url, booking_uid).await {
+            let client = crate::caldav::CaldavClient::new(&url, username, password);
+            match client.delete_event(&url, booking_uid).await {
                 Ok(()) => {
                     deleted = true;
                     break;
@@ -1346,15 +1574,56 @@ async fn release_reservation_target(
         } else if !deleted {
             tracing::error!(resource_id = %resource_id, uid = %booking_uid, "resource reservation could not be released; remove the event manually from the resource calendar");
         }
+        if deleted {
+            let result: Result<(), sqlx::Error> = async {
+                let mut tx = pool.begin().await?;
+
+                sqlx::query(
+                    "INSERT INTO booking_resource_releases (booking_uid, resource_id, collection_url, released_at)
+                     VALUES (?, ?, ?, datetime('now'))
+                     ON CONFLICT(booking_uid, resource_id, collection_url)
+                     DO UPDATE SET released_at = excluded.released_at",
+                )
+                .bind(booking_uid)
+                .bind(resource_id)
+                .bind(&collection)
+                .execute(&mut *tx)
+                .await?;
+
+                // The resource cache is keyed by resource, not collection.
+                // Keep it until every possible remote copy has been removed.
+                sqlx::query(
+                    "DELETE FROM resource_events WHERE resource_id = ? AND uid = ?
+                     AND NOT EXISTS (SELECT 1 FROM booking_resource_releases
+                                     WHERE booking_uid = ? AND resource_id = ?
+                                       AND released_at IS NULL)",
+                )
+                .bind(resource_id)
+                .bind(booking_uid)
+                .bind(booking_uid)
+                .bind(resource_id)
+                .execute(&mut *tx)
+                .await?;
+
+                tx.commit().await?;
+                Ok(())
+            }
+            .await;
+
+            if let Err(e) = result {
+                tracing::error!(
+                    resource_id = %resource_id,
+                    uid = %booking_uid,
+                    error = %e,
+                    "resource release outcome and cache cleanup not committed"
+                );
+            }
+        }
     }
-    let _ = sqlx::query("DELETE FROM resource_events WHERE resource_id = ? AND uid = ?")
-        .bind(resource_id)
-        .bind(booking_uid)
-        .execute(pool)
-        .await;
 }
 
 pub(crate) async fn resource_delete_booking(pool: &SqlitePool, key: &[u8; 32], booking_uid: &str) {
+    let _operation_guard = resource_operation_lock(booking_uid).lock().await;
     let targets = booking_resources_to_reserve(pool, booking_uid, true).await;
     for (resource_id, caldav_url, service_user, service_pw) in &targets {
         release_reservation_target(

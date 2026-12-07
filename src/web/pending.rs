@@ -146,7 +146,7 @@ pub(super) async fn sweep_pending_requests(
     .unwrap_or_default();
     for (bid,) in &due {
         let flipped = sqlx::query(
-            "UPDATE bookings SET status = 'declined'
+            "UPDATE bookings SET status = 'declined', cancellation_in_progress = 1
              WHERE id = ? AND status = 'pending' AND pending_expires_at IS NOT NULL AND pending_expires_at <= ?",
         )
         .bind(bid)
@@ -184,6 +184,7 @@ pub(super) async fn sweep_pending_requests(
         );
         spawn_emails(async move {
             notify_pending_expired(&pool, &key, smtp.as_ref(), &bid).await;
+            crate::db::finish_booking_cancellation(&pool, &bid).await;
         });
         sweep.expired += 1;
     }

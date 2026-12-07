@@ -859,6 +859,25 @@ pub async fn create_meet_for_booking_with_config(
         ..details.clone()
     });
 
+    // The initial Meet write precedes regular calendar write-back. Keep
+    // its actual target protected throughout the PUT and conference attach.
+    let intent = match crate::db::begin_meet_calendar_write(
+        pool,
+        &booking_uid,
+        &owner_id,
+        &source.id,
+        &source.url,
+        &source.write_calendar_href,
+    )
+    .await
+    {
+        Ok(Some(id)) => id,
+        Ok(None) => return None,
+        Err(error) => {
+            tracing::error!(uid = %booking_uid, %error, "google meet: could not record write intent; skipping write");
+            return None;
+        }
+    };
     if let Err(e) = api
         .put_ics(
             &source.url,
@@ -875,6 +894,9 @@ pub async fn create_meet_for_booking_with_config(
             .is_none()
         {
             tracing::warn!(error = %e, uid = %details.uid, "google meet: CalDAV PUT failed");
+            // A failed request can have reached Google. Keep the target
+            // until a later release establishes that its event is gone.
+            crate::db::finish_calendar_write(pool, &intent, true).await;
             return None;
         }
         tracing::warn!(error = %e, uid = %details.uid, "google meet: event written without its attendees, the write-back adds them");
@@ -882,7 +904,7 @@ pub async fn create_meet_for_booking_with_config(
     if source.via_destination {
         // Recorded like any copy written to a chosen destination (#47): the
         // later push, patch and delete find the Meet event here.
-        let _ = sqlx::query(
+        if let Err(error) = sqlx::query(
             "INSERT OR IGNORE INTO booking_write_copies (booking_uid, user_id, source_id, calendar_href) \
              VALUES (?, ?, ?, ?)",
         )
@@ -891,10 +913,13 @@ pub async fn create_meet_for_booking_with_config(
         .bind(&source.id)
         .bind(&source.write_calendar_href)
         .execute(pool)
-        .await;
+        .await
+        {
+            tracing::error!(uid = %booking_uid, %error, "google meet: could not record destination copy");
+        }
     }
 
-    match tokio::time::timeout(
+    let result = match tokio::time::timeout(
         ATTACH_DEADLINE,
         attach_meet(
             api,
@@ -915,7 +940,9 @@ pub async fn create_meet_for_booking_with_config(
             );
             None
         }
-    }
+    };
+    crate::db::finish_calendar_write(pool, &intent, true).await;
+    result
 }
 
 /// Look up the CalDAV-created event by iCalUID, PATCH conferenceData, retry

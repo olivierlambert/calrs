@@ -653,7 +653,7 @@ pub(super) async fn decline_booking_by_token(
     // Decline the booking, guarded like approval: if a concurrent approve or
     // decline got there first, say so instead of emailing the guest again.
     let changed =
-        sqlx::query("UPDATE bookings SET status = 'declined', pending_expires_at = NULL, pending_since = NULL, pending_reminder_sent_at = NULL WHERE id = ? AND status = 'pending'")
+        sqlx::query("UPDATE bookings SET status = 'declined', cancellation_in_progress = 1, pending_expires_at = NULL, pending_since = NULL, pending_reminder_sent_at = NULL WHERE id = ? AND status = 'pending'")
             .bind(&bid)
             .execute(&state.pool)
             .await
@@ -750,6 +750,8 @@ pub(super) async fn decline_booking_by_token(
         });
     }
 
+    // The queued messages own their notification data at this point.
+    crate::db::finish_booking_cancellation(&state.pool, &bid).await;
     let tmpl = match state.templates.get_template("booking_declined.html") {
         Ok(t) => t,
         Err(e) => return internal_error_response("internal", &e),
@@ -1103,7 +1105,7 @@ pub(super) async fn cancel_from_status(
         // Ending a confirmed booking bumps its SEQUENCE, so the CANCEL
         // outranks the copy its holders have (RFC 5546, migration 072).
         let changed = sqlx::query(
-            "UPDATE bookings SET status = 'cancelled', pending_expires_at = NULL, pending_since = NULL, pending_reminder_sent_at = NULL, ics_sequence = CASE status WHEN 'confirmed' THEN ics_sequence + 1 ELSE ics_sequence END WHERE id = ? AND status = ?",
+            "UPDATE bookings SET status = 'cancelled', cancellation_in_progress = 1, pending_expires_at = NULL, pending_since = NULL, pending_reminder_sent_at = NULL, ics_sequence = CASE status WHEN 'confirmed' THEN ics_sequence + 1 ELSE ics_sequence END WHERE id = ? AND status = ?",
         )
         .bind(booking_id)
         .bind(&expected)
@@ -1375,6 +1377,7 @@ pub(super) async fn guest_cancel_booking(
         .await;
     }
 
+    crate::db::finish_booking_cancellation(&state.pool, &bid).await;
     let tmpl = match state.templates.get_template("booking_cancelled_guest.html") {
         Ok(t) => t,
         Err(e) => return internal_error_response("internal", &e),
@@ -2191,31 +2194,44 @@ pub(super) async fn guest_reschedule_booking(
     // The booking moves, so its invite's SEQUENCE grows (#267): the update
     // sent to the guest and the attendees, now or at approval, replaces their
     // copy rather than being ignored as no newer.
-    let update_result = sqlx::query(
-        "UPDATE bookings SET time_version = 1, start_at = ?, end_at = ?, status = ?,
-                reschedule_token = ?, cancel_token = ?, confirm_token = ?,
-                reminder_sent_at = NULL, guest_timezone = ?, reschedule_by_host = 0,
-                assigned_resource_id = ?,
-                pending_expires_at = ?, pending_since = ?, pending_reminder_sent_at = NULL,
-                ics_sequence = ics_sequence + 1
-         WHERE id = ? AND reschedule_token = ? AND status IN ('confirmed', 'pending')
-           AND start_at = ? AND end_at = ?",
-    )
-    .bind(&new_start_at)
-    .bind(&new_end_at)
-    .bind(new_status)
-    .bind(&new_reschedule_token)
-    .bind(&new_cancel_token)
-    .bind(&new_confirm)
-    .bind(&new_guest_timezone)
-    .bind(&new_resource_assignment)
-    .bind(&pending_expires_at)
-    .bind(&pending_since)
-    .bind(&booking_id)
-    .bind(&token)
-    .bind(&raw_start_at)
-    .bind(&raw_end_at)
-    .execute(&state.pool)
+    let update_result: Result<_, sqlx::Error> = async {
+        let mut tx = state.pool.begin().await?;
+        if let Some(old_rid) = release_old.as_deref() {
+            super::calendar_push::remember_legacy_resource_release(&mut tx, &uid, old_rid).await?;
+        }
+        let result = sqlx::query(
+            "UPDATE bookings SET time_version = 1, start_at = ?, end_at = ?, status = ?,
+                    reschedule_token = ?, cancel_token = ?, confirm_token = ?,
+                    reminder_sent_at = NULL, guest_timezone = ?, reschedule_by_host = 0,
+                    assigned_resource_id = ?,
+                    pending_expires_at = ?, pending_since = ?, pending_reminder_sent_at = NULL,
+                    ics_sequence = ics_sequence + 1
+             WHERE id = ? AND reschedule_token = ? AND status IN ('confirmed', 'pending')
+               AND start_at = ? AND end_at = ?",
+        )
+        .bind(&new_start_at)
+        .bind(&new_end_at)
+        .bind(new_status)
+        .bind(&new_reschedule_token)
+        .bind(&new_cancel_token)
+        .bind(&new_confirm)
+        .bind(&new_guest_timezone)
+        .bind(&new_resource_assignment)
+        .bind(&pending_expires_at)
+        .bind(&pending_since)
+        .bind(&booking_id)
+        .bind(&token)
+        .bind(&raw_start_at)
+        .bind(&raw_end_at)
+        .execute(&mut *tx)
+        .await?;
+        if result.rows_affected() == 1 {
+            tx.commit().await?;
+        } else {
+            tx.rollback().await?;
+        }
+        Ok(result)
+    }
     .await;
     drop(booking_guard);
     // Nothing changed: the booking moved on after the check under the lock.

@@ -33,6 +33,93 @@ include!(concat!(env!("OUT_DIR"), "/migrations.rs"));
 #[path = "../build.rs"]
 mod build_script;
 
+/// Release the permanent-deletion barrier only after the cancellation
+/// workflow has finished reading the booking and captured its notifications.
+/// An error or interrupted workflow deliberately leaves the barrier set.
+pub(crate) async fn finish_booking_cancellation(pool: &SqlitePool, booking_id: &str) {
+    if let Err(error) = sqlx::query(
+        "UPDATE bookings SET cancellation_in_progress = 0 WHERE id = ? AND status IN ('cancelled', 'declined')",
+    )
+    .bind(booking_id)
+    .execute(pool)
+    .await
+    {
+        tracing::error!(%booking_id, %error, "cancellation completion not recorded; deletion stays blocked");
+    }
+}
+
+/// Record the initial Google Meet write before it reaches the provider.
+/// Unlike the ordinary push, this path has no WriteSourceRow: resolve the
+/// source identity from the selected source and verify ownership and URL.
+/// A delayed creation must never recreate an ended or missing booking.
+pub(crate) async fn begin_meet_calendar_write(
+    pool: &SqlitePool,
+    booking_uid: &str,
+    user_id: &str,
+    source_id: &str,
+    source_url: &str,
+    calendar_href: &str,
+) -> std::result::Result<Option<String>, sqlx::Error> {
+    let id = uuid::Uuid::new_v4().to_string();
+    let result = sqlx::query(
+        "INSERT INTO booking_calendar_write_intents
+         (id, booking_uid, user_id, source_id, source_url, source_username, provider_type, calendar_href)
+         SELECT ?, b.uid, a.user_id, cs.id, cs.url, cs.username, cs.provider_type, ?
+         FROM bookings b
+         JOIN caldav_sources cs ON cs.id = ?
+         JOIN accounts a ON a.id = cs.account_id
+         WHERE b.uid = ? AND b.status = 'confirmed'
+           AND a.user_id = ? AND cs.url = ? AND cs.enabled = 1",
+    )
+    .bind(&id)
+    .bind(calendar_href)
+    .bind(source_id)
+    .bind(booking_uid)
+    .bind(user_id)
+    .bind(source_url)
+    .execute(pool)
+    .await?;
+    Ok((result.rows_affected() == 1).then_some(id))
+}
+
+/// Mark this attempt finished, retaining possible remote copies. A definitive
+/// refusal can drop this attempt, but cannot erase earlier successful writes.
+/// A database error leaves the in-flight row in place, failing closed.
+pub(crate) async fn finish_calendar_write(pool: &SqlitePool, intent_id: &str, may_exist: bool) {
+    let result: Result<(), sqlx::Error> = async {
+        let mut tx = pool.begin().await?;
+        if may_exist {
+            sqlx::query("UPDATE booking_calendar_write_intents SET in_flight = 0 WHERE id = ?")
+                .bind(intent_id)
+                .execute(&mut *tx)
+                .await?;
+            // At most one completed intent per exact target; never remove
+            // another operation that is still in flight.
+            sqlx::query(
+                "DELETE FROM booking_calendar_write_intents
+                 WHERE id != ? AND in_flight = 0
+                   AND (booking_uid, user_id, source_id, source_url, source_username, provider_type, calendar_href)
+                     = (SELECT booking_uid, user_id, source_id, source_url, source_username, provider_type, calendar_href
+                        FROM booking_calendar_write_intents WHERE id = ?)",
+            )
+            .bind(intent_id)
+            .bind(intent_id)
+            .execute(&mut *tx)
+            .await?;
+        } else {
+            sqlx::query("DELETE FROM booking_calendar_write_intents WHERE id = ?")
+                .bind(intent_id)
+                .execute(&mut *tx)
+                .await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }.await;
+    if let Err(error) = result {
+        tracing::error!(%intent_id, %error, "calendar write intent could not be completed; deletion stays blocked");
+    }
+}
+
 pub async fn migrate(pool: &SqlitePool) -> Result<()> {
     apply_migrations(pool, MIGRATIONS).await?;
 

@@ -1242,6 +1242,7 @@ document.querySelectorAll('input[type=file][data-max-bytes]').forEach(function(i
           day.hidden = !any;
         });
       });
+      document.dispatchEvent(new Event('calrs:list-filtered'));
       try { sessionStorage.setItem(key, input.value); } catch (e) { /* private mode */ }
     }
     var saved = null;

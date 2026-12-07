@@ -976,6 +976,11 @@ async fn an_orphan_cancellation_deletes_the_other_copies() {
             .fetch_one(&pool)
             .await
             .unwrap();
+    sqlx::query(
+        "CREATE TRIGGER test_sync_cancel_requires_guard BEFORE UPDATE OF status ON bookings
+         WHEN OLD.status = 'confirmed' AND NEW.status = 'cancelled' AND NEW.cancellation_in_progress != 1
+         BEGIN SELECT RAISE(ABORT, 'sync cancellation without guard'); END",
+    ).execute(&pool).await.unwrap();
     assert!(
         crate::commands::sync::cancel_orphan_unverified(&pool, &[0u8; 32], &stored_source, &uid)
             .await
@@ -983,6 +988,13 @@ async fn an_orphan_cancellation_deletes_the_other_copies() {
     assert_eq!((first.stored(), second.stored()), (0, 0));
     let (_, _, _, _, status) = writeback_state(&pool, &id).await;
     assert_eq!(status, "cancelled");
+    let barrier: i64 =
+        sqlx::query_scalar("SELECT cancellation_in_progress FROM bookings WHERE id = ?")
+            .bind(&id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(barrier, 0);
 }
 
 /// A legacy booking (a wall clock, stored before UTC times) that is over is

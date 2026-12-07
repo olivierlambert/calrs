@@ -2718,7 +2718,7 @@ pub(crate) async fn cancel_orphaned_booking(
     // Cancel the booking. The SEQUENCE bump makes the CANCEL outrank the
     // copy its holders have (RFC 5546, migration 072).
     let updated = sqlx::query(
-        "UPDATE bookings SET status = 'cancelled', ics_sequence = ics_sequence + 1 WHERE id = ? AND status = 'confirmed'",
+        "UPDATE bookings SET status = 'cancelled', cancellation_in_progress = 1, ics_sequence = ics_sequence + 1 WHERE id = ? AND status = 'confirmed'",
     )
     .bind(&booking_id)
     .execute(pool)
@@ -2752,7 +2752,11 @@ pub(crate) async fn cancel_orphaned_booking(
     // Send cancellation emails
     let smtp_config = match crate::email::load_smtp_config(pool, key).await {
         Ok(Some(cfg)) => cfg,
-        _ => return OrphanOutcome::Cancelled, // No SMTP configured, skip email
+        _ => {
+            // No SMTP configured, skip email and release the barrier.
+            crate::db::finish_booking_cancellation(pool, &booking_id).await;
+            return OrphanOutcome::Cancelled;
+        }
     };
 
     let utc_times = crate::booking_time::ics_times(&start_at, &end_at);
@@ -2830,6 +2834,7 @@ pub(crate) async fn cancel_orphaned_booking(
             "failed to send external cancellation email to host"
         );
     }
+    crate::db::finish_booking_cancellation(pool, &booking_id).await;
     OrphanOutcome::Cancelled
 }
 

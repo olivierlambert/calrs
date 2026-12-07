@@ -186,7 +186,7 @@ pub(super) async fn record_copy(
     source_id: &str,
     href: &str,
 ) {
-    let _ = sqlx::query(
+    if let Err(error) = sqlx::query(
         "INSERT INTO booking_write_copies (booking_uid, user_id, source_id, calendar_href) \
          VALUES (?, ?, ?, ?) \
          ON CONFLICT (booking_uid, user_id, source_id, calendar_href) \
@@ -197,7 +197,127 @@ pub(super) async fn record_copy(
     .bind(source_id)
     .bind(href)
     .execute(pool)
-    .await;
+    .await
+    {
+        tracing::error!(uid = %booking_uid, source_id = %source_id, error = %error, "could not record calendar copy");
+    }
+}
+
+/// Persist an exact write target before the first calendar write. Checking
+/// the status in the INSERT prevents a delayed push after cancellation.
+pub(super) async fn begin_calendar_write(
+    pool: &SqlitePool,
+    booking_uid: &str,
+    user_id: &str,
+    row: &WriteSourceRow,
+) -> Result<Option<String>, sqlx::Error> {
+    let id = uuid::Uuid::new_v4().to_string();
+    let result = sqlx::query(
+        "INSERT INTO booking_calendar_write_intents
+         (id, booking_uid, user_id, source_id, source_url, source_username, provider_type, calendar_href)
+         SELECT ?, uid, ?, ?, ?, ?, ?, ? FROM bookings
+         WHERE uid = ? AND status = 'confirmed'",
+    )
+    .bind(&id)
+    .bind(user_id)
+    .bind(&row.0)
+    .bind(&row.1)
+    .bind(&row.2)
+    .bind(&row.8)
+    .bind(&row.4)
+    .bind(booking_uid)
+    .execute(pool)
+    .await?;
+    Ok((result.rows_affected() == 1).then_some(id))
+}
+
+/// Snapshot only intents already finished before a DELETE starts.
+#[allow(clippy::too_many_arguments)]
+pub(super) async fn calendar_intents_before_delete(
+    pool: &SqlitePool,
+    booking_uid: &str,
+    source_id: &str,
+    url: &str,
+    username: &str,
+    provider_type: &str,
+    href: &str,
+) -> Vec<String> {
+    match sqlx::query_scalar(
+        "SELECT i.id FROM booking_calendar_write_intents i
+         JOIN caldav_sources cs ON cs.id = i.source_id
+         JOIN accounts a ON a.id = cs.account_id AND a.user_id = i.user_id
+         WHERE i.booking_uid = ? AND i.source_id = ? AND i.source_url = ?
+           AND i.source_username = ? AND i.provider_type = ? AND i.calendar_href = ?
+           AND i.in_flight = 0",
+    )
+    .bind(booking_uid)
+    .bind(source_id)
+    .bind(url)
+    .bind(username)
+    .bind(provider_type)
+    .bind(href)
+    .fetch_all(pool)
+    .await
+    {
+        Ok(ids) => ids,
+        Err(error) => {
+            tracing::error!(uid = %booking_uid, %error, "could not snapshot calendar write intents");
+            Vec::new()
+        }
+    }
+}
+
+pub(super) async fn forget_finished_calendar_intents(pool: &SqlitePool, ids: &[String]) {
+    for id in ids {
+        if let Err(error) =
+            sqlx::query("DELETE FROM booking_calendar_write_intents WHERE id = ? AND in_flight = 0")
+                .bind(id)
+                .execute(pool)
+                .await
+        {
+            tracing::error!(%id, %error, "calendar release not recorded");
+        }
+    }
+}
+
+/// Retry completed host/claimant writes before permanent deletion. Do not
+/// touch in-flight intents: an earlier DELETE might otherwise race a PUT.
+/// The source must still identify the same server and account.
+pub(super) async fn retry_finished_calendar_writes(
+    pool: &SqlitePool,
+    key: &[u8; 32],
+    booking_uid: &str,
+) {
+    let intents: Vec<(String, String, String, String, String, String)> =
+        match sqlx::query_as(
+            "SELECT i.user_id, i.source_id, i.source_url, i.source_username, i.provider_type, i.calendar_href
+             FROM booking_calendar_write_intents i JOIN bookings b ON b.uid = i.booking_uid
+             WHERE i.booking_uid = ? AND i.in_flight = 0
+               AND b.status IN ('cancelled', 'declined')",
+        )
+        .bind(booking_uid)
+        .fetch_all(pool)
+        .await
+        {
+            Ok(rows) => rows,
+            Err(error) => {
+                tracing::error!(uid = %booking_uid, %error, "cannot read calendar write intents");
+                return;
+            }
+        };
+    for (user, source, url, username, provider, href) in intents {
+        let Some(row) = source_row(pool, &user, &source, &href).await else {
+            tracing::warn!(uid = %booking_uid, source_id = %source, "recorded calendar source unavailable; deletion stays blocked");
+            continue;
+        };
+        if row.1 != url || row.2 != username || row.8 != provider {
+            tracing::warn!(uid = %booking_uid, source_id = %source, "recorded calendar source identity changed; deletion stays blocked");
+            continue;
+        }
+        if delete_from(pool, key, &row, booking_uid, DeleteKind::Ended).await {
+            forget_copy(pool, booking_uid, &user, &row).await;
+        }
+    }
 }
 
 /// The recorded destination copies of `user_id` for a booking, with the
@@ -259,6 +379,16 @@ pub(super) async fn delete_from(
         _,
         _,
     ) = row;
+    let intents = calendar_intents_before_delete(
+        pool,
+        booking_uid,
+        source_id,
+        url,
+        username,
+        provider_type,
+        href,
+    )
+    .await;
     let deleted = match write_provider_for_source(
         pool,
         key,
@@ -302,6 +432,7 @@ pub(super) async fn delete_from(
         .bind(href)
         .execute(pool)
         .await;
+        forget_finished_calendar_intents(pool, &intents).await;
     }
     deleted
 }

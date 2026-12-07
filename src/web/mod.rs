@@ -1003,6 +1003,8 @@ pub async fn create_router(
             get(|| async { Redirect::permanent("/dashboard/invite-links") }),
         )
         .route("/dashboard/bookings/{id}/cancel", post(cancel_booking))
+        .route("/dashboard/bookings/{id}/delete", post(delete_ended_booking))
+        .route("/dashboard/bookings/delete", post(delete_ended_bookings))
         .route("/dashboard/bookings/{id}/confirm", post(confirm_booking))
         .route(
             "/dashboard/bookings/{id}/notes",
