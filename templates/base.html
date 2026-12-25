@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{ (lang or 'en') | html_lang }}">
+<html lang="{{ (lang or 'en') | html_lang }}"{% if ((lang or 'en') | html_dir) == "rtl" %} dir="rtl"{% endif %}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -54,6 +54,10 @@
       src: url(/fonts/inter-latin.woff2) format('woff2');
       unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
     }
+    /* Inter's unicode-range covers Latin, Greek and Cyrillic only. Arabic and
+       other RTL scripts fall through to the system fallback in the body stack
+       (Segoe UI, Roboto, Apple system fonts, then sans-serif); the self-hosted
+       Inter faces therefore never download for them. */
     /* The default palette: warm neutrals (a slightly warm paper, greys
        with a touch of brown, a warm charcoal in dark mode). Presets and
        custom themes replace these variables (branding.rs). */
@@ -392,6 +396,10 @@
     .powered a { color: var(--text-muted); text-decoration: none; }
     .powered a:hover { color: var(--text-secondary); }
 
+    /* Direction-aware icons and glyphs. In an RTL page, back/forward arrows
+       point the other way; layout itself uses logical properties. */
+    [dir="rtl"] .rtl-flip { transform: scaleX(-1); }
+
     .error {
       color: var(--error-text);
       background: var(--error-bg);
@@ -553,7 +561,7 @@
   };
   </script>
   {% if impersonating %}
-  <div style="position: fixed; top: 0; left: 0; right: 0; z-index: 9999; background: #f59e0b; color: #000; text-align: center; padding: 0.5rem 1rem; font-size: 0.875rem; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 0.75rem;">
+  <div style="position: fixed; top: 0; inset-inline: 0; z-index: 9999; background: #f59e0b; color: #000; text-align: center; padding: 0.5rem 1rem; font-size: 0.875rem; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 0.75rem;">
     <span>{{ t("base-impersonating", name='<strong>' ~ (impersonating_name | escape) ~ '</strong>') | safe }}</span>
     <form method="post" action="/dashboard/admin/stop-impersonate" style="margin: 0; display: inline;">
       <button type="submit" style="background: #000; color: #fff; border: none; padding: 0.25rem 0.75rem; border-radius: 6px; font-size: 0.8rem; font-weight: 600; cursor: pointer;">{{ t("base-stop-impersonating") }}</button>
@@ -563,7 +571,7 @@
   {% endif %}
   <div class="container">
     {% block content %}{% endblock %}
-    {% block footer %}<div class="powered"><span>{{ t('base-powered-by') }} <a href="https://cal.rs">calrs</a> <img src="/brand-logo" alt="" width="17" height="14" style="vertical-align: -2px; margin-left: 0.15rem;"></span></div>{% endblock %}
+    {% block footer %}<div class="powered"><span>{{ t('base-powered-by') }} <a href="https://cal.rs">calrs</a> <img src="/brand-logo" alt="" width="17" height="14" style="vertical-align: -2px; margin-inline-start: 0.15rem;"></span></div>{% endblock %}
     {% block theme_toggle %}
     <button id="theme-toggle" type="button" title="{{ t('base-theme-toggle') }}" aria-label="{{ t('base-theme-toggle') }}" class="theme-pill">
       <span class="theme-pill-track">
@@ -573,14 +581,15 @@
       </span>
     </button>
     <style>
-      .theme-pill { position: fixed; top: 0.75rem; right: 0.75rem; background: none; border: none; cursor: pointer; padding: 0; z-index: 10; }
+      .theme-pill { position: fixed; top: 0.75rem; inset-inline-end: 0.75rem; background: none; border: none; cursor: pointer; padding: 0; z-index: 10; }
       .theme-pill-track { display: flex; align-items: center; justify-content: space-between; width: 52px; height: 28px; background: var(--border); border-radius: 999px; padding: 0 5px; position: relative; transition: background 0.3s ease; }
       .theme-pill:hover .theme-pill-track { background: var(--text-muted); }
       .theme-pill-sun, .theme-pill-moon { width: 14px; height: 14px; flex-shrink: 0; transition: opacity 0.3s ease; }
       .theme-pill-sun { color: #f59e0b; }
       .theme-pill-moon { color: #94a3b8; }
-      .theme-pill-knob { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; background: var(--surface, #fff); border-radius: 50%; box-shadow: 0 1px 3px rgba(0,0,0,0.2); transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
+      .theme-pill-knob { position: absolute; top: 3px; inset-inline-start: 3px; width: 22px; height: 22px; background: var(--surface, #fff); border-radius: 50%; box-shadow: 0 1px 3px rgba(0,0,0,0.2); transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
       html.dark .theme-pill-knob { transform: translateX(24px); }
+      [dir="rtl"] html.dark .theme-pill-knob { transform: translateX(-24px); }
       html.dark .theme-pill-track { background: #374151; }
       html.dark .theme-pill:hover .theme-pill-track { background: #4b5563; }
       html.dark .theme-pill-sun { opacity: 0.4; }

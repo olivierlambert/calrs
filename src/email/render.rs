@@ -90,6 +90,11 @@ pub(super) fn render_html_email_full(
 ) -> String {
     let guest_footer_html = guest_footer_block(guest_footer);
     let sent_by = h(&t(lang, "email-footer-sent-by"));
+    let dir_attr = if crate::i18n::html_dir(lang) == "rtl" {
+        " dir=\"rtl\""
+    } else {
+        ""
+    };
     let lang = h(crate::i18n::html_lang(lang));
     let mut detail_rows = String::new();
     for (i, row) in rows.iter().enumerate() {
@@ -148,7 +153,7 @@ pub(super) fn render_html_email_full(
 
     format!(
         r##"<!DOCTYPE html>
-<html lang="{lang}">
+<html lang="{lang}"{dir_attr}>
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
 <body style="margin:0;padding:0;background:#f4f4f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f7;">

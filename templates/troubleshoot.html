@@ -52,9 +52,9 @@
     {% endfor %}
   </select>
   <div style="display: flex; align-items: center; gap: 0.35rem;">
-    <a href="/dashboard/troubleshoot?date={{ prev_date }}&event_type={{ selected_slug }}" class="ui-btn ui-btn--icon" aria-label="{{ t('troubleshoot-previous-day') }}">&larr;</a>
+    <a href="/dashboard/troubleshoot?date={{ prev_date }}&event_type={{ selected_slug }}" class="ui-btn ui-btn--icon" aria-label="{{ t('troubleshoot-previous-day') }}"><span class="rtl-flip">&larr;</span></a>
     <input type="date" name="date" value="{{ selected_date }}">
-    <a href="/dashboard/troubleshoot?date={{ next_date }}&event_type={{ selected_slug }}" class="ui-btn ui-btn--icon" aria-label="{{ t('troubleshoot-next-day') }}">&rarr;</a>
+    <a href="/dashboard/troubleshoot?date={{ next_date }}&event_type={{ selected_slug }}" class="ui-btn ui-btn--icon" aria-label="{{ t('troubleshoot-next-day') }}"><span class="rtl-flip">&rarr;</span></a>
   </div>
 </form>
 
@@ -84,11 +84,11 @@
 
   <div class="ts-track">
     {% for block in blocks %}
-    {% if block.status != 'outside' %}<div class="ts-blk ts-{{ block.status }}" style="left: {{ block.left_pct }}%; width: {{ block.width_pct }}%;" title="{{ block.start }}&ndash;{{ block.end }}: {{ block.label }}{% if block.detail %} ({{ block.detail }}){% endif %}"></div>{% endif %}
+    {% if block.status != 'outside' %}<div class="ts-blk ts-{{ block.status }}" style="inset-inline-start: {{ block.left_pct }}%; width: {{ block.width_pct }}%;" title="{{ block.start }}&ndash;{{ block.end }}: {{ block.label }}{% if block.detail %} ({{ block.detail }}){% endif %}"></div>{% endif %}
     {% endfor %}
   </div>
   <div class="ts-hours" aria-hidden="true">
-    {% for marker in hour_markers %}<span style="left: {{ marker.left_pct }}%;">{{ marker.label }}</span>{% endfor %}
+    {% for marker in hour_markers %}<span style="inset-inline-start: {{ marker.left_pct }}%;">{{ marker.label }}</span>{% endfor %}
   </div>
 
   {% if breakdown %}

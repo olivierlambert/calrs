@@ -89,6 +89,60 @@ fn profile_cards_do_not_nest_description_links() {
     }
 }
 
+/// RTL locales put `dir="rtl"` on the root element; LTR locales keep the
+/// existing markup unchanged.
+#[test]
+fn rtl_language_sets_dir_attribute_and_ltr_does_not() {
+    let mut env = minijinja::Environment::new();
+    env.set_undefined_behavior(minijinja::UndefinedBehavior::Lenient);
+    env.set_loader(minijinja::path_loader("templates"));
+    crate::i18n::register(&mut env);
+    register_company_logo(&mut env, no_logo_dir());
+    let tmpl = env.get_template("profile.html").unwrap();
+    let render = |code: &str| {
+        tmpl.render(context! {
+            host_name => "Alice",
+            username => "alice",
+            cards => vec![context! {
+                title => "Meetings",
+                count => 1,
+                items => vec![context! { slug => "m", title => "M", duration_min => 30 }],
+            }],
+            topic_count => 1,
+            lang => code,
+        })
+        .unwrap()
+    };
+    let root_tag = |html: &str| {
+        html.lines()
+            .find(|l| l.starts_with("<html"))
+            .unwrap()
+            .to_string()
+    };
+    let rtl = render("ar");
+    assert_eq!(root_tag(&rtl), r#"<html lang="ar" dir="rtl">"#);
+    let ltr = render("en");
+    assert_eq!(root_tag(&ltr), r#"<html lang="en">"#);
+}
+
+/// The RTL stylesheet hooks and LTR-only inputs the pages rely on are shipped.
+#[test]
+fn rtl_layout_rules_are_shipped() {
+    let base = std::fs::read_to_string("templates/base.html").unwrap();
+    assert!(base.contains(r#"[dir="rtl"] .rtl-flip"#), "{base}");
+    let slots = std::fs::read_to_string("templates/slots.html").unwrap();
+    assert!(
+        slots.contains(r#"[dir="rtl"] .cal-nav > :first-child::before"#),
+        "calendar arrows mirror in RTL"
+    );
+    assert!(slots.contains("border-inline-end"), "logical border");
+    let book = std::fs::read_to_string("templates/book.html").unwrap();
+    assert!(
+        book.contains(r#"id="phone" name="phone" dir="ltr""#),
+        "phone input stays LTR"
+    );
+}
+
 /// Render slots.html WITHOUT reschedule context and verify slot links
 /// point to /book and not to a JSON object.
 /// Regression test for: default(value='') rendering as {"value": ""}
