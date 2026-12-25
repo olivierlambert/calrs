@@ -29,7 +29,7 @@
     <input type="hidden" name="tz" value="{{ tz }}">
     <button type="submit" class="btn" style="background: var(--accent);">{{ t("resched-button") }}</button>
   </form>
-  <a href="{{ back_url }}" style="display: inline-block; margin-top: 0.75rem; color: var(--text-muted); text-decoration: none; font-size: 0.9rem;">&larr; {{ t("resched-back-to-picker") }}</a>
+  <a href="{{ back_url }}" style="display: inline-block; margin-top: 0.75rem; color: var(--text-muted); text-decoration: none; font-size: 0.9rem;"><span class="rtl-flip">&larr;</span> {{ t("resched-back-to-picker") }}</a>
 </div>
 <script>
 (function() {

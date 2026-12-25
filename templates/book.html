@@ -16,7 +16,7 @@
 
 {% include "partials/public_logo.html" %}
 
-<a href="{{ base }}{{ embed_qs_q | default('') }}{% if invite_token is defined and invite_token %}{{ "&" if embed_qs_q else "?" }}invite={{ invite_token }}{% endif %}" class="back-link">&larr; {{ t("book-back-to-times") }}</a>
+<a href="{{ base }}{{ embed_qs_q | default('') }}{% if invite_token is defined and invite_token %}{{ "&" if embed_qs_q else "?" }}invite={{ invite_token }}{% endif %}" class="back-link"><span class="rtl-flip">&larr;</span> {{ t("book-back-to-times") }}</a>
 
 <div class="card">
   <h1>{{ event_type.title }}</h1>
@@ -61,7 +61,7 @@
     <link rel="stylesheet" href="/static/intl-tel-input/intlTelInput.min.css">
     <div class="form-group">
       <label for="phone">{{ t("book-phone-label") }} {% if not phone_required %}<span style="color: var(--text-muted); font-weight: 400;">{{ t("book-notes-optional") }}</span>{% endif %}</label>
-      <input type="tel" id="phone" name="phone" maxlength="32" inputmode="tel" autocomplete="tel" value="{{ form_phone }}" placeholder="{{ t('book-phone-placeholder') }}"{% if phone_required %} required{% endif %}>
+      <input type="tel" id="phone" name="phone" dir="ltr" maxlength="32" inputmode="tel" autocomplete="tel" value="{{ form_phone }}" placeholder="{{ t('book-phone-placeholder') }}"{% if phone_required %} required{% endif %}>
       <div id="phone-error" style="display: none; color: var(--error-text, #dc2626); font-size: 0.8rem; margin-top: 0.25rem;"></div>
       <div style="color: var(--text-muted); font-size: 0.8rem; margin-top: 0.25rem;">
         <span id="phone-help-country">{{ t("book-phone-help", country=phone_default_country) }}</span>

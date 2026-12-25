@@ -2273,3 +2273,12 @@ fn host_copies_are_published_not_requested() {
     assert!(guest.contains("mailto:jane@example.com"), "{guest}");
     assert!(guest.contains("mailto:bob@example.com"), "{guest}");
 }
+
+#[test]
+fn html_email_declares_rtl_direction_for_rtl_languages() {
+    let rtl = render_html_email_in("ar", "مرحبا", "رسالة", "#2563eb", &[], None, &[]);
+    assert!(rtl.contains(r#"<html lang="ar" dir="rtl">"#), "{rtl}");
+    let ltr = render_html_email_in("fr", "Bonjour", "Message", "#2563eb", &[], None, &[]);
+    assert!(ltr.contains(r#"<html lang="fr">"#), "{ltr}");
+    assert!(!ltr.contains(r#"dir="rtl""#), "{ltr}");
+}

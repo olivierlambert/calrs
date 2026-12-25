@@ -83,7 +83,7 @@
     close.setAttribute('aria-label', 'Close');
     close.innerHTML = '&times;';
     close.style.cssText =
-      'position:absolute;top:0.5rem;right:0.5rem;width:34px;height:34px;border-radius:50%;' +
+      'position:absolute;top:0.5rem;inset-inline-end:0.5rem;width:34px;height:34px;border-radius:50%;' +
       'border:0;background:rgba(0,0,0,0.06);color:#000;font-size:22px;line-height:1;' +
       'cursor:pointer;z-index:2;';
     close.addEventListener('click', closeModal);
