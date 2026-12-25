@@ -399,6 +399,7 @@
     /* Direction-aware icons and glyphs. In an RTL page, back/forward arrows
        point the other way; layout itself uses logical properties. */
     [dir="rtl"] .rtl-flip { transform: scaleX(-1); }
+    [dir="rtl"] span.rtl-flip { display: inline-block; }
 
     .error {
       color: var(--error-text);
@@ -589,7 +590,7 @@
       .theme-pill-moon { color: #94a3b8; }
       .theme-pill-knob { position: absolute; top: 3px; inset-inline-start: 3px; width: 22px; height: 22px; background: var(--surface, #fff); border-radius: 50%; box-shadow: 0 1px 3px rgba(0,0,0,0.2); transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
       html.dark .theme-pill-knob { transform: translateX(24px); }
-      [dir="rtl"] html.dark .theme-pill-knob { transform: translateX(-24px); }
+      html.dark[dir="rtl"] .theme-pill-knob { transform: translateX(-24px); }
       html.dark .theme-pill-track { background: #374151; }
       html.dark .theme-pill:hover .theme-pill-track { background: #4b5563; }
       html.dark .theme-pill-sun { opacity: 0.4; }

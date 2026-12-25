@@ -130,16 +130,36 @@ fn rtl_language_sets_dir_attribute_and_ltr_does_not() {
 fn rtl_layout_rules_are_shipped() {
     let base = std::fs::read_to_string("templates/base.html").unwrap();
     assert!(base.contains(r#"[dir="rtl"] .rtl-flip"#), "{base}");
+    assert!(base.contains(r#"[dir="rtl"] span.rtl-flip"#), "{base}");
+    assert!(
+        base.contains(r#"html.dark[dir="rtl"] .theme-pill-knob"#),
+        "{base}"
+    );
     let slots = std::fs::read_to_string("templates/slots.html").unwrap();
     assert!(
         slots.contains(r#"[dir="rtl"] .cal-nav > :first-child::before"#),
         "calendar arrows mirror in RTL"
     );
+    assert!(
+        slots.contains("aria-label=\"{{ t('pager-previous') }}\""),
+        "{slots}"
+    );
+    assert!(slots.contains("navPrevLabel"), "{slots}");
     assert!(slots.contains("border-inline-end"), "logical border");
     let book = std::fs::read_to_string("templates/book.html").unwrap();
     assert!(
         book.contains(r#"id="phone" name="phone" dir="ltr""#),
         "phone input stays LTR"
+    );
+    let troubleshoot = std::fs::read_to_string("templates/troubleshoot.html").unwrap();
+    assert!(
+        troubleshoot.contains(r#"[dir="rtl"] .ts-hours span"#),
+        "{troubleshoot}"
+    );
+    let embed = std::fs::read_to_string("templates/embed.html").unwrap();
+    assert!(
+        embed.contains(r#"[dir="rtl"] .embed-code-block"#),
+        "{embed}"
     );
 }
 

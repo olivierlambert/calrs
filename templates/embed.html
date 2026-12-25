@@ -47,6 +47,7 @@
     font-size: 0.78rem; line-height: 1.5; white-space: pre-wrap; word-break: break-word;
     color: var(--text); max-height: 280px; overflow: auto;
   }
+  [dir="rtl"] .embed-code-block { padding-left: 5rem; padding-right: 1rem; }
   .embed-copy-btn {
     position: absolute; top: 0.5rem; inset-inline-end: 0.5rem;
     padding: 0.375rem 0.625rem; font-size: 0.75rem; font-weight: 600;
@@ -415,7 +416,8 @@
       }
       btn.addEventListener('click', openModalSim);
       var hint = document.createElement('div');
-      hint.style.cssText = 'position:absolute;top:0.5rem;inset-inline-start:0.5rem;font-size:0.75rem;color:var(--text-muted);';
+      var hintSide = (state.buttonPosition || 'bottom-right').indexOf('left') !== -1 ? 'right' : 'left';
+      hint.style.cssText = 'position:absolute;top:0.5rem;' + hintSide + ':0.5rem;font-size:0.75rem;color:var(--text-muted);';
       hint.textContent = EMBED_I18N.floatingHint;
       frame.appendChild(hint);
       frame.appendChild(btn);
