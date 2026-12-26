@@ -1793,7 +1793,7 @@ pub(super) async fn google_callback(
     .await
     {
         Ok(id) => id,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
 
     // Auto-sync
@@ -1851,19 +1851,21 @@ pub(super) async fn save_google_source(
     tokens: GoogleTokens<'_>,
     creation_blocked: Option<Response>,
     lang: &str,
-) -> Result<String, Response> {
+) -> Result<String, Box<Response>> {
     let save_error = |error: sqlx::Error| {
         tracing::error!(%account_id, %error, "could not save Google Calendar credentials");
-        (
-            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
-            Html(tr1(
-                lang,
-                "admin-resource-credentials-failed",
-                "error",
-                &crate::i18n::translate(lang, "auth-error-internal", None),
-            )),
+        Box::new(
+            (
+                axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                Html(tr1(
+                    lang,
+                    "admin-resource-credentials-failed",
+                    "error",
+                    &crate::i18n::translate(lang, "auth-error-internal", None),
+                )),
+            )
+                .into_response(),
         )
-            .into_response()
     };
 
     // The per-user CalDAV URL identifies the linked Google account. Only a
@@ -1894,7 +1896,7 @@ pub(super) async fn save_google_source(
     } else {
         // The admin's lock only applies to first-time connections.
         if let Some(response) = creation_blocked {
-            return Err(response);
+            return Err(Box::new(response));
         }
         let id = uuid::Uuid::new_v4().to_string();
         let result = sqlx::query(
