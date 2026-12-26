@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-94a6cd11.js";
+            window.path_to_searchindex_js = "searchindex-7bae251f.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-43543355.js"></script>
@@ -1247,6 +1247,12 @@ additional booking or management permissions.</p>
 <li><strong>Confirmation page</strong> — shows the confirmed or pending state, booking summary and, for a confirmed booking, an <strong>Add to calendar</strong> download</li>
 <li><strong>Email</strong> — with SMTP configured, the guest receives the relevant confirmation or pending message; additional attendees receive their invitation when the booking is first confirmed</li>
 </ol>
+<p>Once calrs starts committing a new booking, it finishes processing the
+request even if the browser disconnects during a calendar write. This
+includes recording failed writes for retry and sending notifications.
+If you lose the connection after submitting, check for a confirmation
+before booking again. This protection depends on the server staying
+running and does not repair earlier bookings.</p>
 <p><img src="images/slots.png" alt="Available time slots"></p>
 <p><img src="images/booking-form.png" alt="Booking form"></p>
 <h2 id="timezones-and-existing-installations"><a class="header" href="#timezones-and-existing-installations">Timezones and existing installations</a></h2>
@@ -1295,7 +1301,7 @@ Host email text and calendar attachments use the exact UTC endpoints for new row
 <p>When an event type has <strong>requires confirmation</strong> enabled:</p>
 <ol>
 <li>Guest submits booking → status is <code>pending</code></li>
-<li>Guest receives a “pending” email (no <code>.ics</code> yet)</li>
+<li>The guest receives a pending email with the meeting time. It omits the submitted name, notes and answers, including when a reschedule needs approval again. The host still receives the full request. The invitation (<code>.ics</code>) follows approval.</li>
 <li>Host receives an “approval request” email with <strong>Approve</strong> and <strong>Decline</strong> buttons</li>
 <li>Host can approve/decline in two ways:
 <ul>
@@ -1518,7 +1524,8 @@ everything.</p>
 <tr><td>Bookings page of the dashboard, the booking’s notes page</td><td>yes, folded under the booking</td></tr>
 <tr><td>Host emails: new booking, approval request and its reminder, booking confirmed, host reminder, reschedule request</td><td>yes, after the notes</td></tr>
 <tr><td>The event calrs writes to the host’s calendar (CalDAV, Exchange, Google, a watcher’s copy once claimed)</td><td>yes, except questions with <strong>Write the answer into the calendar event</strong> turned off, and except the one Google copy that lists the attendees (Google shows its description to all of them), as for the guest’s phone</td></tr>
-<tr><td>The guest’s confirmation page, confirmation and pending emails</td><td>yes, their own answers</td></tr>
+<tr><td>The guest’s confirmation page and confirmation email</td><td>yes, their own answers</td></tr>
+<tr><td>Guest receipts while awaiting approval, including reschedules</td><td>never</td></tr>
 <tr><td>Webhooks and the REST API</td><td>yes, see <a href="#webhooks">Webhooks</a> and <a href="#rest-api">REST API</a></td></tr>
 <tr><td>The emailed invitation (<code>.ics</code>), the “Add to calendar” file, additional attendees’ emails, reminders and cancellations to the guest, SMS, email subjects, shared resource calendars, logs</td><td>never</td></tr>
 </tbody>
@@ -2105,7 +2112,7 @@ receives events added in later versions of calrs.</p>
 <h2 id="the-request"><a class="header" href="#the-request">The request</a></h2>
 <pre><code>POST /your/endpoint HTTP/1.1
 Content-Type: application/json
-User-Agent: calrs-webhook/2.0.1
+User-Agent: calrs-webhook/2.0.2
 X-Calrs-Event: booking.created
 X-Calrs-Delivery: 5b0f2c1e-8d0e-4a8e-9a43-6a1d1c7f3e21
 X-Calrs-Signature: sha256=4f0c...e9
@@ -3734,7 +3741,7 @@ and the <a href="#admin-dashboard">Admin Dashboard</a> reference.</p>
 <blockquote>
 <p><strong>Podman</strong> works as a drop-in replacement — just use <code>podman</code> instead of <code>docker</code> in all commands. The Containerfile (Dockerfile) is compatible with both runtimes.</p>
 </blockquote>
-<p><code>latest</code> follows stable releases; <code>next</code> follows prereleases. An exact tag looks like <code>ghcr.io/olivierlambert/calrs:2.0.1</code>, and <code>2.0</code> follows the patch releases of 2.0. The loopback port binding above assumes a reverse proxy on the host; adapt it if your proxy runs in a separate container.</p>
+<p><code>latest</code> follows stable releases; <code>next</code> follows prereleases. An exact tag looks like <code>ghcr.io/olivierlambert/calrs:2.0.2</code>, and <code>2.0</code> follows the patch releases of 2.0. The loopback port binding above assumes a reverse proxy on the host; adapt it if your proxy runs in a separate container.</p>
 <p>The image uses a multi-stage build:</p>
 <ul>
 <li><strong>Builder:</strong> <code>rust:slim-trixie</code> — compiles the release binary</li>
@@ -3980,7 +3987,7 @@ docker logs -f calrs
 <p>Also copy the key and uploaded assets, and retain service/environment configuration and the deployed version. For a filesystem backup of the whole data directory, stop calrs first and copy the directory, preserving ownership and any WAL files. Do not copy only a live SQLite main file while writes continue. Restore into a stopped instance with the matching key, then check access and calendar sync. See <a href="#upgrading-to-v2">Upgrading to v2</a> for rollback.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="upgrading-to-v2"><a class="header" href="#upgrading-to-v2">Upgrading to v2</a></h1>
-<p><strong>From 2.0.0 to 2.0.1</strong>, keep your data directory and key. Replace the container image or install the new binary and matching templates together. This update adds no database migrations or configuration requirements.</p>
+<p><strong>From 2.0.0 or 2.0.1 to 2.0.2</strong>, keep your data directory and key. Replace the container image or install the new binary and matching templates together. This update adds no database migrations or configuration requirements.</p>
 <p><strong>From 1.x or a 2.0 prerelease</strong>, review the changes below before upgrading. Choose a build from the <a href="https://github.com/olivierlambert/calrs/releases">release list</a> and read its release notes.</p>
 <h2 id="choose-a-container-channel"><a class="header" href="#choose-a-container-channel">Choose a container channel</a></h2>
 <div class="table-wrapper">
@@ -3991,7 +3998,7 @@ docker logs -f calrs
 <tbody>
 <tr><td><code>latest</code></td><td>Stable release tags only. Since 2.0.0 it is on the v2 line, so a 1.x installation that follows <code>latest</code> upgrades to v2 at its next pull</td></tr>
 <tr><td><code>2.0</code></td><td>The patch releases of 2.0</td></tr>
-<tr><td>Exact version, such as <code>2.0.1</code></td><td>That release; recommended when you need a repeatable deployment</td></tr>
+<tr><td>Exact version, such as <code>2.0.2</code></td><td>That release; recommended when you need a repeatable deployment</td></tr>
 <tr><td><code>next</code></td><td>Prerelease tags only (betas and release candidates). It stays on the last release candidate until the next prerelease, so an instance that followed <code>next</code> during the 2.0 candidates should move to <code>latest</code> or an exact tag</td></tr>
 <tr><td><code>main</code></td><td>Builds from the main branch, which can contain unreleased changes</td></tr>
 </tbody>

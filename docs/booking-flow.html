@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-94a6cd11.js";
+            window.path_to_searchindex_js = "searchindex-7bae251f.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-43543355.js"></script>
@@ -194,6 +194,12 @@
 <li><strong>Confirmation page</strong> — shows the confirmed or pending state, booking summary and, for a confirmed booking, an <strong>Add to calendar</strong> download</li>
 <li><strong>Email</strong> — with SMTP configured, the guest receives the relevant confirmation or pending message; additional attendees receive their invitation when the booking is first confirmed</li>
 </ol>
+<p>Once calrs starts committing a new booking, it finishes processing the
+request even if the browser disconnects during a calendar write. This
+includes recording failed writes for retry and sending notifications.
+If you lose the connection after submitting, check for a confirmation
+before booking again. This protection depends on the server staying
+running and does not repair earlier bookings.</p>
 <p><img src="images/slots.png" alt="Available time slots"></p>
 <p><img src="images/booking-form.png" alt="Booking form"></p>
 <h2 id="timezones-and-existing-installations"><a class="header" href="#timezones-and-existing-installations">Timezones and existing installations</a></h2>
@@ -242,7 +248,7 @@ Host email text and calendar attachments use the exact UTC endpoints for new row
 <p>When an event type has <strong>requires confirmation</strong> enabled:</p>
 <ol>
 <li>Guest submits booking → status is <code>pending</code></li>
-<li>Guest receives a “pending” email (no <code>.ics</code> yet)</li>
+<li>The guest receives a pending email with the meeting time. It omits the submitted name, notes and answers, including when a reschedule needs approval again. The host still receives the full request. The invitation (<code>.ics</code>) follows approval.</li>
 <li>Host receives an “approval request” email with <strong>Approve</strong> and <strong>Decline</strong> buttons</li>
 <li>Host can approve/decline in two ways:
 <ul>
