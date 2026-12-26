@@ -122,6 +122,7 @@ invite-links-empty-link-label = Legen Sie eine Terminart an
 # Dashboard calendar sources (templates/dashboard_sources.html)
 
 sources-no-write-calendar = Kein Schreibkalender ausgewählt. Bestätigte Buchungen bleiben in calrs und werden nicht in diesen Kalender übertragen. Wählen Sie unten einen aus, um das Rückschreiben zu aktivieren.
+sources-sync-check-password = Der Kalenderserver hat Ihre Anmeldedaten abgelehnt. Klicken Sie auf „{ $edit }“, prüfen Sie Ihren Benutzernamen und speichern Sie Ihr aktuelles Passwort.
 sources-write-calendar-read-only = Der Kalender, in den Buchungen geschrieben werden, ist jetzt schreibgeschützt, sie kommen dort nicht mehr an. Wählen Sie unten einen beschreibbaren aus.
 sources-write-calendar-refused = Dieser Kalender kann keine Buchungen aufnehmen: Er gehört nicht zu dieser Quelle oder das Konto darf nicht hineinschreiben. Wählen Sie einen anderen.
 sources-microsoft-not-ready = calrs hat diesen Kalender noch nicht fertig gelesen. Bis dahin zeigen Ihre Buchungsseiten keine freie Zeit. Das dauert nach dem Verbinden bis zu etwa einer Minute; dauert es länger, nennt der Synchronisierungsfehler oben den Grund.
@@ -213,6 +214,7 @@ source-form-help-zimbra = <strong>Zimbra</strong> — Verwenden Sie den DAV-Endp
 source-form-help-sogo = <strong>SOGo</strong> — Verwenden Sie den DAV-Endpunkt von SOGo.<br> Üblicherweise: <code>https://mail.example.com/SOGo/dav/</code>
 source-form-help-radicale = <strong>Radicale</strong> — Verwenden Sie die Wurzel-URL des Servers.<br> Üblicherweise: <code>https://cal.example.com/</code>
 source-form-help-baikal = <strong>Baikal</strong>: Verwenden Sie den DAV-Endpunkt Ihres Baikal-Servers.<br> Üblicherweise: <code>https://cal.example.com/dav.php/</code>
+source-form-help-kerio = <strong>Kerio Connect</strong>: Verwenden Sie den CalDAV-Endpunkt Ihres Kerio-Connect-Servers.<br> Üblicherweise: <code>https://mail.example.com/caldav/</code><br> Kerio listet alle Kalender auf, die Sie abonniert haben. Wählen Sie nach dem Hinzufügen der Quelle über die Schaltfläche <em>Kalender</em> aus, welche synchronisiert werden.
 source-form-help-exchange = <strong>Microsoft Exchange (EWS)</strong>. Verwenden Sie den SOAP-Endpunkt:<br> <code>https://mail.example.com/EWS/Exchange.asmx</code><br> Der Benutzername ist die Postfachadresse; das Passwort muss HTTP Basic über TLS zulassen (bei deaktiviertem Basic im Tenant an einem Dienstpostfach aktivieren).<br> Wählen Sie außerdem oben im Backend-Menü <strong>Microsoft Exchange (EWS)</strong>.
 source-form-help-other = Geben Sie die <strong>DAV-Wurzel-URL</strong> Ihres CalDAV-Servers an — nicht die eines einzelnen Kalenders oder einen öffentlichen Link.<br> calrs findet Ihre Kalender automatisch per PROPFIND (RFC 4791).
 
@@ -388,6 +390,7 @@ embed-preview-element-hint = Demo-Auslöser — fügen Sie auf Ihrer Website die
 embed-preview-text-link = oder klicken Sie auf diesen Textlink
 embed-snippet-attr-comment = Fügen Sie diese Attribute einem beliebigen klickbaren Element Ihrer Seite hinzu:
 admin-logo-refused = Das Logo wurde nicht gespeichert. Laden Sie ein PNG-, JPEG-, GIF- oder WebP-Bild mit höchstens 2 MB hoch.
+admin-favicon-saved = Ihr Favicon wurde gespeichert.
 admin-favicon-refused = Das Favicon wurde nicht gespeichert. Laden Sie ein PNG-, JPEG-, GIF- oder WebP-Bild mit höchstens 512 KB hoch.
 admin-smtp-from-invalid = Geben Sie eine gültige Absender-E-Mail-Adresse ein.
 admin-sms-switch-needs-secret = Beim Wechsel des SMS-Gateways müssen Sie die Zugangsdaten dieses Gateways eingeben.

@@ -2,6 +2,98 @@
 
 use super::*;
 
+async fn save_test_google_source(
+    pool: &SqlitePool,
+    account_id: &str,
+    access: &str,
+    creation_blocked: Option<Response>,
+) -> Result<String, Box<Response>> {
+    let email = "calendar@example.org";
+    save_google_source(
+        pool,
+        account_id,
+        email,
+        &crate::oauth2_caldav::google_caldav_url_for_email(email),
+        GoogleTokens {
+            access_enc: access,
+            refresh_enc: &format!("{access}-refresh"),
+            expires_at: "2026-12-26T14:00:00+00:00",
+        },
+        creation_blocked,
+        "en",
+    )
+    .await
+}
+
+#[tokio::test]
+async fn google_reconnect_updates_the_existing_source_even_when_creation_is_locked() {
+    let pool = setup_test_db().await;
+    let (_, account, _) = seed_test_data(&pool).await;
+    let locked = || Some(axum::http::StatusCode::FORBIDDEN.into_response());
+    let refused = save_test_google_source(&pool, &account, "first", locked())
+        .await
+        .unwrap_err();
+    assert_eq!(refused.status(), 403);
+    let id = save_test_google_source(&pool, &account, "first", None)
+        .await
+        .unwrap();
+    let updated = save_test_google_source(&pool, &account, "second", locked())
+        .await
+        .unwrap();
+    assert_eq!(updated, id);
+    let rows: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT access_token_enc, refresh_token_enc, token_expires_at FROM caldav_sources",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].0, "second");
+    assert_eq!(rows[0].1, "second-refresh");
+    assert_eq!(rows[0].2, "2026-12-26T14:00:00+00:00");
+}
+
+#[tokio::test]
+async fn google_source_write_failure_or_zero_rows_never_returns_a_source_to_sync() {
+    for operation in ["INSERT", "UPDATE"] {
+        for refusal in ["RAISE(ABORT, 'private database detail')", "RAISE(IGNORE)"] {
+            // Keep each injected failure on its own connection and schema.
+            // No cached statement can outlive a dropped or replaced trigger.
+            let pool = setup_test_db_with(1).await;
+            let (_, account, _) = seed_test_data(&pool).await;
+            let expected = if operation == "UPDATE" {
+                save_test_google_source(&pool, &account, "original", None)
+                    .await
+                    .unwrap();
+                vec!["original"]
+            } else {
+                vec![]
+            };
+            sqlx::query(&format!(
+                "CREATE TRIGGER refuse_tokens BEFORE {operation} ON caldav_sources
+                 BEGIN SELECT {refusal}; END"
+            ))
+            .execute(&pool)
+            .await
+            .unwrap();
+            let response = save_test_google_source(&pool, &account, "new-secret", None)
+                .await
+                .unwrap_err();
+            assert_eq!(response.status(), 500);
+            let body = body_string(*response).await;
+            assert!(body.contains("Could not store credentials"));
+            assert!(!body.contains("new-secret"));
+            assert!(!body.contains("private database detail"));
+            let stored: Vec<String> =
+                sqlx::query_scalar("SELECT access_token_enc FROM caldav_sources")
+                    .fetch_all(&pool)
+                    .await
+                    .unwrap();
+            assert_eq!(stored, expected, "{operation} with {refusal}");
+        }
+    }
+}
+
 #[tokio::test]
 async fn sources_page_returns_200() {
     let (app, _, session, _) = setup_test_app().await;
@@ -20,6 +112,11 @@ async fn new_source_form_returns_200() {
         .await
         .unwrap();
     assert_eq!(response.status(), 200);
+    let form = body_string(response).await;
+    assert!(form.contains(r#"value="kerio""#));
+    assert!(form.contains(r#"id="help-kerio""#));
+    assert!(form.contains("mail.example.com"));
+    assert!(form.contains("Kerio Connect"));
 }
 
 /// Helper for the source-edit tests: insert a caldav source for the test user.

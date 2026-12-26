@@ -1646,16 +1646,20 @@ pub(super) async fn guest_reschedule_slots(
         week_start,
     );
 
-    let now_host = Utc::now().with_timezone(&host_tz).naive_local();
-    let end_date = now_host.date() + Duration::days((start_offset + days_ahead) as i64);
-    let window_end = end_date.and_hms_opt(23, 59, 59).unwrap_or(now_host);
+    let (window_start, window_end) = slot_busy_window(
+        Utc::now().with_timezone(&host_tz).date_naive(),
+        start_offset,
+        days_ahead,
+        buf_before,
+        buf_after,
+    );
     // Lenient, as on every slot page: unreadable rows are logged and
     // skipped, so with `strict: false` this never returns an error.
     let busy = match reschedule_busy_source(
         &state.pool,
         &hosts,
         &et_id,
-        now_host,
+        window_start,
         window_end,
         host_tz,
         &booking_id,
@@ -2032,7 +2036,6 @@ pub(super) async fn guest_reschedule_booking(
     // overrides, interval alignment and first_slot_only are only enforced
     // by recomputing the page's own slots; the checks above just give the
     // common refusals their own message.
-    let window = offered_slot_window(host_tz, slot_start);
     let (buffer_before, buffer_after): (i32, i32) =
         sqlx::query_as("SELECT buffer_before, buffer_after FROM event_types WHERE id = ?")
             .bind(&et_id)
@@ -2041,6 +2044,7 @@ pub(super) async fn guest_reschedule_booking(
             .ok()
             .flatten()
             .unwrap_or((0, 0));
+    let window = offered_slot_window(host_tz, slot_start, buffer_before, buffer_after);
     let offered_busy = match reschedule_busy_source(
         &state.pool,
         &hosts,

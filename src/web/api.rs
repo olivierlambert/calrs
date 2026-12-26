@@ -1218,16 +1218,20 @@ async fn api_slots(
     .fetch_one(&state.pool)
     .await?;
     let (duration, buffer_before, buffer_after, min_notice, team_id, mode, owner) = et;
-    let now_host = Utc::now().with_timezone(&host_tz).naive_local();
-    let host_today = now_host.date();
+    let host_today = Utc::now().with_timezone(&host_tz).date_naive();
     let start_offset = ((from - host_today).num_days() - 1).max(0) as i32;
     let end_offset = (to - host_today).num_days() as i32 + 2;
     if end_offset <= 0 {
         return Ok(Vec::new());
     }
     let days_ahead = (end_offset - start_offset).max(1);
-    let end_date = host_today + Duration::days((start_offset + days_ahead) as i64);
-    let window_end = end_date.and_hms_opt(23, 59, 59).unwrap_or(now_host);
+    let (window_start, window_end) = slot_busy_window(
+        host_today,
+        start_offset,
+        days_ahead,
+        buffer_before,
+        buffer_after,
+    );
     let busy = match &team_id {
         Some(team_id) => {
             let mut sync_tasks = tokio::task::JoinSet::new();
@@ -1244,7 +1248,7 @@ async fn api_slots(
                 id,
                 team_id,
                 mode == "collective",
-                now_host,
+                window_start,
                 window_end,
                 host_tz,
             )
@@ -1256,7 +1260,7 @@ async fn api_slots(
                 fetch_busy_times_for_user(
                     &state.pool,
                     &owner,
-                    now_host,
+                    window_start,
                     window_end,
                     host_tz,
                     Some(id),

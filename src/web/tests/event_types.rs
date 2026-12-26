@@ -2098,6 +2098,80 @@ fn et_form_body(csrf: &str, overrides: &[(&str, &str)]) -> String {
         .join("&")
 }
 
+/// #472 and #484: the browser must allow the long values accepted by the server.
+#[tokio::test]
+async fn long_meeting_and_buffers_survive_the_event_type_form() {
+    let (app, pool, session, _) = setup_test_app().await;
+    let csrf = "csrf-long-meeting";
+    let response = app
+        .clone()
+        .oneshot(post_form(
+            "/dashboard/event-types/new",
+            &session,
+            csrf,
+            &et_form_body(
+                csrf,
+                &[
+                    ("duration_min", "660"),
+                    ("avail_schedule", "1:08:00-19:00"),
+                    ("buffer_before", "180"),
+                    ("buffer_after", "240"),
+                ],
+            ),
+        ))
+        .await
+        .unwrap();
+    assert!(response.status().is_redirection());
+    let form = body_string(
+        app.oneshot(get_authed(
+            "/dashboard/event-types/checked-meeting/edit",
+            &session,
+        ))
+        .await
+        .unwrap(),
+    )
+    .await;
+    let input = |name: &str| {
+        let (_, tail) = form.split_once(&format!("name=\"{name}\"")).unwrap();
+        tail.split_once('>').unwrap().0
+    };
+    assert!(input("duration_min").contains(r#"max="1440""#));
+    assert!(input("slot_interval_min").contains(r#"max="480""#));
+    for name in ["buffer_before", "buffer_after"] {
+        assert!(input(name).contains(&format!(
+            r#"max="{}""#,
+            crate::booking_window::MAX_BUFFER_MINUTES
+        )));
+    }
+
+    let (id, duration, before, after): (String, i32, i32, i32) = sqlx::query_as(
+        "SELECT id, duration_min, buffer_before, buffer_after FROM event_types WHERE slug = 'checked-meeting'",
+    ).fetch_one(&pool).await.unwrap();
+    assert_eq!((duration, before, after), (660, 180, 240));
+    let monday = NaiveDate::parse_from_str(&far_future_monday(), "%Y-%m-%d").unwrap();
+    let offset = (monday - Utc::now().date_naive()).num_days() as i32;
+    let days = compute_slots(
+        &pool,
+        &id,
+        duration,
+        before,
+        after,
+        0,
+        offset,
+        1,
+        BookingWindow::default(),
+        Tz::UTC,
+        Tz::UTC,
+        BusySource::Individual(vec![]),
+        None,
+    )
+    .await;
+    assert_eq!(days.len(), 1);
+    assert_eq!(days[0].slots.len(), 1);
+    assert_eq!(days[0].slots[0].start, "08:00");
+    assert_eq!(days[0].slots[0].end, "19:00");
+}
+
 /// Each bad input, the Fluent key it must be refused with.
 const INVALID_EVENT_TYPE_INPUTS: &[(&str, &str, &str)] = &[
     ("title", "   ", "form-error-event-type-title-required"),
@@ -2108,8 +2182,15 @@ const INVALID_EVENT_TYPE_INPUTS: &[(&str, &str, &str)] = &[
     ("duration_min", "0", "form-error-event-type-duration"),
     ("duration_min", "1441", "form-error-event-type-duration"),
     ("duration_min", "abc", "form-error-event-type-duration"),
+    ("buffer_before", "527041", "form-error-event-type-number"),
+    ("buffer_after", "2147483645", "form-error-event-type-number"),
     ("buffer_before", "-10", "form-error-event-type-number"),
     ("buffer_after", "-1", "form-error-event-type-number"),
+    (
+        "buffer_before",
+        "2147483648",
+        "form-error-event-type-number",
+    ),
     ("min_notice_min", "-60", "form-error-event-type-number"),
     ("reminder_minutes", "-15", "form-error-event-type-number"),
     (
@@ -2174,6 +2255,9 @@ async fn create_event_type_refuses_invalid_input() {
         assert_eq!(response.status(), 200, "{field}={value:?}");
         let page = body_string(response).await;
         assert_form_error(&page, key, &format!("{field}={value:?}"));
+        if field.starts_with("buffer_") {
+            assert!(page.contains(&format!(r#"name="{field}" value="{value}""#)));
+        }
         if field != "title" {
             assert!(
                 page.contains("Keep Me"),

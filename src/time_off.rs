@@ -374,10 +374,15 @@ pub fn local_range(
     let offset = |t: DateTime<Utc>| t.with_timezone(&tz).offset().fix().local_minus_utc();
     let local = |t: DateTime<Utc>| t.with_timezone(&tz).naive_local();
     let (mut low, mut high) = (local(start), local(end));
-    // A day at a time, so a period of up to a year costs a few hundred
-    // offset lookups; each fall-back found is pinned to the second.
+    // Every UTC offset is strictly less than a day in magnitude. Instants
+    // more than two days from both ends therefore lie inside the endpoint
+    // envelope, even across a date-line change. Skip that interior so a
+    // long buffer never costs a scan per day for every candidate slot.
     let mut a = start;
     while a < end {
+        if a - start >= Duration::days(2) && end - a > Duration::days(2) {
+            a = end - Duration::days(2);
+        }
         let b = (a + Duration::days(1)).min(end);
         if offset(b) < offset(a) {
             let (mut before, mut after) = (a, b);

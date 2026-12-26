@@ -352,7 +352,7 @@ pub(super) struct EventTypeForm {
 
 /// Longest event type title accepted, the same limit as team names.
 const MAX_EVENT_TYPE_TITLE: usize = 255;
-/// Longest meeting accepted: a day. The form's own control stops at 8 hours.
+/// Longest meeting accepted by the form and the server: a day.
 const MAX_EVENT_TYPE_DURATION: i32 = 24 * 60;
 
 /// Server-side checks on an event type form (personal or team, create or
@@ -391,9 +391,18 @@ pub(super) fn validate_event_type_form(form: &EventTypeForm) -> Result<String, &
         Ok(Some(d)) if (1..=MAX_EVENT_TYPE_DURATION).contains(&d) => {}
         _ => return Err("form-error-event-type-duration"),
     }
+    match (
+        optional_number(&form.buffer_before),
+        optional_number(&form.buffer_after),
+    ) {
+        (Ok(before), Ok(after))
+            if crate::booking_window::valid_buffers(
+                before.unwrap_or_default(),
+                after.unwrap_or_default(),
+            ) => {}
+        _ => return Err("form-error-event-type-number"),
+    }
     for field in [
-        &form.buffer_before,
-        &form.buffer_after,
         &form.min_notice_min,
         &form.reminder_minutes,
         &form.max_additional_guests,
@@ -2609,8 +2618,8 @@ async fn render_event_type_form_error(
             form_description => form.description.as_deref().unwrap_or(""),
             form_duration => parse_int_field(&form.duration_min, 30),
             form_slot_interval => parse_optional_positive_int(&form.slot_interval_min).unwrap_or(0),
-            form_buffer_before => parse_int_field(&form.buffer_before, 0),
-            form_buffer_after => parse_int_field(&form.buffer_after, 0),
+            form_buffer_before => form.buffer_before.as_str(),
+            form_buffer_after => form.buffer_after.as_str(),
             form_min_notice => parse_int_field(&form.min_notice_min, 60),
             form_requires_confirmation => form.requires_confirmation.as_deref() == Some("on"),
             form_sms_phone_mode => crate::sms::phone_mode::parse(form.sms_phone_mode.as_deref().unwrap_or("")),

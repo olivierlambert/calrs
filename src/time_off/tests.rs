@@ -408,6 +408,18 @@ async fn a_user_holds_at_most_the_cap_of_upcoming_periods() {
 }
 
 #[test]
+fn long_ranges_cover_repeated_hours_at_both_ends() {
+    assert_eq!(
+        local_range(
+            utc("2025-10-26T00:30:00Z"),
+            utc("2026-10-25T01:15:00Z"),
+            PARIS
+        ),
+        (local("2025-10-26T02:00"), local("2026-10-25T03:00"))
+    );
+}
+
+#[test]
 fn local_ranges_cover_the_repeated_hour() {
     // 25 October 2026 in Paris: 03:00 CEST becomes 02:00 CET. 00:30Z is
     // 02:30 CEST and 01:15Z is 02:15 CET, so the plain local ends reverse.

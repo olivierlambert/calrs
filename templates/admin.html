@@ -1561,12 +1561,12 @@
 </section>
 
 <!-- Favicon -->
-<section class="card">
+<section class="card" id="favicon">
   <div class="card-head"><h2>{{ t("admin-favicon") }}</h2></div>
   <div class="card-body">
   <p style="font-size: 0.875rem; color: var(--text-secondary); margin-bottom: 1rem;">{{ t("admin-favicon-help") }}</p>
   <div style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;">
-    <img src="/favicon" alt="{{ t('admin-favicon') }}" width="32" height="32" style="object-fit: contain;">
+    <img src="/favicon?v={{ icon_version }}" alt="{{ t('admin-favicon') }}" width="64" height="64" style="object-fit: contain; box-sizing: content-box; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: repeating-conic-gradient(#fff 0 25%, #cbd5e1 0 50%) 0 0 / 16px 16px;">
     <form method="post" action="/dashboard/admin/favicon" enctype="multipart/form-data" style="margin: 0; display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
       <input type="file" name="favicon" accept="image/png,image/jpeg,image/gif,image/webp" data-max-bytes="{{ favicon_max_bytes }}" data-too-big="{{ t('admin-favicon-refused') }}" required style="font-size: 0.85rem;">
       <button type="submit" class="adm-btn adm-btn-primary">{{ t("settings-upload") }}</button>
@@ -1581,6 +1581,8 @@
   <p style="color: var(--error-text); font-size: 0.875rem; margin-top: 0.75rem;">{{ t("admin-favicon-refused") }}</p>
   {% elif upload_error == "favicon-save" %}
   <p style="color: var(--error-text); font-size: 0.875rem; margin-top: 0.75rem;">{{ t("admin-upload-save-failed") }}</p>
+  {% elif favicon_saved and has_favicon %}
+  <p role="status" style="color: var(--success); font-size: 0.875rem; margin-top: 0.75rem;">{{ t("admin-favicon-saved") }}</p>
   {% endif %}
   </div>
 </section>

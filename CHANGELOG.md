@@ -204,6 +204,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-26
+
+This patch fixes booking page navigation, long meetings and calendar connections. It also adds a Kerio Connect preset.
+
+**Upgrading from 2.0.0** requires no database migrations or configuration changes. Replace the container image or update the binary and templates together. Keep the existing data directory and key. If you are coming from 1.x, follow the [upgrade guide](https://cal.rs/docs/upgrading.html) first.
+
+Docker images are available as `ghcr.io/olivierlambert/calrs:2.0.1`, `:2.0` and `:latest`. The `:next` tag follows prereleases.
+
+### Added
+
+- **Kerio Connect** is available as a CalDAV preset with setup instructions in the source form (#452, by @threema-danilo).
+
+### Fixed
+
+- **Booking pages** dismiss the availability overlay when the browser restores a page after Back or Forward (#475, #477).
+- **Event types** accept durations up to 1,440 minutes in the dashboard (#472). Buffers now allow up to 527,040 minutes (366 days) on each side, and slot searches include conflicts on adjacent days (#484, thanks @Frankkkkk).
+- **Google Calendar** reports an error if it cannot save credentials when connecting or reconnecting a source. The first sync waits for a successful save (#481).
+- **Favicons** update in the admin preview and browser tab after an upload. The admin page confirms the upload and shows a larger preview (#482).
+- **Calendar sources** show how to update a password when a CalDAV server rejects the saved credentials (#485).
+
 ## [2.0.0] - 2026-11-20
 
 **calrs 2.0 is final.** It is rc.4 plus one fix, after four betas and four release candidates tested on real instances.

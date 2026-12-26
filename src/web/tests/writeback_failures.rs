@@ -759,6 +759,52 @@ async fn sources_dashboard_shows_the_sync_error() {
         body.contains("PROPFIND returned 401 Unauthorized"),
         "{body}"
     );
+    assert!(body.contains("Choose Edit, check your username"), "{body}");
+}
+
+/// #485: a password change only helps with a basic-auth CalDAV 401.
+#[tokio::test]
+async fn sources_dashboard_only_suggests_a_password_for_editable_caldav_401s() {
+    let (app, pool, session, _) = setup_test_app().await;
+    let user_id: String = sqlx::query_scalar("SELECT id FROM users WHERE username = 'testuser'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let source_id = seed_write_source(&pool, &user_id, "http://127.0.0.1:1/dav/").await;
+    let unauthorized = "Work: PROPFIND https://example.org/dav/ returned 401 Unauthorized";
+    let forbidden = "REPORT https://example.org/dav/401/ returned 403 Forbidden";
+    for (provider, auth, managed, error, suggest) in [
+        ("caldav", "basic", false, unauthorized, true),
+        ("caldav", "basic", false, forbidden, false),
+        ("caldav", "oauth2", false, unauthorized, false),
+        ("caldav", "basic", true, unauthorized, false),
+        ("ews", "basic", false, unauthorized, false),
+    ] {
+        sqlx::query(
+            "UPDATE caldav_sources SET provider_type = ?, auth_type = ?, managed = ?, \
+             last_sync_error = ? WHERE id = ?",
+        )
+        .bind(provider)
+        .bind(auth)
+        .bind(managed)
+        .bind(error)
+        .bind(&source_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let response = app
+            .clone()
+            .oneshot(get_authed("/dashboard/sources", &session))
+            .await
+            .unwrap();
+        let body = body_string(response).await;
+        assert!(body.contains(" returned "), "{body}");
+        assert_eq!(
+            body.contains("Choose Edit, check your username"),
+            suggest,
+            "{provider} {auth} managed={managed} {error}"
+        );
+    }
 }
 
 /// How [`claimed_fixture_with`] sets a claim up.
