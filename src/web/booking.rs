@@ -835,7 +835,7 @@ pub(super) async fn book_team(
     // overrides, interval alignment and first_slot_only are only enforced
     // by recomputing the page's own slots; the checks above just give the
     // common refusals their own message.
-    let window = offered_slot_window(host_tz, slot_start);
+    let window = offered_slot_window(host_tz, slot_start, buffer_before, buffer_after);
     let offered_busy = try_team_busy_source(
         &state.pool,
         &et_id,
@@ -1453,7 +1453,7 @@ async fn handle_dynamic_group_booking(
     // overrides, interval alignment and first_slot_only are only enforced
     // by recomputing the page's own slots; the checks above just give the
     // common refusals their own message.
-    let window = offered_slot_window(host_tz, slot_start);
+    let window = offered_slot_window(host_tz, slot_start, buffer_before, buffer_after);
     let user_ids: Vec<String> = dg_users.iter().map(|(uid, ..)| uid.clone()).collect();
     let offered_busy = match try_dynamic_group_busy_source(
         &state.pool,
@@ -2168,7 +2168,7 @@ pub(super) async fn book_personal(
     // overrides, interval alignment and first_slot_only are only enforced
     // by recomputing the page's own slots; the checks above just give the
     // common refusals their own message.
-    let window = offered_slot_window(host_tz, slot_start);
+    let window = offered_slot_window(host_tz, slot_start, buffer_before, buffer_after);
     let offered_busy = BusySource::Individual(
         try_fetch_busy_times_for_user(
             &state.pool,
@@ -3021,7 +3021,7 @@ pub(super) async fn handle_booking(
     // overrides, interval alignment and first_slot_only are only enforced
     // by recomputing the page's own slots; the checks above just give the
     // common refusals their own message.
-    let window = offered_slot_window(host_tz, slot_start);
+    let window = offered_slot_window(host_tz, slot_start, buffer_before, buffer_after);
     let offered_busy = match try_fetch_busy_times_for_user(
         &state.pool,
         &host_user_id,

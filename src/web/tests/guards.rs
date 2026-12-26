@@ -1305,20 +1305,18 @@ fn sync_loader_hides_on_popstate_and_pageshow() {
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("templates/base.html"),
     )
     .expect("read base.html");
-    assert!(
-        base.contains("addEventListener('pageshow'"),
-        "base.html must hide the sync loader on pageshow (bfcache restore, #475)"
-    );
-    assert!(
-        base.contains("e.persisted"),
-        "the pageshow handler must check e.persisted (#475)"
-    );
-    assert!(
-        base.contains("addEventListener('popstate'"),
-        "base.html must hide the sync loader on popstate (#475)"
-    );
-    assert!(
-        base.contains("calrsLoader.hide()"),
-        "the history handlers must hide the loader via calrsLoader.hide() (#475)"
-    );
+    for event in ["pageshow", "popstate"] {
+        let marker = format!("addEventListener('{event}'");
+        let (handler, _) = base
+            .split_once(&marker)
+            .and_then(|(_, tail)| tail.split_once("});"))
+            .unwrap_or_else(|| panic!("missing {event} handler (#475)"));
+        if event == "pageshow" {
+            assert!(handler.contains("e.persisted"), "check for bfcache restore");
+        }
+        assert!(
+            handler.contains("calrsLoader.hide()"),
+            "{event} must hide the loader independently (#475)"
+        );
+    }
 }

@@ -1105,14 +1105,18 @@ async fn slots(
     // required resources are unavailable ('all' mode: any resource busy;
     // 'round_robin': every resource busy). Extending every member's busy
     // list blocks the slot under all three BusySource semantics.
-    let now_host = chrono::Utc::now().with_timezone(&host_tz).naive_local();
-    let resource_window_end =
-        now_host + chrono::Duration::days((start_offset + days_ahead + 1) as i64);
+    let (resource_window_start, resource_window_end) = slot_busy_window(
+        Utc::now().with_timezone(&host_tz).date_naive(),
+        start_offset,
+        days_ahead,
+        buffer_before,
+        buffer_after,
+    );
     let resource_block = if strict {
         crate::resources::try_cached_blocking_intervals_for_event_type(
             pool,
             et_id,
-            now_host,
+            resource_window_start,
             resource_window_end,
             host_tz,
             exclude_booking_id,
@@ -1122,7 +1126,7 @@ async fn slots(
         crate::resources::blocking_intervals_for_event_type(
             pool,
             et_id,
-            now_host,
+            resource_window_start,
             resource_window_end,
             host_tz,
             exclude_booking_id,
@@ -1227,11 +1231,34 @@ async fn slots(
     Ok(result)
 }
 
+/// Fetch busy times outside the slot grid too: e.g. a previous evening's
+/// event can overlap a morning slot's buffer (#484). Include a spare day
+/// on each side for clock changes and bound recurrence expansion even for
+/// extreme values stored by older clients.
+pub(super) fn slot_busy_window(
+    today: NaiveDate,
+    start_offset: i32,
+    days_ahead: i32,
+    before: i32,
+    after: i32,
+) -> (NaiveDateTime, NaiveDateTime) {
+    let pad =
+        |minutes: i32| 1 + i64::from((minutes.max(0) as u32).div_ceil(1440)).min(MAX_DAYS_AHEAD);
+    let first = i64::from(start_offset);
+    let last = first + i64::from(days_ahead) - 1;
+    let start = today + Duration::days(first - pad(before));
+    let end = today + Duration::days(last + pad(after));
+    (
+        start.and_time(NaiveTime::MIN),
+        end.and_hms_opt(23, 59, 59).unwrap(),
+    )
+}
+
 /// The span a submit-time [`is_offered_slot`] check recomputes slots over:
 /// the target's host-local day, two days either side (a guest's calendar day
 /// can straddle up to three host days, and `first_slot_only` keeps the first
 /// slot per guest day), never before today. `busy_start`/`busy_end` is the
-/// window the caller fetches busy times for, padded by a day so buffers at
+/// window the caller fetches busy times for, padded so buffers at
 /// the edges see the same events the slot page does.
 pub(super) struct OfferedSlotWindow {
     pub(super) start_offset: i32,
@@ -1240,21 +1267,25 @@ pub(super) struct OfferedSlotWindow {
     pub(super) busy_end: NaiveDateTime,
 }
 
-pub(super) fn offered_slot_window(host_tz: Tz, slot_start: NaiveDateTime) -> OfferedSlotWindow {
+pub(super) fn offered_slot_window(
+    host_tz: Tz,
+    slot_start: NaiveDateTime,
+    before: i32,
+    after: i32,
+) -> OfferedSlotWindow {
     let today = Utc::now().with_timezone(&host_tz).naive_local().date();
     // Booking forms cap the date at a year ahead before this runs, so the
     // day count always fits.
     let target = (slot_start.date() - today).num_days().clamp(-1, 100_000) as i32;
     let start_offset = (target - 2).max(0);
     let end_offset = (target + 2).max(start_offset);
-    let day = |offset: i32| today + Duration::days(offset as i64);
+    let days_ahead = end_offset - start_offset + 1;
+    let (busy_start, busy_end) = slot_busy_window(today, start_offset, days_ahead, before, after);
     OfferedSlotWindow {
         start_offset,
-        days_ahead: end_offset - start_offset + 1,
-        busy_start: day(start_offset - 1).and_time(NaiveTime::MIN),
-        busy_end: day(end_offset + 1)
-            .and_hms_opt(23, 59, 59)
-            .unwrap_or_else(|| day(end_offset + 1).and_time(NaiveTime::MIN)),
+        days_ahead,
+        busy_start,
+        busy_end,
     }
 }
 
