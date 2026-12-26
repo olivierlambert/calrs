@@ -669,9 +669,17 @@ pub(super) fn company_logo_urls(data_dir: &std::path::Path) -> (Option<String>, 
     (url("/logo", LOGO_FILE), url("/logo/dark", LOGO_DARK_FILE))
 }
 
-/// Registers `company_logo()`, which returns `{light, dark}` as given by
-/// [`company_logo_urls`] (a missing one is none).
+/// Registers the favicon version and `company_logo()`, which returns
+/// `{light, dark}` as given by [`company_logo_urls`] (a missing one is none).
 pub(super) fn register_company_logo(env: &mut minijinja::Environment<'static>, data_dir: PathBuf) {
+    let favicon = data_dir.join(FAVICON_FILE);
+    env.add_function("favicon_version", move || {
+        // Give the built-in icon its own URL too. An old unversioned
+        // /favicon may still be cached when a custom icon is removed.
+        std::fs::metadata(&favicon)
+            .map(|meta| logo_version(FAVICON_FILE, &meta))
+            .unwrap_or_else(|_| "default".to_string())
+    });
     env.add_function("company_logo", move || {
         // Built from a fixed route and a hex version only, so nothing in them
         // needs escaping; marked safe so the `/` stays a `/` in the page.
@@ -798,7 +806,10 @@ pub(super) fn avatar_upload_error(query: &std::collections::HashMap<String, Stri
 /// `base.html` used to inline as a data URI.
 const DEFAULT_FAVICON_SVG: &str = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🦀</text></svg>";
 
-pub(super) async fn serve_favicon(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+pub(super) async fn serve_favicon(
+    State(state): State<Arc<AppState>>,
+    axum::extract::RawQuery(query): axum::extract::RawQuery,
+) -> impl IntoResponse {
     let custom = tokio::fs::read(state.data_dir.join(FAVICON_FILE))
         .await
         .ok()
@@ -814,10 +825,15 @@ pub(super) async fn serve_favicon(State(state): State<Arc<AppState>>) -> impl In
         });
     let (content_type, body) =
         custom.unwrap_or(("image/svg+xml", DEFAULT_FAVICON_SVG.as_bytes().to_vec()));
+    // Browsers also fetch /favicon.ico directly, without a version.
+    let cache_control = match query {
+        Some(q) if q.starts_with("v=") => LOGO_CACHE_CONTROL,
+        _ => "no-cache",
+    };
     axum::response::Response::builder()
         .status(200)
         .header("Content-Type", content_type)
-        .header("Cache-Control", "public, max-age=3600")
+        .header("Cache-Control", cache_control)
         .body(axum::body::Body::from(body))
         .unwrap_or_else(|_| axum::response::Response::new(axum::body::Body::empty()))
         .into_response()
