@@ -7,7 +7,7 @@ async fn save_test_google_source(
     account_id: &str,
     access: &str,
     creation_blocked: Option<Response>,
-) -> Result<String, Response> {
+) -> Result<String, Box<Response>> {
     let email = "calendar@example.org";
     save_google_source(
         pool,
@@ -75,7 +75,7 @@ async fn google_source_write_failure_or_zero_rows_never_returns_a_source_to_sync
                 .await
                 .unwrap_err();
             assert_eq!(response.status(), 500);
-            let body = body_string(response).await;
+            let body = body_string(*response).await;
             assert!(body.contains("Could not store credentials"));
             assert!(!body.contains("new-secret"));
             assert!(!body.contains("private database detail"));
