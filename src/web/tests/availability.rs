@@ -273,6 +273,41 @@ async fn fetch_busy_times_ignores_cancelled_bookings() {
     );
 }
 
+#[test]
+fn buffers_must_fit_the_busy_window_even_for_old_event_types() {
+    use crate::booking_window::{valid_buffers, MAX_BUFFER_MINUTES as MAX};
+    let day = Utc::now().date_naive() + Duration::days(7);
+    let (start, end) = slot_busy_window(day, 0, 1, MAX, MAX);
+    assert!(valid_buffers(MAX, MAX));
+    assert!(start.date() < day - Duration::days(366));
+    assert!(end.date() > day + Duration::days(366));
+    let rules = [(
+        day.weekday().num_days_from_sunday() as i32,
+        "09:00".into(),
+        "10:00".into(),
+    )];
+    let slots = |before, after| {
+        compute_slots_from_rules(
+            &rules,
+            60,
+            60,
+            before,
+            after,
+            0,
+            7,
+            1,
+            BookingWindow::default(),
+            Tz::UTC,
+            Tz::UTC,
+            BusySource::Individual(vec![]),
+            &[],
+        )
+    };
+    assert_eq!(slots(MAX, MAX)[0].slots.len(), 1);
+    assert!(slots(MAX + 1, 0).is_empty());
+    assert!(slots(0, i32::MAX).is_empty());
+}
+
 /// #484: a buffer can reach into an adjacent day even though the
 /// appointment fits entirely inside the day displayed.
 #[tokio::test]

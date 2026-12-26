@@ -52,6 +52,15 @@ pub enum EventTypeCommands {
     },
 }
 
+pub(super) fn check_buffers(before: i32, after: i32) -> Result<()> {
+    anyhow::ensure!(
+        crate::booking_window::valid_buffers(before, after),
+        "Buffers must be between 0 and {} minutes",
+        crate::booking_window::MAX_BUFFER_MINUTES
+    );
+    Ok(())
+}
+
 fn parse_cli_date(s: &str) -> Result<NaiveDate, String> {
     NaiveDate::parse_from_str(s, "%Y-%m-%d").map_err(|_| format!("'{s}' is not a YYYY-MM-DD date"))
 }
@@ -367,6 +376,7 @@ pub async fn run(pool: &SqlitePool, cmd: EventTypeCommands) -> Result<()> {
             bookable_from,
             bookable_until,
         } => {
+            check_buffers(buffer_before, buffer_after)?;
             if let (Some(from), Some(until)) = (bookable_from, bookable_until) {
                 if from > until {
                     anyhow::bail!("--bookable-until must be on or after --bookable-from");
@@ -499,6 +509,7 @@ pub async fn run(pool: &SqlitePool, cmd: EventTypeCommands) -> Result<()> {
                     return Ok(());
                 }
             };
+            check_buffers(buffer_before, buffer_after)?;
             let interval = slot_interval.filter(|v| *v > 0).unwrap_or(duration);
 
             let window = BookingWindow {
@@ -535,15 +546,22 @@ pub async fn run(pool: &SqlitePool, cmd: EventTypeCommands) -> Result<()> {
                 println!("Available slots for {} ({}min):\n", slug.bold(), duration);
                 return Ok(());
             }
-            let days = offsets.end;
             let min_start = Utc::now() + Duration::minutes(min_notice as i64);
-            let end_date = now.date() + Duration::days(days as i64);
+            let (window_start_dt, window_end_dt) = crate::booking_window::slot_busy_window(
+                now.date(),
+                offsets.start,
+                offsets.end - offsets.start,
+                buffer_before,
+                buffer_after,
+            );
+            let end_date = window_end_dt.date();
             let end_iso = end_date.format("%Y-%m-%dT23:59:59").to_string();
-            let now_iso = now.format("%Y-%m-%dT%H:%M:%S").to_string();
-            let window_end_dt = end_date.and_hms_opt(23, 59, 59).unwrap_or(now);
+            let start_iso = window_start_dt.format("%Y-%m-%dT%H:%M:%S").to_string();
 
             // Non-recurring events (with timezone for conversion)
-            let events = fetch_nonrecurring_busy_events(pool, &et_id, now, window_end_dt).await?;
+            let events =
+                fetch_nonrecurring_busy_events(pool, &et_id, window_start_dt, window_end_dt)
+                    .await?;
 
             let mut busy_events: Vec<(String, String)> = events
                 .iter()
@@ -559,7 +577,7 @@ pub async fn run(pool: &SqlitePool, cmd: EventTypeCommands) -> Result<()> {
                 .collect();
 
             // The host's bookings with their own buffers, as local times.
-            let booking_busy = host_busy_bookings(pool, &et_id, &now_iso, &end_iso, host_tz)
+            let booking_busy = host_busy_bookings(pool, &et_id, &start_iso, &end_iso, host_tz)
                 .await
                 .unwrap_or_default();
             for (s, e) in booking_busy {
@@ -602,7 +620,7 @@ pub async fn run(pool: &SqlitePool, cmd: EventTypeCommands) -> Result<()> {
                     rrule_str,
                     raw_ical.as_deref(),
                     event_tz.as_deref(),
-                    now,
+                    window_start_dt,
                     window_end_dt,
                     host_tz,
                 ) {
@@ -615,7 +633,9 @@ pub async fn run(pool: &SqlitePool, cmd: EventTypeCommands) -> Result<()> {
 
             // Times no Microsoft calendar of the hosts was read for, as on
             // the web slot pages: `booking create` refuses them too.
-            for (s, e, _) in host_microsoft_gaps(pool, &et_id, now, window_end_dt, host_tz).await? {
+            for (s, e, _) in
+                host_microsoft_gaps(pool, &et_id, window_start_dt, window_end_dt, host_tz).await?
+            {
                 busy_events.push((
                     s.format("%Y-%m-%dT%H:%M:%S").to_string(),
                     e.format("%Y-%m-%dT%H:%M:%S").to_string(),
@@ -623,7 +643,9 @@ pub async fn run(pool: &SqlitePool, cmd: EventTypeCommands) -> Result<()> {
             }
 
             // The host's time off, as on the web slot pages (#46).
-            for (s, e) in host_time_off(pool, &et_id, now, window_end_dt, host_tz).await? {
+            for (s, e) in
+                host_time_off(pool, &et_id, window_start_dt, window_end_dt, host_tz).await?
+            {
                 busy_events.push((
                     s.format("%Y-%m-%dT%H:%M:%S").to_string(),
                     e.format("%Y-%m-%dT%H:%M:%S").to_string(),
@@ -635,7 +657,7 @@ pub async fn run(pool: &SqlitePool, cmd: EventTypeCommands) -> Result<()> {
             let resource_busy = crate::resources::blocking_intervals_for_event_type(
                 pool,
                 &et_id,
-                now,
+                window_start_dt,
                 window_end_dt,
                 host_tz,
                 None,

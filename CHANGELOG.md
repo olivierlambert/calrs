@@ -219,7 +219,7 @@ Docker images are available as `ghcr.io/olivierlambert/calrs:2.0.1`, `:2.0` and 
 ### Fixed
 
 - **Booking pages** dismiss the availability overlay when the browser restores a page after Back or Forward (#475, #477).
-- **Event types** accept durations up to 1,440 minutes in the dashboard (#472). Buffers can exceed 120 minutes, and slot searches include conflicts on adjacent days (#484, thanks @Frankkkkk).
+- **Event types** accept durations up to 1,440 minutes in the dashboard (#472). Buffers now allow up to 527,040 minutes (366 days) on each side, and slot searches include conflicts on adjacent days (#484, thanks @Frankkkkk).
 - **Google Calendar** reports an error if it cannot save credentials when connecting or reconnecting a source. The first sync waits for a successful save (#481).
 - **Favicons** update in the admin preview and browser tab after an upload. The admin page confirms the upload and shows a larger preview (#482).
 - **Calendar sources** show how to update a password when a CalDAV server rejects the saved credentials (#485).

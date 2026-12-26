@@ -391,9 +391,18 @@ pub(super) fn validate_event_type_form(form: &EventTypeForm) -> Result<String, &
         Ok(Some(d)) if (1..=MAX_EVENT_TYPE_DURATION).contains(&d) => {}
         _ => return Err("form-error-event-type-duration"),
     }
+    match (
+        optional_number(&form.buffer_before),
+        optional_number(&form.buffer_after),
+    ) {
+        (Ok(before), Ok(after))
+            if crate::booking_window::valid_buffers(
+                before.unwrap_or_default(),
+                after.unwrap_or_default(),
+            ) => {}
+        _ => return Err("form-error-event-type-number"),
+    }
     for field in [
-        &form.buffer_before,
-        &form.buffer_after,
         &form.min_notice_min,
         &form.reminder_minutes,
         &form.max_additional_guests,

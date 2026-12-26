@@ -32,7 +32,7 @@ Go to **Dashboard > Event types > + New** and fill in:
 - **Slug** — URL path (e.g., `intro` gives `/u/yourname/intro`)
 - **Duration** — meeting length in minutes, up to 1,440 in the form. The meeting must fit within a single availability window. For one slot from 08:00 to 19:00, set the duration to 660 minutes and use those hours for availability.
 - **Slot interval** — how often slots start (optional; leave blank to match duration — see [Slot interval](#slot-interval) below)
-- **Buffer before/after** — time to keep free around each meeting, in five-minute steps. A buffer can exceed two hours and overlap the previous or following day.
+- **Buffer before/after** — time to keep free around each meeting, in five-minute steps. Each buffer can be up to 527,040 minutes (366 days). Slot searches include conflicts on adjacent days. If an older client saved a longer buffer, edit the event type to bring it within this range before offering slots.
 - **Minimum notice** — how far in advance guests must book (in minutes)
 - **Requires confirmation** — if checked, bookings start as "pending" and you approve from the dashboard or the email. Two more settings appear: **Pending requests block the time slot** (on by default) and **Request expiry** (how long a request may wait before it is declined automatically). See [Confirmation mode](booking-flow.md#confirmation-mode).
 - **Additional guests** — allow guests to invite additional attendees (0, 1, 3, 5, or 10 max)

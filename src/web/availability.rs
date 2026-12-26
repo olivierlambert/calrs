@@ -1231,29 +1231,6 @@ async fn slots(
     Ok(result)
 }
 
-/// Fetch busy times outside the slot grid too: e.g. a previous evening's
-/// event can overlap a morning slot's buffer (#484). Include a spare day
-/// on each side for clock changes and bound recurrence expansion even for
-/// extreme values stored by older clients.
-pub(super) fn slot_busy_window(
-    today: NaiveDate,
-    start_offset: i32,
-    days_ahead: i32,
-    before: i32,
-    after: i32,
-) -> (NaiveDateTime, NaiveDateTime) {
-    let pad =
-        |minutes: i32| 1 + i64::from((minutes.max(0) as u32).div_ceil(1440)).min(MAX_DAYS_AHEAD);
-    let first = i64::from(start_offset);
-    let last = first + i64::from(days_ahead) - 1;
-    let start = today + Duration::days(first - pad(before));
-    let end = today + Duration::days(last + pad(after));
-    (
-        start.and_time(NaiveTime::MIN),
-        end.and_hms_opt(23, 59, 59).unwrap(),
-    )
-}
-
 /// The span a submit-time [`is_offered_slot`] check recomputes slots over:
 /// the target's host-local day, two days either side (a guest's calendar day
 /// can straddle up to three host days, and `first_slot_only` keeps the first
@@ -1784,6 +1761,11 @@ pub(super) fn compute_slots_from_rules(
     busy: BusySource,
     overrides: &[(String, Option<String>, Option<String>, i32)],
 ) -> Vec<SlotDay> {
+    // Older clients could store a buffer beyond the busy-time lookup.
+    // Never offer an unchecked slot or silently shorten that buffer.
+    if !crate::booking_window::valid_buffers(buffer_before, buffer_after) {
+        return Vec::new();
+    }
     let now_host = Utc::now().with_timezone(&host_tz).naive_local();
     let min_start = Utc::now() + Duration::minutes(min_notice as i64);
 
@@ -2732,6 +2714,14 @@ pub(super) async fn troubleshoot(
         .find(|et| et.0 == selected_slug)
         .unwrap_or(&event_types[0]);
     let (ref et_slug, ref et_title, duration, buf_before, buf_after, min_notice) = *selected_et;
+    if !crate::booking_window::valid_buffers(buf_before, buf_after) {
+        return Html(format!(
+            "{} / {} (0–{})",
+            crate::i18n::translate(auth_user.lang, "etf-buffer-before", None),
+            crate::i18n::translate(auth_user.lang, "etf-buffer-after", None),
+            crate::booking_window::MAX_BUFFER_MINUTES
+        ));
+    }
 
     // Get event type ID
     let et_id: Option<(String,)> = sqlx::query_as(

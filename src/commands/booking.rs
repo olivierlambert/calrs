@@ -105,6 +105,8 @@ pub async fn run(pool: &SqlitePool, key: &[u8; 32], cmd: BookingCommands) -> Res
                 }
             };
 
+            super::event_type::check_buffers(buffer_before, buffer_after)?;
+
             // Get date and time (prompt if not provided)
             let date_str = date.unwrap_or_else(|| prompt("Date (YYYY-MM-DD)"));
             let time_str = time.unwrap_or_else(|| prompt("Start time (HH:MM)"));

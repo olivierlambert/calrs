@@ -2138,7 +2138,10 @@ async fn long_meeting_and_buffers_survive_the_event_type_form() {
     assert!(input("duration_min").contains(r#"max="1440""#));
     assert!(input("slot_interval_min").contains(r#"max="480""#));
     for name in ["buffer_before", "buffer_after"] {
-        assert!(!input(name).contains("max="));
+        assert!(input(name).contains(&format!(
+            r#"max="{}""#,
+            crate::booking_window::MAX_BUFFER_MINUTES
+        )));
     }
 
     let (id, duration, before, after): (String, i32, i32, i32) = sqlx::query_as(
@@ -2179,6 +2182,8 @@ const INVALID_EVENT_TYPE_INPUTS: &[(&str, &str, &str)] = &[
     ("duration_min", "0", "form-error-event-type-duration"),
     ("duration_min", "1441", "form-error-event-type-duration"),
     ("duration_min", "abc", "form-error-event-type-duration"),
+    ("buffer_before", "527041", "form-error-event-type-number"),
+    ("buffer_after", "2147483645", "form-error-event-type-number"),
     ("buffer_before", "-10", "form-error-event-type-number"),
     ("buffer_after", "-1", "form-error-event-type-number"),
     (
