@@ -74,6 +74,9 @@ class Calendar(http.server.BaseHTTPRequestHandler):
         self.server.verified.append(self.path.split('/')[1])
         self.reply(200)
 
+    def do_DELETE(self):
+        self.reply(204)
+
     def do_PROPFIND(self):
         self.reply(404)
 
@@ -118,7 +121,7 @@ def seed(command, db, cal, smtp):
         '--from-email', 'noreply@test.example', '--from-name', 'Local', '--tls-mode', 'none')
 
 
-def check(disconnect, status):
+def check(disconnect, status, shutdown=False, cancel=False):
     with tempfile.TemporaryDirectory(prefix='calrs-disconnect-') as tmp, \
             running(http.server.ThreadingHTTPServer((host, 0), Calendar)) as cal, \
             running(socketserver.ThreadingTCPServer((host, 0), SMTP)) as smtp, \
@@ -150,7 +153,31 @@ def check(disconnect, status):
             if disconnect:
                 conn.close()
                 time.sleep(.5)  # Let the server observe EOF while the second PUT is still blocked.
+            if cancel:
+                # The original POST must not send confirmations after cancellation.
+                token, = db.execute("SELECT cancel_token FROM bookings").fetchone()
+                with closing(http.client.HTTPConnection(host, port, timeout=10)) as client:
+                    client.request('POST', '/booking/cancel/' + token, urlencode({'_csrf': 'demo'}),
+                                   {'Cookie': '__Host-calrs_csrf=demo', 'Content-Type': 'application/x-www-form-urlencoded'})
+                    response = client.getresponse()
+                    assert response.status < 400, (response.status, response.read(150))
+                    response.read()
+                assert db.execute('SELECT status FROM bookings').fetchone() == ('cancelled',)
+                deadline = time.monotonic() + 5
+                while len(smtp.messages) < 3 and time.monotonic() < deadline:
+                    time.sleep(.05)
+                assert len(smtp.messages) == 3, ('Missing cancellation emails', smtp.messages)
+            if shutdown:
+                # The server must drain the detached write and its email tasks.
+                process.terminate()
+                time.sleep(.2)
+                assert process.poll() is None, 'Shutdown dropped the booking'
             cal.resume.set()
+            if cancel:
+                # Wait until the detached request and any late emails have drained.
+                process.terminate()
+            if shutdown or cancel:
+                assert process.wait(timeout=12) == 0
             if not disconnect:
                 response = conn.getresponse()
                 assert response.status < 400, (response.status, response.read(150))
@@ -173,10 +200,12 @@ def check(disconnect, status):
                 recorded = '503 Service Unavailable' in (error or '') and attempts == 1 and retry is not None
             else:
                 recorded = error is None and attempts == 0 and retry is None
-            ok = (state == 'confirmed' and recorded and cal.puts == [('alice', uid), ('bob', uid)]
-                  and cal.verified == expected and copies == [(user, f'/{user}/cal/') for user in expected]
+            expected_copies = [] if cancel else [(user, f'/{user}/cal/') for user in expected]
+            ok = (state == ('cancelled' if cancel else 'confirmed') and recorded and cal.puts == [('alice', uid), ('bob', uid)]
+                  and cal.verified == expected and copies == expected_copies
                   and sorted(smtp.messages) == [[user + '@test.example'] for user in ('alice', 'bob', 'guest')])
-            print('PASS' if ok else 'FAIL', 'disconnected' if disconnect else 'connected', status,
+            case = 'cancel' if cancel else 'shutdown' if shutdown else 'disconnected' if disconnect else 'connected'
+            print('PASS' if ok else 'FAIL', case, status,
                   'copies', copies, 'messages', smtp.messages, flush=True)
             if not ok:
                 print('Booking', rows, 'PUTs', cal.puts, 'verified', cal.verified, flush=True)
@@ -193,4 +222,6 @@ def check(disconnect, status):
 
 
 results = [check(disconnect, status) for disconnect in (False, True) for status in (503, 201)]
+results.append(check(True, 201, shutdown=True))
+results.append(check(True, 201, cancel=True))
 assert all(results), 'Collective booking side effects incomplete or duplicated'

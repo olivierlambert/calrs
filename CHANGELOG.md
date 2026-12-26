@@ -210,8 +210,8 @@ This update fixes two problems with booking notifications. It requires no new da
 
 ### Fixed
 
-- **Interrupted bookings** (#480). Once calrs starts committing a new booking, closing the page or losing the HTTP connection no longer stops calendar writes or notifications. A failed calendar write still enters the normal retry flow. API clients can replay the completed response with the same idempotency key.
-- **Guest receipts before approval** (#473). The pending email for a new request or a reschedule omits the submitted name, notes and answers. The host still receives the full request. The guest still receives the invitation after approval.
+- **Interrupted bookings** (#480). Once calrs starts committing a new booking, closing the page or losing the HTTP connection no longer stops calendar writes or notifications. If the booking is cancelled during the calendar write, calrs skips the original confirmation. A failed calendar write still enters the normal retry flow. API clients can replay the completed response with the same idempotency key.
+- **Guest receipts before approval** (#473). The pending email for a new request or a reschedule omits the submitted name, notes and answers. Automatic expiry emails also omit the name from the greeting and recipient header. The host still receives the full request. The guest still receives the invitation after approval.
 
 The disconnect fix applies to new requests while the server is running. It does not repair previously interrupted bookings or recover unfinished work after a server crash.
 

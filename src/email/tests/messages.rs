@@ -337,6 +337,16 @@ fn guest_confirmation_email_body_construction() {
 }
 
 #[test]
+fn automatic_expiry_keeps_the_submitted_name_out_of_both_bodies() {
+    let details = cancellation_from(&sample_booking_details());
+    let mail = compose_guest_pending_expired(&details, None);
+    for part in [&mail.subject, &mail.plain, &mail.html] {
+        assert!(!part.contains(&details.guest_name));
+        assert!(part.contains(&details.event_title));
+    }
+}
+
+#[test]
 fn guest_pending_notice_omits_submitted_text_but_keeps_actions_and_footer() {
     let details = BookingDetails {
         answers: vec![BookingAnswer {

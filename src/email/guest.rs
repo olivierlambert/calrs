@@ -1080,7 +1080,8 @@ pub async fn send_guest_pending_expired(
     details: &CancellationDetails,
     rebook_url: Option<&str>,
 ) -> Result<()> {
-    let to = named_mailbox(&details.guest_name, &details.guest_email)?;
+    // Expiry can also be automatic, with no host approval (#473).
+    let to = named_mailbox("", &details.guest_email)?;
     let composed = compose_guest_pending_expired(details, rebook_url);
     send_composed(
         config,
@@ -1107,11 +1108,7 @@ pub(super) fn compose_guest_pending_expired(
         )
     };
 
-    let greeting = ta(
-        lang,
-        "email-confirm-greeting",
-        [("name", &details.guest_name)],
-    );
+    let greeting = t(lang, "email-attendee-greeting");
     let headline = withdrawn_headline(lang, details, t(lang, "email-pending-expired-headline"));
     let label_event = t(lang, "confirmed-detail-event");
     let label_date = t(lang, "confirmed-detail-date");
