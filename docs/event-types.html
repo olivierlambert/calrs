@@ -15,8 +15,8 @@
         <link rel="icon" href="favicon-de23e50b.svg">
         <link rel="shortcut icon" href="favicon-8114d1fc.png">
         <link rel="stylesheet" href="css/variables-8adf115d.css">
-        <link rel="stylesheet" href="css/general-e96d0476.css">
-        <link rel="stylesheet" href="css/chrome-d279d366.css">
+        <link rel="stylesheet" href="css/general-2459343d.css">
+        <link rel="stylesheet" href="css/chrome-ae938929.css">
         <link rel="stylesheet" href="css/print-9e4910d8.css" media="print">
 
         <!-- Fonts -->
@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-c4497d9f.js";
+            window.path_to_searchindex_js = "searchindex-65b11248.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-47cd7d74.js"></script>
+        <script src="toc-43543355.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -209,9 +209,9 @@
 <ul>
 <li><strong>Title</strong> — display name (e.g., “30-minute intro call”)</li>
 <li><strong>Slug</strong> — URL path (e.g., <code>intro</code> gives <code>/u/yourname/intro</code>)</li>
-<li><strong>Duration</strong> — meeting length in minutes</li>
+<li><strong>Duration</strong> — meeting length in minutes, up to 1,440 in the form. The meeting must fit within a single availability window. For one slot from 08:00 to 19:00, set the duration to 660 minutes and use those hours for availability.</li>
 <li><strong>Slot interval</strong> — how often slots start (optional; leave blank to match duration — see <a href="#slot-interval">Slot interval</a> below)</li>
-<li><strong>Buffer before/after</strong> — padding between meetings (prevents back-to-back bookings)</li>
+<li><strong>Buffer before/after</strong> — time to keep free around each meeting, in five-minute steps. A buffer can exceed two hours and overlap the previous or following day.</li>
 <li><strong>Minimum notice</strong> — how far in advance guests must book (in minutes)</li>
 <li><strong>Requires confirmation</strong> — if checked, bookings start as “pending” and you approve from the dashboard or the email. Two more settings appear: <strong>Pending requests block the time slot</strong> (on by default) and <strong>Request expiry</strong> (how long a request may wait before it is declined automatically). See <a href="booking-flow.html#confirmation-mode">Confirmation mode</a>.</li>
 <li><strong>Additional guests</strong> — allow guests to invite additional attendees (0, 1, 3, 5, or 10 max)</li>
@@ -219,7 +219,7 @@
 <li><strong>Availability schedule</strong> — which days and hours you’re available</li>
 </ul>
 <p>Description fields support Markdown formatting (bold, italic, links) with a toolbar and live preview.</p>
-<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/event-type-form.png" alt="Event type edit form"><span class="img-wrapper"><img src="images/event-type-form.png" alt="Event type edit form"></span></label></p>
+<p><img src="images/event-type-form.png" alt="Event type edit form"></p>
 <h3 id="from-the-cli"><a class="header" href="#from-the-cli">From the CLI</a></h3>
 <pre><code class="language-bash">calrs event-type create \
   --title "30min intro call" \
@@ -538,7 +538,7 @@ additional booking or management permissions.</p>
 <p>If your calendar already has an “Out of office” event on a calendar marked busy, it blocks every event type too; time off is for when it does not, or when you would rather not put it in your calendar.</p>
 <p>From the CLI: <code>calrs user time-off add &lt;EMAIL&gt; --from 2026-12-21 --to 2026-12-24 --label "Ski"</code> (see the <a href="./cli-reference.html#calrs-user">CLI reference</a>).</p>
 <h2 id="public-urls"><a class="header" href="#public-urls">Public URLs</a></h2>
-<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/profile.png" alt="Public profile page"><span class="img-wrapper"><img src="images/profile.png" alt="Public profile page"></span></label></p>
+<p><img src="images/profile.png" alt="Public profile page"></p>
 <ul>
 <li><strong>Profile:</strong> <code>/u/yourname</code> — lists all enabled, non-private event types</li>
 <li><strong>Slot picker:</strong> <code>/u/yourname/slug</code> — shows available time slots</li>
@@ -555,10 +555,10 @@ additional booking or management permissions.</p>
 /u/alice+bob+carol/intro      → collective booking (Alice, Bob &amp; Carol)
 </code></pre>
 <p>The first username owns the event type. Their event type settings (duration, buffer, availability rules) define the meeting. All participants’ calendars are checked — only slots where <strong>everyone</strong> is free are shown.</p>
-<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/dynamic-group-slots.png" alt="Dynamic group slot picker"><span class="img-wrapper"><img src="images/dynamic-group-slots.png" alt="Dynamic group slot picker"></span></label></p>
+<p><img src="images/dynamic-group-slots.png" alt="Dynamic group slot picker"></p>
 <h3 id="building-a-dynamic-group-link"><a class="header" href="#building-a-dynamic-group-link">Building a dynamic group link</a></h3>
 <p>From the event type edit page, public personal event types show a <strong>Dynamic Group Link</strong> card at the bottom. Type a username to search — only users who have opted in are shown. Click to add them, and the URL is built live with a copy button.</p>
-<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/dynamic-group-card.png" alt="Dynamic group link builder"><span class="img-wrapper"><img src="images/dynamic-group-card.png" alt="Dynamic group link builder"></span></label></p>
+<p><img src="images/dynamic-group-card.png" alt="Dynamic group link builder"></p>
 <h3 id="opt-out"><a class="header" href="#opt-out">Opt-out</a></h3>
 <p>Users can disable being included in dynamic group links from <strong>Profile &amp; Settings</strong>. The checkbox “Allow others to include me in dynamic group links” is enabled by default. When disabled, the user won’t appear in the search dropdown and any URL containing their username will show an error.</p>
 <h3 id="caldav-write-back"><a class="header" href="#caldav-write-back">CalDAV write-back</a></h3>
@@ -637,11 +637,11 @@ additional booking or management permissions.</p>
 
         <script src="elasticlunr-ef4e11c1.min.js"></script>
         <script src="mark-09e88c2c.min.js"></script>
-        <script src="searcher-09f2665d.js"></script>
+        <script src="searcher-c2a407aa.js"></script>
 
         <script src="clipboard-1626706a.min.js"></script>
         <script src="highlight-abc7f01d.js"></script>
-        <script src="book-609e4cb8.js"></script>
+        <script src="book-a0b12cfe.js"></script>
 
         <!-- Custom JS scripts -->
 

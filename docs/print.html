@@ -16,8 +16,8 @@
         <link rel="icon" href="favicon-de23e50b.svg">
         <link rel="shortcut icon" href="favicon-8114d1fc.png">
         <link rel="stylesheet" href="css/variables-8adf115d.css">
-        <link rel="stylesheet" href="css/general-e96d0476.css">
-        <link rel="stylesheet" href="css/chrome-d279d366.css">
+        <link rel="stylesheet" href="css/general-2459343d.css">
+        <link rel="stylesheet" href="css/chrome-ae938929.css">
         <link rel="stylesheet" href="css/print-9e4910d8.css" media="print">
 
         <!-- Fonts -->
@@ -36,10 +36,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-c4497d9f.js";
+            window.path_to_searchindex_js = "searchindex-65b11248.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-47cd7d74.js"></script>
+        <script src="toc-43543355.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -199,7 +199,7 @@
 <li>calrs blocks the time, writes to the configured calendars and sends notifications through your configured email or SMS service.</li>
 </ol>
 <p>Calendars and notifications are optional: calrs can schedule against its own bookings and provide an <code>.ics</code> download without SMTP. Connecting your calendars is how it also avoids conflicts with meetings made elsewhere.</p>
-<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/dashboard.png" alt="calrs v2 dashboard"><span class="img-wrapper"><img src="images/dashboard.png" alt="calrs v2 dashboard"></span></label></p>
+<p><img src="images/dashboard.png" alt="calrs v2 dashboard"></p>
 <h2 id="built-for-individuals-and-teams"><a class="header" href="#built-for-individuals-and-teams">Built for individuals and teams</a></h2>
 <p>Personal meetings, round-robin teams, collective meetings and ad-hoc groups use the same booking flow. Public, internal and private visibility control how meetings are found and shared. Shared resources can reserve a room or lab alongside the people attending.</p>
 <p>The interface and notifications support English, French, Spanish, Polish, German, Italian, Estonian, Brazilian Portuguese, Dutch and Russian, with a formal German option. Hosts set their own language and timezone; guests can view times in theirs.</p>
@@ -214,7 +214,7 @@
 <tr><th>Capability</th><th>What you can do</th></tr>
 </thead>
 <tbody>
-<tr><td>CalDAV</td><td>Connect Nextcloud, BlueMind, Fastmail, iCloud, SOGo, Zimbra, Radicale, Baikal and other CalDAV servers; discover calendars, sync changes and write bookings back. <a href="#caldav-integration">CalDAV</a></td></tr>
+<tr><td>CalDAV</td><td>Connect Nextcloud, BlueMind, Fastmail, iCloud, SOGo, Zimbra, Radicale, Baikal, Kerio Connect and other CalDAV servers; discover calendars, sync changes and write bookings back. <a href="#caldav-integration">CalDAV</a></td></tr>
 <tr><td>Google Calendar</td><td>Connect with OAuth2, block out-of-office events, write bookings and create host-owned Google Meet links. <a href="#google-calendar-1">Google Calendar</a></td></tr>
 <tr><td>Microsoft 365 / Outlook.com</td><td>Connect with delegated OAuth2 through Microsoft Graph; select calendars and a writable destination. <a href="#microsoft-calendar">Microsoft Calendar</a></td></tr>
 <tr><td>On-premises Exchange</td><td>Connect individual mailboxes through EWS, or provision managed calendars with a service account and trusted mailbox addresses. <a href="#microsoft-exchange-ews">Exchange</a>, <a href="#ews-impersonation-exchange">EWS impersonation</a></td></tr>
@@ -350,7 +350,7 @@ calrs serve --port 3000
 <h2 id="overview"><a class="header" href="#overview">Overview</a></h2>
 <p>The v2 overview brings together requests waiting for your decision, coming meetings and your week. The week view includes your calrs bookings and anonymous busy periods from connected calendars. Calendar event details remain in the availability troubleshooter. A dashed busy band means calrs could not expand a recurrence rule precisely; its tooltip links to the explanation.</p>
 <p>Your booking links and favorite meetings sit beside recent activity and your event types. A new account sees setup guidance for connecting a calendar and creating a meeting.</p>
-<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/dashboard.png" alt="Dashboard overview"><span class="img-wrapper"><img src="images/dashboard.png" alt="Dashboard overview"></span></label></p>
+<p><img src="images/dashboard.png" alt="Dashboard overview"></p>
 <h2 id="bookings"><a class="header" href="#bookings">Bookings</a></h2>
 <p>Open <strong>Bookings</strong> for these sections:</p>
 <ul>
@@ -362,7 +362,7 @@ calrs serve --port 3000
 </ul>
 <p>Each section has its own pagination. Searching and pressing Enter searches across pages; typing also narrows the rows currently shown. A day selected in the overview’s week opens the corresponding page of upcoming bookings.</p>
 <p>Open a booking’s title to read its details, question answers and <a href="#host-notes">host-only notes</a>. Actions offered depend on its status and your role. A <strong>not in your calendar</strong> badge means the booking exists but a calendar write failed; see <a href="#when-a-write-back-fails">write-back recovery</a>.</p>
-<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/bookings.png" alt="Bookings"><span class="img-wrapper"><img src="images/bookings.png" alt="Bookings"></span></label></p>
+<p><img src="images/bookings.png" alt="Bookings"></p>
 <h2 id="booking-directory-and-favorites"><a class="header" href="#booking-directory-and-favorites">Booking directory and favorites</a></h2>
 <p>The <strong>Booking directory</strong> helps colleagues find public and internal meetings they can share. Search by person, team or meeting title, and filter the list. Copy a public meeting’s URL or generate a fresh, single-use invitation for an internal meeting.</p>
 <p>Star meetings you use often to put them on your overview. Favorites do not grant permission: a meeting that becomes inaccessible disappears from your usable favorites. Private event types remain subject to their own invitation permissions.</p>
@@ -385,7 +385,7 @@ calrs serve --port 3000
 <p>The usual-hours timetable on a public profile summarizes weekly rules; it is not a promise that every time in that span is available. Guests open a meeting to see actual slots after conflicts, exceptions and limits are applied.</p>
 <h2 id="availability-troubleshoot"><a class="header" href="#availability-troubleshoot">Availability troubleshoot</a></h2>
 <p>Open an event type’s <strong>Troubleshoot</strong> action, select the date and inspect the timeline. It explains working hours, calendar conflicts, bookings, time off and other reasons a candidate slot is blocked. Check calendar selections, the event type’s timezone, team members’ hours and source sync errors when the result differs from what you expect.</p>
-<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/troubleshoot.png" alt="Availability troubleshoot"><span class="img-wrapper"><img src="images/troubleshoot.png" alt="Availability troubleshoot"></span></label></p>
+<p><img src="images/troubleshoot.png" alt="Availability troubleshoot"></p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="caldav-integration"><a class="header" href="#caldav-integration">CalDAV Integration</a></h1>
 <p>calrs connects to any CalDAV server to read your calendar for free/busy computation and optionally write confirmed bookings back.</p>
@@ -398,7 +398,7 @@ calrs serve --port 3000
 <li>Click <strong>Add source</strong></li>
 </ol>
 <p>The connection is tested automatically before saving. Use “Skip connection test” if your server doesn’t respond to OPTIONS requests (e.g., BlueMind).</p>
-<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/source-form.png" alt="Add calendar source"><span class="img-wrapper"><img src="images/source-form.png" alt="Add calendar source"></span></label></p>
+<p><img src="images/source-form.png" alt="Add calendar source"></p>
 <h3 id="from-the-cli"><a class="header" href="#from-the-cli">From the CLI</a></h3>
 <pre><code class="language-bash">calrs source add --url https://nextcloud.example.com/remote.php/dav \
                  --username alice --name "Work Calendar"
@@ -422,6 +422,7 @@ calrs source add --url https://mail.company.com/dav/ \
 <tr><td>SOGo</td><td><code>https://mail.example.com/SOGo/dav/</code></td></tr>
 <tr><td>Radicale</td><td><code>https://cal.example.com/</code></td></tr>
 <tr><td>Baikal</td><td><code>https://cal.example.com/dav.php/</code></td></tr>
+<tr><td>Kerio Connect</td><td><code>https://mail.example.com/caldav/</code></td></tr>
 </tbody>
 </table>
 </div>
@@ -848,9 +849,9 @@ calrs source list
 <ul>
 <li><strong>Title</strong> — display name (e.g., “30-minute intro call”)</li>
 <li><strong>Slug</strong> — URL path (e.g., <code>intro</code> gives <code>/u/yourname/intro</code>)</li>
-<li><strong>Duration</strong> — meeting length in minutes</li>
+<li><strong>Duration</strong> — meeting length in minutes, up to 1,440 in the form. The meeting must fit within a single availability window. For one slot from 08:00 to 19:00, set the duration to 660 minutes and use those hours for availability.</li>
 <li><strong>Slot interval</strong> — how often slots start (optional; leave blank to match duration — see <a href="#slot-interval">Slot interval</a> below)</li>
-<li><strong>Buffer before/after</strong> — padding between meetings (prevents back-to-back bookings)</li>
+<li><strong>Buffer before/after</strong> — time to keep free around each meeting, in five-minute steps. A buffer can exceed two hours and overlap the previous or following day.</li>
 <li><strong>Minimum notice</strong> — how far in advance guests must book (in minutes)</li>
 <li><strong>Requires confirmation</strong> — if checked, bookings start as “pending” and you approve from the dashboard or the email. Two more settings appear: <strong>Pending requests block the time slot</strong> (on by default) and <strong>Request expiry</strong> (how long a request may wait before it is declined automatically). See <a href="#confirmation-mode">Confirmation mode</a>.</li>
 <li><strong>Additional guests</strong> — allow guests to invite additional attendees (0, 1, 3, 5, or 10 max)</li>
@@ -858,7 +859,7 @@ calrs source list
 <li><strong>Availability schedule</strong> — which days and hours you’re available</li>
 </ul>
 <p>Description fields support Markdown formatting (bold, italic, links) with a toolbar and live preview.</p>
-<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/event-type-form.png" alt="Event type edit form"><span class="img-wrapper"><img src="images/event-type-form.png" alt="Event type edit form"></span></label></p>
+<p><img src="images/event-type-form.png" alt="Event type edit form"></p>
 <h3 id="from-the-cli-1"><a class="header" href="#from-the-cli-1">From the CLI</a></h3>
 <pre><code class="language-bash">calrs event-type create \
   --title "30min intro call" \
@@ -1177,7 +1178,7 @@ additional booking or management permissions.</p>
 <p>If your calendar already has an “Out of office” event on a calendar marked busy, it blocks every event type too; time off is for when it does not, or when you would rather not put it in your calendar.</p>
 <p>From the CLI: <code>calrs user time-off add &lt;EMAIL&gt; --from 2026-12-21 --to 2026-12-24 --label "Ski"</code> (see the <a href="#calrs-user">CLI reference</a>).</p>
 <h2 id="public-urls"><a class="header" href="#public-urls">Public URLs</a></h2>
-<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/profile.png" alt="Public profile page"><span class="img-wrapper"><img src="images/profile.png" alt="Public profile page"></span></label></p>
+<p><img src="images/profile.png" alt="Public profile page"></p>
 <ul>
 <li><strong>Profile:</strong> <code>/u/yourname</code> — lists all enabled, non-private event types</li>
 <li><strong>Slot picker:</strong> <code>/u/yourname/slug</code> — shows available time slots</li>
@@ -1194,10 +1195,10 @@ additional booking or management permissions.</p>
 /u/alice+bob+carol/intro      → collective booking (Alice, Bob &amp; Carol)
 </code></pre>
 <p>The first username owns the event type. Their event type settings (duration, buffer, availability rules) define the meeting. All participants’ calendars are checked — only slots where <strong>everyone</strong> is free are shown.</p>
-<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/dynamic-group-slots.png" alt="Dynamic group slot picker"><span class="img-wrapper"><img src="images/dynamic-group-slots.png" alt="Dynamic group slot picker"></span></label></p>
+<p><img src="images/dynamic-group-slots.png" alt="Dynamic group slot picker"></p>
 <h3 id="building-a-dynamic-group-link"><a class="header" href="#building-a-dynamic-group-link">Building a dynamic group link</a></h3>
 <p>From the event type edit page, public personal event types show a <strong>Dynamic Group Link</strong> card at the bottom. Type a username to search — only users who have opted in are shown. Click to add them, and the URL is built live with a copy button.</p>
-<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/dynamic-group-card.png" alt="Dynamic group link builder"><span class="img-wrapper"><img src="images/dynamic-group-card.png" alt="Dynamic group link builder"></span></label></p>
+<p><img src="images/dynamic-group-card.png" alt="Dynamic group link builder"></p>
 <h3 id="opt-out"><a class="header" href="#opt-out">Opt-out</a></h3>
 <p>Users can disable being included in dynamic group links from <strong>Profile &amp; Settings</strong>. The checkbox “Allow others to include me in dynamic group links” is enabled by default. When disabled, the user won’t appear in the search dropdown and any URL containing their username will show an error.</p>
 <h3 id="caldav-write-back-1"><a class="header" href="#caldav-write-back-1">CalDAV write-back</a></h3>
@@ -1246,8 +1247,8 @@ additional booking or management permissions.</p>
 <li><strong>Confirmation page</strong> — shows the confirmed or pending state, booking summary and, for a confirmed booking, an <strong>Add to calendar</strong> download</li>
 <li><strong>Email</strong> — with SMTP configured, the guest receives the relevant confirmation or pending message; additional attendees receive their invitation when the booking is first confirmed</li>
 </ol>
-<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/slots.png" alt="Available time slots"><span class="img-wrapper"><img src="images/slots.png" alt="Available time slots"></span></label></p>
-<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/booking-form.png" alt="Booking form"><span class="img-wrapper"><img src="images/booking-form.png" alt="Booking form"></span></label></p>
+<p><img src="images/slots.png" alt="Available time slots"></p>
+<p><img src="images/booking-form.png" alt="Booking form"></p>
 <h2 id="timezones-and-existing-installations"><a class="header" href="#timezones-and-existing-installations">Timezones and existing installations</a></h2>
 <p>New bookings store UTC timestamps. Availability rules remain in the event type’s
 IANA timezone, and guests see times in their selected timezone. The dashboard
@@ -2104,7 +2105,7 @@ receives events added in later versions of calrs.</p>
 <h2 id="the-request"><a class="header" href="#the-request">The request</a></h2>
 <pre><code>POST /your/endpoint HTTP/1.1
 Content-Type: application/json
-User-Agent: calrs-webhook/2.0.0
+User-Agent: calrs-webhook/2.0.1
 X-Calrs-Event: booking.created
 X-Calrs-Delivery: 5b0f2c1e-8d0e-4a8e-9a43-6a1d1c7f3e21
 X-Calrs-Signature: sha256=4f0c...e9
@@ -2304,7 +2305,7 @@ never include the URL, since it often carries a token.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="authentication"><a class="header" href="#authentication">Authentication</a></h1>
 <p>calrs supports two authentication methods: local accounts and OIDC (OpenID Connect) SSO.</p>
-<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/login.png" alt="Login page"><span class="img-wrapper"><img src="images/login.png" alt="Login page"></span></label></p>
+<p><img src="images/login.png" alt="Login page"></p>
 <h2 id="local-accounts"><a class="header" href="#local-accounts">Local accounts</a></h2>
 <h3 id="registration"><a class="header" href="#registration">Registration</a></h3>
 <ul>
@@ -3329,7 +3330,7 @@ and local-account options.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="admin-dashboard"><a class="header" href="#admin-dashboard">Admin Dashboard</a></h1>
 <p>The admin dashboard is available at <code>/dashboard/admin</code> for users with the <code>admin</code> role.</p>
-<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/admin.png" alt="Admin dashboard"><span class="img-wrapper"><img src="images/admin.png" alt="Admin dashboard"></span></label></p>
+<p><img src="images/admin.png" alt="Admin dashboard"></p>
 <p>The panel is organized into <strong>Overview</strong>, <strong>Users</strong>, <strong>Sign-in and security</strong>, <strong>Email and SMS</strong>, <strong>Meeting links</strong>, <strong>Resources</strong>, <strong>Branding</strong> and <strong>System</strong> tabs. The overview summarizes booking activity, users, calendar health and items needing attention. The remaining tabs group the configuration described below.</p>
 <h2 id="user-management"><a class="header" href="#user-management">User management</a></h2>
 <p>Lists all registered users with:</p>
@@ -3376,7 +3377,7 @@ instances never cache them.</p>
 <li>Displays why each slot is blocked (calendar event name, existing booking, buffer overlap)</li>
 <li>Helps debug availability issues when users report incorrect free/busy status</li>
 </ul>
-<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/troubleshoot.png" alt="Availability troubleshoot"><span class="img-wrapper"><img src="images/troubleshoot.png" alt="Availability troubleshoot"></span></label></p>
+<p><img src="images/troubleshoot.png" alt="Availability troubleshoot"></p>
 <h2 id="authentication-settings"><a class="header" href="#authentication-settings">Authentication settings</a></h2>
 <ul>
 <li><strong>Registration</strong> — toggle open registration on/off</li>
@@ -3407,7 +3408,7 @@ instances never cache them.</p>
 <h2 id="branding"><a class="header" href="#branding">Branding</a></h2>
 <p>The <strong>Branding</strong> tab holds the company logo, the link it points to, the favicon and the theme.</p>
 <p>Choose <strong>Default</strong>, <strong>Nord</strong>, <strong>Dracula</strong>, <strong>Gruvbox</strong>, <strong>Solarized</strong>, <strong>Tokyo Night</strong> or <strong>Vates</strong>. Every preset has a light and dark palette; visitors can switch modes or follow their system preference. <strong>Custom</strong> lets you set the accent, hover, background, surface and text colors for your organization.</p>
-<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/branding.png" alt="Branding and color themes"><span class="img-wrapper"><img src="images/branding.png" alt="Branding and color themes"></span></label></p>
+<p><img src="images/branding.png" alt="Branding and color themes"></p>
 <p>The company logo is shown at the top of the public booking pages. Upload a PNG, JPEG, GIF or WebP image of at most 2 MB; SVG is refused. A second, optional logo is used when the visitor’s page is in the dark theme, for a wordmark that would not read on a dark background. A light logo alone is shown in both themes; a dark logo alone is shown in the dark theme only, since a mark made for a dark background may not read on a light page. Each preview sits on the page background the instance theme gives public pages, light and dark, whatever theme your dashboard is in. A new logo shows to visitors on their next page view. Emails never carry the company logo.</p>
 <h2 id="smtp-configuration"><a class="header" href="#smtp-configuration">SMTP configuration</a></h2>
 <p>Open <strong>Email and SMS &gt; SMTP</strong> to configure the server, port, TLS mode, optional credentials and sender identity, then send a test email. Settings take effect without a restart. Passwords are encrypted; leaving the password blank keeps the existing value. The same configuration is available through <code>calrs config smtp</code>.</p>
@@ -3733,7 +3734,7 @@ and the <a href="#admin-dashboard">Admin Dashboard</a> reference.</p>
 <blockquote>
 <p><strong>Podman</strong> works as a drop-in replacement — just use <code>podman</code> instead of <code>docker</code> in all commands. The Containerfile (Dockerfile) is compatible with both runtimes.</p>
 </blockquote>
-<p><code>latest</code> follows stable releases; <code>next</code> follows prereleases. An exact tag looks like <code>ghcr.io/olivierlambert/calrs:2.0.0</code>, and <code>2.0</code> follows the patch releases of 2.0. The loopback port binding above assumes a reverse proxy on the host; adapt it if your proxy runs in a separate container.</p>
+<p><code>latest</code> follows stable releases; <code>next</code> follows prereleases. An exact tag looks like <code>ghcr.io/olivierlambert/calrs:2.0.1</code>, and <code>2.0</code> follows the patch releases of 2.0. The loopback port binding above assumes a reverse proxy on the host; adapt it if your proxy runs in a separate container.</p>
 <p>The image uses a multi-stage build:</p>
 <ul>
 <li><strong>Builder:</strong> <code>rust:slim-trixie</code> — compiles the release binary</li>
@@ -3979,7 +3980,8 @@ docker logs -f calrs
 <p>Also copy the key and uploaded assets, and retain service/environment configuration and the deployed version. For a filesystem backup of the whole data directory, stop calrs first and copy the directory, preserving ownership and any WAL files. Do not copy only a live SQLite main file while writes continue. Restore into a stopped instance with the matching key, then check access and calendar sync. See <a href="#upgrading-to-v2">Upgrading to v2</a> for rollback.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="upgrading-to-v2"><a class="header" href="#upgrading-to-v2">Upgrading to v2</a></h1>
-<p>This page is for installations coming from 1.x, or from a 2.0 beta or release candidate. Use the <a href="https://github.com/olivierlambert/calrs/releases">release list</a> to select a build and read its release notes.</p>
+<p><strong>From 2.0.0 to 2.0.1</strong>, keep your data directory and key. Replace the container image or install the new binary and matching templates together. This update adds no database migrations or configuration requirements.</p>
+<p><strong>From 1.x or a 2.0 prerelease</strong>, review the changes below before upgrading. Choose a build from the <a href="https://github.com/olivierlambert/calrs/releases">release list</a> and read its release notes.</p>
 <h2 id="choose-a-container-channel"><a class="header" href="#choose-a-container-channel">Choose a container channel</a></h2>
 <div class="table-wrapper">
 <table>
@@ -3989,7 +3991,7 @@ docker logs -f calrs
 <tbody>
 <tr><td><code>latest</code></td><td>Stable release tags only. Since 2.0.0 it is on the v2 line, so a 1.x installation that follows <code>latest</code> upgrades to v2 at its next pull</td></tr>
 <tr><td><code>2.0</code></td><td>The patch releases of 2.0</td></tr>
-<tr><td>Exact version, such as <code>2.0.0</code></td><td>That release; recommended when you need a repeatable deployment</td></tr>
+<tr><td>Exact version, such as <code>2.0.1</code></td><td>That release; recommended when you need a repeatable deployment</td></tr>
 <tr><td><code>next</code></td><td>Prerelease tags only (betas and release candidates). It stays on the last release candidate until the next prerelease, so an instance that followed <code>next</code> during the 2.0 candidates should move to <code>latest</code> or an exact tag</td></tr>
 <tr><td><code>main</code></td><td>Builds from the main branch, which can contain unreleased changes</td></tr>
 </tbody>
@@ -4533,11 +4535,11 @@ WHERE status IN ('confirmed', 'pending');
 
         <script src="elasticlunr-ef4e11c1.min.js"></script>
         <script src="mark-09e88c2c.min.js"></script>
-        <script src="searcher-09f2665d.js"></script>
+        <script src="searcher-c2a407aa.js"></script>
 
         <script src="clipboard-1626706a.min.js"></script>
         <script src="highlight-abc7f01d.js"></script>
-        <script src="book-609e4cb8.js"></script>
+        <script src="book-a0b12cfe.js"></script>
 
         <!-- Custom JS scripts -->
 
