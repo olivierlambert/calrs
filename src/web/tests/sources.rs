@@ -55,15 +55,20 @@ async fn google_reconnect_updates_the_existing_source_even_when_creation_is_lock
 
 #[tokio::test]
 async fn google_source_write_failure_or_zero_rows_never_returns_a_source_to_sync() {
-    let pool = setup_test_db().await;
-    let (_, account, _) = seed_test_data(&pool).await;
     for operation in ["INSERT", "UPDATE"] {
-        if operation == "UPDATE" {
-            save_test_google_source(&pool, &account, "original", None)
-                .await
-                .unwrap();
-        }
         for refusal in ["RAISE(ABORT, 'private database detail')", "RAISE(IGNORE)"] {
+            // Keep each injected failure on its own connection and schema.
+            // No cached statement can outlive a dropped or replaced trigger.
+            let pool = setup_test_db_with(1).await;
+            let (_, account, _) = seed_test_data(&pool).await;
+            let expected = if operation == "UPDATE" {
+                save_test_google_source(&pool, &account, "original", None)
+                    .await
+                    .unwrap();
+                vec!["original"]
+            } else {
+                vec![]
+            };
             sqlx::query(&format!(
                 "CREATE TRIGGER refuse_tokens BEFORE {operation} ON caldav_sources
                  BEGIN SELECT {refusal}; END"
@@ -79,17 +84,14 @@ async fn google_source_write_failure_or_zero_rows_never_returns_a_source_to_sync
             assert!(body.contains("Could not store credentials"));
             assert!(!body.contains("new-secret"));
             assert!(!body.contains("private database detail"));
-            sqlx::query("DROP TRIGGER refuse_tokens")
-                .execute(&pool)
-                .await
-                .unwrap();
+            let stored: Vec<String> =
+                sqlx::query_scalar("SELECT access_token_enc FROM caldav_sources")
+                    .fetch_all(&pool)
+                    .await
+                    .unwrap();
+            assert_eq!(stored, expected, "{operation} with {refusal}");
         }
     }
-    let stored: Vec<String> = sqlx::query_scalar("SELECT access_token_enc FROM caldav_sources")
-        .fetch_all(&pool)
-        .await
-        .unwrap();
-    assert_eq!(stored, ["original"]);
 }
 
 #[tokio::test]
