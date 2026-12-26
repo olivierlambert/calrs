@@ -74,7 +74,7 @@ Bookings and cancellations made with the CLI (`calrs booking create`,
 ```
 POST /your/endpoint HTTP/1.1
 Content-Type: application/json
-User-Agent: calrs-webhook/2.0.0
+User-Agent: calrs-webhook/2.0.1
 X-Calrs-Event: booking.created
 X-Calrs-Delivery: 5b0f2c1e-8d0e-4a8e-9a43-6a1d1c7f3e21
 X-Calrs-Signature: sha256=4f0c...e9

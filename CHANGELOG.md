@@ -204,6 +204,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-26
+
+This patch fixes booking page navigation, long meetings and calendar connections. It also adds a Kerio Connect preset.
+
+**Upgrading from 2.0.0** requires no database migrations or configuration changes. Replace the container image or update the binary and templates together. Keep the existing data directory and key. If you are coming from 1.x, follow the [upgrade guide](https://cal.rs/docs/upgrading.html) first.
+
+Docker images are available as `ghcr.io/olivierlambert/calrs:2.0.1`, `:2.0` and `:latest`. The `:next` tag follows prereleases.
+
 ### Added
 
 - **Kerio Connect** is available as a CalDAV preset with setup instructions in the source form (#452, by @threema-danilo).

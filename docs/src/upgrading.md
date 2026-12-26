@@ -1,6 +1,8 @@
 # Upgrading to v2
 
-This page is for installations coming from 1.x, or from a 2.0 beta or release candidate. Use the [release list](https://github.com/olivierlambert/calrs/releases) to select a build and read its release notes.
+**From 2.0.0 to 2.0.1**, keep your data directory and key. Replace the container image or install the new binary and matching templates together. This update adds no database migrations or configuration requirements.
+
+**From 1.x or a 2.0 prerelease**, review the changes below before upgrading. Choose a build from the [release list](https://github.com/olivierlambert/calrs/releases) and read its release notes.
 
 ## Choose a container channel
 
@@ -8,7 +10,7 @@ This page is for installations coming from 1.x, or from a 2.0 beta or release ca
 |---|---|
 | `latest` | Stable release tags only. Since 2.0.0 it is on the v2 line, so a 1.x installation that follows `latest` upgrades to v2 at its next pull |
 | `2.0` | The patch releases of 2.0 |
-| Exact version, such as `2.0.0` | That release; recommended when you need a repeatable deployment |
+| Exact version, such as `2.0.1` | That release; recommended when you need a repeatable deployment |
 | `next` | Prerelease tags only (betas and release candidates). It stays on the last release candidate until the next prerelease, so an instance that followed `next` during the 2.0 candidates should move to `latest` or an exact tag |
 | `main` | Builds from the main branch, which can contain unreleased changes |
 
