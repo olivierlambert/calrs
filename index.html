@@ -181,6 +181,8 @@
       box-shadow: 0 40px 80px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,255,255,0.03);
     }
 
+    .promo-caption { margin-top: 1rem; text-align: center; font-size: 0.875rem; }
+
     /* --- FEATURES --- */
     .section { padding: 3.5rem 0; }
     .section-label {
@@ -538,11 +540,13 @@
   <div class="container">
     <span class="section-label">Watch</span>
     <h2 class="section-title">Booking links you host yourself</h2>
-    <p class="section-desc">Guests pick a time, you approve in one click, and it lands on your own calendar. A 22-second tour.</p>
-    <video class="promo-video" controls playsinline preload="none" poster="assets/video/brag-poster.jpg" aria-label="calrs promo video: guests book a meeting, the host approves it in one click">
-      <source src="assets/video/brag.mp4" type="video/mp4">
-      Your browser does not support embedded video. <a href="assets/video/brag.mp4">Download the promo video</a>.
-    </video>
+    <p class="section-desc" id="promo-description">Watch a guest pick a time and request a meeting, then see the host approve it in one click.</p>
+    <figure>
+      <video class="promo-video" controls playsinline preload="none" poster="assets/video/brag-poster.jpg" aria-label="Booking a meeting with calrs" aria-describedby="promo-description">
+        <source src="assets/video/brag.mp4" type="video/mp4">
+      </video>
+      <figcaption class="promo-caption"><a href="assets/video/brag.mp4" download>Download the 22-second demo (MP4, 887 KB)</a></figcaption>
+    </figure>
   </div>
 </section>
 
