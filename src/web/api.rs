@@ -45,6 +45,7 @@ pub(super) fn router() -> Router<Arc<AppState>> {
             "/bookings",
             get(list_bookings)
                 .post(create_booking)
+                .route_layer(axum::middleware::from_fn(finish_on_disconnect))
                 .layer(DefaultBodyLimit::max(BOOKING_BODY_LIMIT)),
         )
         .route("/bookings/{id}", get(get_booking))
@@ -1725,6 +1726,7 @@ fn create_answers_schema() -> utoipa::openapi::Object {
     security(("oauth2" = ["bookings:write"]), ("personalAccessToken" = ["bookings:write"])),
 )]
 pub(super) async fn create_booking(
+    axum::Extension(commit): axum::Extension<BookingCommit>,
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
     body: BodyBytes,
@@ -1735,7 +1737,7 @@ pub(super) async fn create_booking(
     let request: CreateBooking = json_body(&headers, &body, false)?;
     let key = idempotency_key(&headers)?;
     let Some(key) = key else {
-        return create_booking_inner(&state, &caller, request)
+        return create_booking_inner(commit, &state, &caller, request)
             .await
             .map(|(status, value)| ok(status, caller.booking_answer_of(value)));
     };
@@ -1765,7 +1767,7 @@ pub(super) async fn create_booking(
                 key.to_string(),
                 LEASE_RENEWAL,
             );
-            let result = create_booking_inner(&state, &caller, request).await;
+            let result = create_booking_inner(commit, &state, &caller, request).await;
             drop(lease);
             // The full answer is kept; this token gets what its scopes allow.
             let (status, value) =
@@ -1840,6 +1842,7 @@ fn refusal_error(refusal: BookingRefusal) -> ApiError {
 }
 
 async fn create_booking_inner(
+    commit: BookingCommit,
     state: &AppState,
     caller: &Caller,
     request: CreateBooking,
@@ -1965,6 +1968,7 @@ async fn create_booking_inner(
             let slug = et.slug.clone();
             reservation = reserve_api_booking(&state.pool, &user.id).await?;
             book_team(
+                commit,
                 state,
                 et,
                 &slug,
@@ -1990,6 +1994,7 @@ async fn create_booking_inner(
                 .await?;
             reservation = reserve_api_booking(&state.pool, &user.id).await?;
             book_personal(
+                commit,
                 state,
                 et,
                 &slug,

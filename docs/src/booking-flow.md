@@ -14,6 +14,13 @@ A host's page (`/u/{username}`) and a team's page (`/team/{slug}`) list their pu
 8. **Confirmation page** — shows the confirmed or pending state, booking summary and, for a confirmed booking, an **Add to calendar** download
 9. **Email** — with SMTP configured, the guest receives the relevant confirmation or pending message; additional attendees receive their invitation when the booking is first confirmed
 
+Once calrs starts committing a new booking, it finishes processing the
+request even if the browser disconnects during a calendar write. This
+includes recording failed writes for retry and sending notifications.
+If you lose the connection after submitting, check for a confirmation
+before booking again. This protection depends on the server staying
+running and does not repair earlier bookings.
+
 ![Available time slots](images/slots.png)
 
 ![Booking form](images/booking-form.png)
@@ -68,7 +75,7 @@ Host email text and calendar attachments use the exact UTC endpoints for new row
 When an event type has **requires confirmation** enabled:
 
 1. Guest submits booking → status is `pending`
-2. Guest receives a "pending" email (no `.ics` yet)
+2. The guest receives a pending email with the meeting time. It omits the submitted name, notes and answers, including when a reschedule needs approval again. The host still receives the full request. The invitation (`.ics`) follows approval.
 3. Host receives an "approval request" email with **Approve** and **Decline** buttons
 4. Host can approve/decline in two ways:
    - **From the email** — click the Approve or Decline button (no login required, token-based)

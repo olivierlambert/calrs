@@ -204,6 +204,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [2.0.2] - 2026-12-27
+
+This update fixes two problems with booking notifications. It requires no new database migrations or configuration changes when upgrading from 2.0.1. Keep the existing data directory and key.
+
+### Fixed
+
+- **Interrupted bookings** (#480). Once calrs starts committing a new booking, closing the page or losing the HTTP connection no longer stops calendar writes or notifications. A failed calendar write still enters the normal retry flow. API clients can replay the completed response with the same idempotency key.
+- **Guest receipts before approval** (#473). The pending email for a new request or a reschedule omits the submitted name, notes and answers. The host still receives the full request. The guest still receives the invitation after approval.
+
+The disconnect fix applies to new requests while the server is running. It does not repair previously interrupted bookings or recover unfinished work after a server crash.
+
 ## [2.0.1] - 2026-12-26
 
 This patch fixes booking page navigation, long meetings and calendar connections. It also adds a Kerio Connect preset.

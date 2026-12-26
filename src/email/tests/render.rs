@@ -2177,12 +2177,6 @@ fn plain_text_answers_are_separated_from_their_question() {
         mail.plain
     );
     assert!(mail.plain.contains("Where are the tyres? At the shop"));
-    let mail = compose_guest_pending_notice(&details_with_long_question(), None, None);
-    assert!(
-        mail.plain.contains("Company: Example Ltd"),
-        "{}",
-        mail.plain
-    );
     assert_eq!(answer_heading("Notes:"), "Notes:");
     assert_eq!(answer_heading("Company "), "Company:");
 }

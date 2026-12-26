@@ -62,12 +62,21 @@ pub(crate) fn spawn_emails<F>(task: F)
 where
     F: std::future::Future<Output = ()> + Send + 'static,
 {
-    EMAIL_TASKS.spawn(task);
+    spawn_booking_task(task);
 }
 
-/// Background email sends still in flight, so a graceful shutdown can wait
-/// for them instead of dropping them with the runtime (see `drain_emails`).
-static EMAIL_TASKS: TaskTracker = TaskTracker::new();
+/// A disconnected request can still queue mail while it completes. Count
+/// both with the same tracker so shutdown cannot observe a gap between them.
+pub(super) fn spawn_booking_task<F>(task: F)
+where
+    F: std::future::Future<Output = ()> + Send + 'static,
+{
+    BOOKING_TASKS.spawn(task);
+}
+
+/// Graceful shutdown waits for in-flight bookings and email sends before
+/// stopping the runtime (see `drain_emails`).
+static BOOKING_TASKS: TaskTracker = TaskTracker::new();
 
 /// Counts spawned tasks and wakes waiters when the count drops to zero.
 pub(super) struct TaskTracker {
@@ -125,21 +134,23 @@ impl TaskTracker {
     }
 }
 
-/// Called once the HTTP server has stopped: give queued booking emails time
-/// to go out. Each send is bounded by the SMTP deadline, so this cannot hang
-/// past `timeout`.
+/// Once the HTTP server stops, wait up to `timeout` for detached bookings
+/// and queued email sends to finish.
 pub async fn drain_emails(timeout: std::time::Duration) {
-    if EMAIL_TASKS
+    if BOOKING_TASKS
         .pending
         .load(std::sync::atomic::Ordering::Acquire)
         == 0
     {
         return;
     }
-    tracing::info!("waiting for queued emails before exiting");
-    let left = EMAIL_TASKS.drain(timeout).await;
+    tracing::info!("waiting for bookings and queued emails before exiting");
+    let left = BOOKING_TASKS.drain(timeout).await;
     if left > 0 {
-        tracing::warn!(left, "shutdown: queued emails still sending were dropped");
+        tracing::warn!(
+            left,
+            "shutdown: unfinished bookings or email sends were dropped"
+        );
     }
 }
 

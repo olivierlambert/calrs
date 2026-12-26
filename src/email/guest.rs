@@ -2,8 +2,7 @@
 
 use super::*;
 
-/// The guest's own answers (#210) as plain-text lines, for the two guest
-/// emails whose plain body is written by hand (confirmation, pending).
+/// The guest's own answers (#210) as plain-text lines for the confirmation.
 fn answer_plain_lines(lang: &str, answers: &[BookingAnswer]) -> String {
     answers
         .iter()
@@ -790,7 +789,9 @@ pub async fn send_guest_pending_notice_ex(
     cancel_url: Option<&str>,
     reschedule_url: Option<&str>,
 ) -> Result<()> {
-    let to = named_mailbox(&details.guest_name, &details.guest_email)?;
+    // The guest address is unverified. Keep the submitted name out of the
+    // To header as well as both message bodies (#473).
+    let to = named_mailbox("", &details.guest_email)?;
     let composed = compose_guest_pending_notice(details, cancel_url, reschedule_url);
     let body = build_multipart_body(&composed.plain, &composed.html);
 
@@ -819,11 +820,9 @@ pub(super) fn compose_guest_pending_notice(
         details.start_time, details.end_time, details.guest_timezone
     );
 
-    let greeting = ta(
-        lang,
-        "email-confirm-greeting",
-        [("name", &details.guest_name)],
-    );
+    // Before host approval, never relay the submitter's name, notes or
+    // answers to an address they chose. This also covers reschedules (#473).
+    let greeting = t(lang, "email-attendee-greeting");
     let headline = ta(
         lang,
         "confirmed-subtitle-pending",
@@ -837,7 +836,6 @@ pub(super) fn compose_guest_pending_notice(
     let date = long_date(lang, &details.date);
     let label_time = t(lang, "confirmed-detail-time");
     let label_with = t(lang, "confirmed-detail-with");
-    let label_notes = t(lang, "confirmed-detail-notes");
     let signature = t(lang, "email-signature");
 
     // Don't include location in pending emails: it should only be revealed
@@ -855,10 +853,6 @@ pub(super) fn compose_guest_pending_notice(
         label_with,
         details.host_name,
     );
-    if let Some(n) = &details.notes {
-        plain.push_str(&format!("{} {}\n", label_notes, n));
-    }
-    plain.push_str(&answer_plain_lines(lang, &details.answers));
     if let Some(u) = cancel_url {
         plain.push_str(&format!(
             "\n{}\n",
@@ -868,7 +862,7 @@ pub(super) fn compose_guest_pending_notice(
     plain.push('\n');
     plain.push_str(&signature);
 
-    let mut rows = vec![
+    let rows = vec![
         EmailRow {
             label: label_event,
             value: details.event_title.clone(),
@@ -886,14 +880,6 @@ pub(super) fn compose_guest_pending_notice(
             value: details.host_name.clone(),
         },
     ];
-    if let Some(notes) = &details.notes {
-        rows.push(EmailRow {
-            label: label_notes,
-            value: notes.clone(),
-        });
-    }
-    push_answer_rows(&mut rows, lang, &details.answers, AnswerReader::Guest);
-
     let mut actions: Vec<EmailAction> = Vec::new();
     if let Some(u) = reschedule_url {
         actions.push(EmailAction {

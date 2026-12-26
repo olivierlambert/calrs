@@ -410,6 +410,7 @@ pub(super) fn busy_check_failed(error: sqlx::Error) -> BookingRefusal {
 }
 
 pub(super) async fn handle_group_booking(
+    axum::Extension(commit): axum::Extension<BookingCommit>,
     State(state): State<Arc<AppState>>,
     optional_auth: crate::auth::OptionalAuthUser,
     headers: axum::http::HeaderMap,
@@ -489,7 +490,7 @@ pub(super) async fn handle_group_booking(
         notes,
         answers,
         ..
-    } = match book_team(&state, et, &slug, &guest, access, &resolve_tz, lang).await {
+    } = match book_team(commit, &state, et, &slug, &guest, access, &resolve_tz, lang).await {
         Ok(booked) => booked,
         Err(refusal) => return refusal.into_page(&state, lang),
     };
@@ -537,6 +538,7 @@ pub(super) async fn handle_group_booking(
 /// the emails, calendar write-back, watchers and SMS. The form handler and the
 /// REST API (#169) both come through here.
 pub(super) async fn book_team(
+    commit: BookingCommit,
     state: &AppState,
     et: TeamEventType,
     slug: &str,
@@ -1001,7 +1003,7 @@ pub(super) async fn book_team(
         return Err(BookingRefusal::Internal("booking answers", e.to_string()));
     }
 
-    if let Err(e) = tx.commit().await {
+    if let Err(e) = commit.run(tx).await {
         if e.to_string().contains("UNIQUE constraint failed") {
             return Err(BookingRefusal::Plain("error-slot-unavailable"));
         }
@@ -1186,6 +1188,7 @@ pub(super) async fn book_team(
 }
 
 async fn handle_dynamic_group_booking(
+    commit: BookingCommit,
     state: &AppState,
     headers: &axum::http::HeaderMap,
     combined_username: &str,
@@ -1656,7 +1659,7 @@ async fn handle_dynamic_group_booking(
         return internal_error_response("booking answers", &e);
     }
 
-    if let Err(e) = tx.commit().await {
+    if let Err(e) = commit.run(tx).await {
         if e.to_string().contains("UNIQUE constraint failed") {
             return Html(crate::i18n::translate(lang, "error-slot-unavailable", None))
                 .into_response();
@@ -1815,6 +1818,7 @@ async fn handle_dynamic_group_booking(
 }
 
 pub(super) async fn handle_booking_for_user(
+    axum::Extension(commit): axum::Extension<BookingCommit>,
     State(state): State<Arc<AppState>>,
     headers: axum::http::HeaderMap,
     Path((username, slug)): Path<(String, String)>,
@@ -1840,7 +1844,7 @@ pub(super) async fn handle_booking_for_user(
     }
     drop(captcha_cfg);
     if username.contains('+') {
-        return handle_dynamic_group_booking(&state, &headers, &username, &slug, &form)
+        return handle_dynamic_group_booking(commit, &state, &headers, &username, &slug, &form)
             .await
             .into_response();
     }
@@ -1904,7 +1908,7 @@ pub(super) async fn handle_booking_for_user(
         notes,
         answers,
         ..
-    } = match book_personal(&state, et, &slug, &guest, access, &resolve_tz, lang).await {
+    } = match book_personal(commit, &state, et, &slug, &guest, access, &resolve_tz, lang).await {
         Ok(booked) => booked,
         Err(refusal) => return refusal.into_page(&state, lang),
     };
@@ -1958,6 +1962,7 @@ pub(super) async fn handle_booking_for_user(
 /// to the emails, calendar write-back and SMS. The form handler and the REST
 /// API (#169) both come through here; a refusal says what the form shows.
 pub(super) async fn book_personal(
+    commit: BookingCommit,
     state: &AppState,
     et: PersonalEventType,
     slug: &str,
@@ -2299,7 +2304,7 @@ pub(super) async fn book_personal(
         return Err(BookingRefusal::Internal("booking answers", e.to_string()));
     }
 
-    if let Err(e) = tx.commit().await {
+    if let Err(e) = commit.run(tx).await {
         if e.to_string().contains("UNIQUE constraint failed") {
             return Err(BookingRefusal::Plain("error-slot-unavailable"));
         }
@@ -2721,6 +2726,7 @@ pub(super) fn resolve_guest_phone(
 }
 
 pub(super) async fn handle_booking(
+    axum::Extension(commit): axum::Extension<BookingCommit>,
     State(state): State<Arc<AppState>>,
     headers: axum::http::HeaderMap,
     Path(slug): Path<String>,
@@ -3154,7 +3160,7 @@ pub(super) async fn handle_booking(
         return internal_error_response("booking answers", &e);
     }
 
-    if let Err(e) = tx.commit().await {
+    if let Err(e) = commit.run(tx).await {
         if e.to_string().contains("UNIQUE constraint failed") {
             return Html(crate::i18n::translate(lang, "error-slot-unavailable", None))
                 .into_response();

@@ -59,7 +59,8 @@ async fn task_tracker_drains_spawned_tasks() {
     assert_eq!(left, 1);
 }
 
-/// The host's approval-request email carries the guest phone (#231).
+/// The host's approval request carries the guest details (#231). The receipt
+/// to the submitted address has no display name or free text (#473).
 #[tokio::test]
 async fn approval_request_email_includes_the_guest_phone() {
     let _env = crate::test_support::ENV_LOCK.lock().await;
@@ -87,7 +88,7 @@ async fn approval_request_email_includes_the_guest_phone() {
     }
     let csrf = "test-csrf-231-email";
     let form = format!(
-        "_csrf={}&date={}&time=10%3A00&name=Phone+Guest&email=phone-guest%40test.com&notes=&phone=06+12+34+56+78",
+        "_csrf={}&date={}&time=10%3A00&name=Phone+Guest&email=phone-guest%40test.com&notes=Call+tomorrow&phone=06+12+34+56+78",
         csrf,
         base.format("%Y-%m-%d")
     );
@@ -103,6 +104,11 @@ async fn approval_request_email_includes_the_guest_phone() {
 
     let mail = mail_to(&mails, "test@example.com").await;
     assert!(mail.contains("+33612345678"), "{mail}");
+    assert!(mail.contains("Call tomorrow"), "{mail}");
+    let guest = mail_to(&mails, "phone-guest@test.com").await;
+    assert_eq!(mail_header(&guest, "To"), Some("phone-guest@test.com"));
+    assert!(!guest.contains("Phone Guest"), "{guest}");
+    assert!(!guest.contains("Call tomorrow"), "{guest}");
 }
 
 /// #261: approving a pending booking used to rebuild the details with no
@@ -142,6 +148,9 @@ async fn dashboard_approval_host_email_keeps_the_guest_phone_and_notes() {
     let mail = mail_to(&mails, "test@example.com").await;
     assert!(mail.contains("+33612345678"), "{mail}");
     assert!(mail.contains("Bring the quote"), "{mail}");
+    // The full guest confirmation still carries their notes after approval.
+    let guest = mail_to(&mails, "guest@test.com").await;
+    assert!(guest.contains("Bring the quote"), "{guest}");
 }
 
 /// #261, the emailed Approve link: same rebuild, same loss.
@@ -331,10 +340,8 @@ async fn approving_a_reschedule_moves_the_attendees_copy() {
     }
 }
 
-/// #266: a guest reschedule that needs approval rebuilt the emails with no
-/// notes, so the host's request for the new time lost the phone and the
-/// notes the original request showed, and the guest's pending notice lost
-/// their notes.
+/// A reschedule that needs approval keeps the phone and notes for the host
+/// (#266). The guest receives the same minimal receipt as on creation (#473).
 #[tokio::test]
 async fn reschedule_needing_approval_keeps_the_guest_phone_and_notes() {
     let _env = crate::test_support::ENV_LOCK.lock().await;
@@ -386,7 +393,8 @@ async fn reschedule_needing_approval_keeps_the_guest_phone_and_notes() {
     assert!(host.contains("+33612345678"), "{host}");
     assert!(host.contains("Bring the quote"), "{host}");
     let guest = mail_to(&mails, "resched@test.com").await;
-    assert!(guest.contains("Bring the quote"), "{guest}");
+    assert_eq!(mail_header(&guest, "To"), Some("resched@test.com"));
+    assert!(!guest.contains("Bring the quote"), "{guest}");
 }
 
 /// The host approving from the dashboard browses in their own language;

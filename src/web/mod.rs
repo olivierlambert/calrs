@@ -6,6 +6,7 @@ mod api_tokens;
 mod availability;
 mod booking;
 mod booking_actions;
+mod booking_commit;
 mod booking_notes;
 mod branding;
 mod calendar_push;
@@ -70,6 +71,7 @@ pub(crate) use availability::expand_recurring_into_busy;
 use availability::*;
 use booking::*;
 use booking_actions::*;
+use booking_commit::{finish_on_disconnect, BookingCommit};
 pub(crate) use booking_notes::host_notes_for_reader;
 use booking_notes::*;
 use branding::*;
@@ -1324,7 +1326,7 @@ pub async fn create_router(
         .route("/team/{team_slug}/{slug}", get(show_group_slots))
         .route(
             "/team/{team_slug}/{slug}/book",
-            get(show_group_book_form).post(handle_group_booking),
+            get(show_group_book_form).post(handle_group_booking).route_layer(axum::middleware::from_fn(finish_on_disconnect)),
         )
         // Legacy /g/ redirects
         .route("/g/{team_slug}", get(redirect_g_to_team))
@@ -1371,11 +1373,11 @@ pub async fn create_router(
         .route("/u/{username}/{slug}", get(show_slots_for_user))
         .route(
             "/u/{username}/{slug}/book",
-            get(show_book_form_for_user).post(handle_booking_for_user),
+            get(show_book_form_for_user).post(handle_booking_for_user).route_layer(axum::middleware::from_fn(finish_on_disconnect)),
         )
         // Legacy single-user routes (kept for backward compatibility)
         .route("/{slug}", get(show_slots))
-        .route("/{slug}/book", get(show_book_form).post(handle_booking))
+        .route("/{slug}/book", get(show_book_form).post(handle_booking).route_layer(axum::middleware::from_fn(finish_on_disconnect)))
         // OAuth callback query strings contain authorization codes/state.
         // Record only paths, never the default full request URI.
         .layer(TraceLayer::new_for_http().make_span_with(
