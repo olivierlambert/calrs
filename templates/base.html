@@ -11,7 +11,8 @@
   <meta name="color-scheme" content="light dark">
   {% endif %}
   <title>{% block title %}calrs{% endblock %}</title>
-  <link rel="icon" href="/favicon">
+  {% set icon_version = favicon_version() if favicon_version is defined else "default" %}
+  <link rel="icon" href="/favicon?v={{ icon_version }}">
   <script>
   // Apply theme ASAP to avoid flash. In embed mode the parent controls theme
   // via ?theme= so we skip localStorage and respect the URL param only.

@@ -675,6 +675,7 @@ sources-heading = Agendabronnen
 sources-add = Toevoegen
 sources-last-sync = Laatst gesynchroniseerd:
 sources-sync-failing = Synchronisatie mislukt sinds { $since } UTC: { $error }
+sources-sync-check-password = De agendaserver heeft je inloggegevens geweigerd. Kies ‘{ $edit }’, controleer je gebruikersnaam en sla je huidige wachtwoord op.
 sources-sync = Synchroniseren
 sources-full-resync = Volledig opnieuw synchroniseren
 sources-full-resync-title = Cache wissen en alle afspraken opnieuw ophalen van de server
@@ -1279,6 +1280,7 @@ admin-logo-dark-help = Optioneel. Wordt getoond wanneer de bezoeker het donkere 
 admin-logo-refused = Het logo is niet opgeslagen. Upload een PNG-, JPEG-, GIF- of WebP-afbeelding van maximaal 2 MB.
 admin-favicon = Favicon
 admin-favicon-help = Verschijnt in browsertabbladen en bladwijzers. Aanbevolen: een vierkante PNG van minstens 32×32 pixels, max. 512 KB. Zonder eigen favicon wordt de calrs-krab getoond.
+admin-favicon-saved = Het favicon is opgeslagen.
 admin-favicon-refused = Het favicon is niet opgeslagen. Upload een PNG-, JPEG-, GIF- of WebP-afbeelding van maximaal 512 KB.
 admin-upload-save-failed = Het bestand kon niet in de gegevensmap van de server worden geschreven. De serverlog bevat de details.
 

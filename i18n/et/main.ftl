@@ -674,6 +674,7 @@ sources-heading = Kalendriallikad
 sources-add = Lisa
 sources-last-sync = Viimane sünkroonimine:
 sources-sync-failing = Sünkroonimine ebaõnnestub alates { $since } UTC: { $error }
+sources-sync-check-password = Kalendriserver lükkas sinu sisselogimisandmed tagasi. Vali „{ $edit }“, kontrolli kasutajanime ja salvesta praegune parool.
 sources-sync = Sünkrooni
 sources-full-resync = Täielik uuestisünkroonimine
 sources-full-resync-title = Tühjenda vahemälu ja lae kõik sündmused serverist uuesti
@@ -1277,6 +1278,7 @@ admin-logo-dark-help = Valikuline. Kuvatakse, kui külastaja kasutab tumedat tee
 admin-logo-refused = Logo jäi salvestamata. Laadi üles PNG-, JPEG-, GIF- või WebP-pilt suurusega kuni 2 MB.
 admin-favicon = Favicon
 admin-favicon-help = Kuvatakse brauseri vahekaartidel ja järjehoidjates. Soovitatav: ruudukujuline PNG, vähemalt 32×32 pikslit, kuni 512 KB. Kui seda pole, kuvatakse calrsi krabi.
+admin-favicon-saved = Favicon on salvestatud.
 admin-favicon-refused = Favicon jäi salvestamata. Laadi üles PNG-, JPEG-, GIF- või WebP-pilt suurusega kuni 512 KB.
 admin-upload-save-failed = Faili ei õnnestunud serveri andmekataloogi kirjutada. Üksikasjad leiad serveri logist.
 

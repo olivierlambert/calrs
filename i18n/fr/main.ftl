@@ -674,6 +674,7 @@ sources-heading = Sources d'agenda
 sources-add = Ajouter
 sources-last-sync = Dernière synchronisation :
 sources-sync-failing = Synchronisation en échec depuis le { $since } UTC : { $error }
+sources-sync-check-password = Le serveur de calendrier a refusé vos identifiants. Cliquez sur « { $edit } », vérifiez votre nom d’utilisateur et enregistrez votre mot de passe actuel.
 sources-sync = Synchroniser
 sources-full-resync = Resynchronisation complète
 sources-full-resync-title = Vider le cache et récupérer tous les événements depuis le serveur
@@ -1277,6 +1278,7 @@ admin-logo-dark-help = Facultatif. Affiché lorsque le visiteur utilise le thèm
 admin-logo-refused = Le logo n'a pas été enregistré. Envoyez une image PNG, JPEG, GIF ou WebP de 2 Mo maximum.
 admin-favicon = Favicon
 admin-favicon-help = Affiché dans les onglets du navigateur et les favoris. Recommandé : un PNG carré d'au moins 32×32 pixels, 512 Ko maximum. Sans favicon, le crabe de calrs est affiché.
+admin-favicon-saved = Favicon enregistré.
 admin-favicon-refused = Le favicon n'a pas été enregistré. Envoyez une image PNG, JPEG, GIF ou WebP de 512 Ko maximum.
 admin-upload-save-failed = Le fichier n'a pas pu être écrit dans le répertoire de données du serveur. Le journal du serveur donne les détails.
 

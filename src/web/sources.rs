@@ -115,6 +115,14 @@ pub(super) async fn dashboard_sources(
                 let synced_count = source_calendars()
                     .filter(|(_, _, _, sync_enabled, _)| *sync_enabled)
                     .count();
+                // Only the rendered error chain survives a sync. Match the
+                // CalDAV status text, not a 401 in a calendar URL (#485).
+                let check_password = !*managed
+                    && provider_type == crate::providers::factory::kinds::CALDAV
+                    && auth_type == "basic"
+                    && last_sync_error
+                        .as_deref()
+                        .is_some_and(|error| error.contains("returned 401 Unauthorized"));
                 context! {
                     id => id,
                     synced_count => synced_count,
@@ -130,6 +138,7 @@ pub(super) async fn dashboard_sources(
                     // Availability is still served from the last good sync;
                     // this tells the owner it is stale (#162).
                     sync_error => last_sync_error.as_deref().unwrap_or(""),
+                    check_password => check_password,
                     sync_failing_since => sync_failing_since.as_deref().unwrap_or(""),
                     enabled => enabled,
                     write_calendar_href => write_cal.as_deref().unwrap_or(""),
@@ -1765,59 +1774,26 @@ pub(super) async fn google_callback(
             .into_response()
         }
     };
-    let expires_at = chrono::Utc::now() + chrono::Duration::seconds(expires_in);
-
-    // Reconnecting to a Google account that is already linked must refresh the
-    // existing source's tokens, not create a duplicate. A Google CalDAV source
-    // is uniquely identified by (account, google account email) — encoded in the
-    // per-user caldav_url — so match on that before deciding insert vs. update.
-    let existing_source: Option<(String,)> = sqlx::query_as(
-        "SELECT id FROM caldav_sources WHERE account_id = ? AND auth_type = 'oauth2' AND oauth2_provider = 'google' AND url = ? LIMIT 1",
+    let expires_at = (chrono::Utc::now() + chrono::Duration::seconds(expires_in)).to_rfc3339();
+    // The first sync uses the fresh token directly. Only start it after the
+    // credentials for later syncs have actually been saved (#481).
+    let source_id = match save_google_source(
+        &state.pool,
+        &account_id,
+        &google_email,
+        &caldav_url,
+        GoogleTokens {
+            access_enc: &access_token_enc,
+            refresh_enc: &refresh_token_enc,
+            expires_at: &expires_at,
+        },
+        ews_admin::source_lockdown(&state, &auth_user).await,
+        auth_user.lang,
     )
-    .bind(&account_id)
-    .bind(&caldav_url)
-    .fetch_optional(&state.pool)
     .await
-    .unwrap_or(None);
-
-    let source_id = match existing_source {
-        Some((id,)) => {
-            // Reconnect: refresh the stored tokens on the existing source.
-            let _ = sqlx::query(
-                "UPDATE caldav_sources SET access_token_enc = ?, refresh_token_enc = ?, token_expires_at = ? WHERE id = ?",
-            )
-            .bind(&access_token_enc)
-            .bind(&refresh_token_enc)
-            .bind(expires_at.to_rfc3339())
-            .bind(&id)
-            .execute(&state.pool)
-            .await;
-            tracing::info!(user = %auth_user.user.email, google_email = %google_email, "Google Calendar source reconnected via OAuth2");
-            id
-        }
-        None => {
-            // A new source, not a reconnect: the admin's lock applies.
-            if let Some(resp) = ews_admin::source_lockdown(&state, &auth_user).await {
-                return resp;
-            }
-            // First-time connect: create the CalDAV source.
-            let source_id = uuid::Uuid::new_v4().to_string();
-            let _ = sqlx::query(
-                "INSERT INTO caldav_sources (id, account_id, name, url, username, auth_type, oauth2_provider, access_token_enc, refresh_token_enc, token_expires_at)
-                 VALUES (?, ?, 'Google Calendar', ?, ?, 'oauth2', 'google', ?, ?, ?)",
-            )
-            .bind(&source_id)
-            .bind(&account_id)
-            .bind(&caldav_url)
-            .bind(&google_email)
-            .bind(&access_token_enc)
-            .bind(&refresh_token_enc)
-            .bind(expires_at.to_rfc3339())
-            .execute(&state.pool)
-            .await;
-            tracing::info!(user = %auth_user.user.email, google_email = %google_email, "Google Calendar source added via OAuth2");
-            source_id
-        }
+    {
+        Ok(id) => id,
+        Err(response) => return response,
     };
 
     // Auto-sync
@@ -1830,7 +1806,7 @@ pub(super) async fn google_callback(
         None,
         "oauth2",
         Some(&access_token_enc),
-        Some(&expires_at.to_rfc3339()),
+        Some(&expires_at),
         crate::providers::factory::kinds::CALDAV,
     )
     .await;
@@ -1859,6 +1835,89 @@ pub(super) async fn google_callback(
         Redirect::to("/dashboard/sources")
     };
     (headers, redirect).into_response()
+}
+
+pub(super) struct GoogleTokens<'a> {
+    pub(super) access_enc: &'a str,
+    pub(super) refresh_enc: &'a str,
+    pub(super) expires_at: &'a str,
+}
+
+pub(super) async fn save_google_source(
+    pool: &SqlitePool,
+    account_id: &str,
+    google_email: &str,
+    caldav_url: &str,
+    tokens: GoogleTokens<'_>,
+    creation_blocked: Option<Response>,
+    lang: &str,
+) -> Result<String, Response> {
+    let save_error = |error: sqlx::Error| {
+        tracing::error!(%account_id, %error, "could not save Google Calendar credentials");
+        (
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+            Html(tr1(
+                lang,
+                "admin-resource-credentials-failed",
+                "error",
+                &crate::i18n::translate(lang, "auth-error-internal", None),
+            )),
+        )
+            .into_response()
+    };
+
+    // The per-user CalDAV URL identifies the linked Google account. Only a
+    // successful lookup with no match permits creating a new source.
+    let existing: Option<String> = sqlx::query_scalar(
+        "SELECT id FROM caldav_sources WHERE account_id = ? AND auth_type = 'oauth2' AND oauth2_provider = 'google' AND url = ? LIMIT 1",
+    )
+    .bind(account_id)
+    .bind(caldav_url)
+    .fetch_optional(pool)
+    .await
+    .map_err(save_error)?;
+
+    let (source_id, result) = if let Some(id) = existing {
+        let result = sqlx::query(
+            "UPDATE caldav_sources SET access_token_enc = ?, refresh_token_enc = ?, token_expires_at = ?
+             WHERE id = ? AND account_id = ? AND auth_type = 'oauth2' AND oauth2_provider = 'google' AND url = ?",
+        )
+        .bind(tokens.access_enc)
+        .bind(tokens.refresh_enc)
+        .bind(tokens.expires_at)
+        .bind(&id)
+        .bind(account_id)
+        .bind(caldav_url)
+        .execute(pool)
+        .await;
+        (id, result)
+    } else {
+        // The admin's lock only applies to first-time connections.
+        if let Some(response) = creation_blocked {
+            return Err(response);
+        }
+        let id = uuid::Uuid::new_v4().to_string();
+        let result = sqlx::query(
+            "INSERT INTO caldav_sources (id, account_id, name, url, username, auth_type, oauth2_provider, access_token_enc, refresh_token_enc, token_expires_at)
+             VALUES (?, ?, 'Google Calendar', ?, ?, 'oauth2', 'google', ?, ?, ?)",
+        )
+        .bind(&id)
+        .bind(account_id)
+        .bind(caldav_url)
+        .bind(google_email)
+        .bind(tokens.access_enc)
+        .bind(tokens.refresh_enc)
+        .bind(tokens.expires_at)
+        .execute(pool)
+        .await;
+        (id, result)
+    };
+
+    if result.map_err(save_error)?.rows_affected() != 1 {
+        return Err(save_error(sqlx::Error::RowNotFound));
+    }
+    tracing::info!(%account_id, %source_id, "Google Calendar source saved via OAuth2");
+    Ok(source_id)
 }
 
 // --- Calendars synced by a source (#324) ---

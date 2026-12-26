@@ -750,6 +750,7 @@ sources-heading = Źródła kalendarzy
 sources-add = Dodaj
 sources-last-sync = Ostatnia synchronizacja:
 sources-sync-failing = Synchronizacja nie działa od { $since } UTC: { $error }
+sources-sync-check-password = Serwer kalendarza odrzucił dane logowania. Wybierz „{ $edit }”, sprawdź nazwę użytkownika i zapisz aktualne hasło.
 sources-sync = Synchronizuj
 sources-full-resync = Pełna resynchronizacja
 sources-full-resync-title = Wyczyść pamięć podręczną i pobierz ponownie wszystkie wydarzenia z serwera
@@ -1369,6 +1370,7 @@ admin-logo-dark-help = Opcjonalne. Wyświetlane, gdy odwiedzający używa ciemne
 admin-logo-refused = Nie zapisano logo. Prześlij obraz PNG, JPEG, GIF lub WebP o rozmiarze maks. 2 MB.
 admin-favicon = Favicon
 admin-favicon-help = Wyświetlana na kartach przeglądarki i w zakładkach. Zalecane: kwadratowy PNG o rozmiarze co najmniej 32×32 piksele, maks. 512 KB. Bez niej wyświetlany jest krab calrs.
+admin-favicon-saved = Zapisano faviconę.
 admin-favicon-refused = Nie zapisano favicony. Prześlij obraz PNG, JPEG, GIF lub WebP o rozmiarze maks. 512 KB.
 admin-upload-save-failed = Nie udało się zapisać pliku w katalogu danych serwera. Szczegóły znajdziesz w logu serwera.
 

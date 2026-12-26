@@ -674,6 +674,7 @@ sources-heading = Fontes de agenda
 sources-add = Adicionar
 sources-last-sync = Última sincronização:
 sources-sync-failing = Sincronização falhando desde { $since } UTC: { $error }
+sources-sync-check-password = O servidor de calendário recusou suas credenciais. Selecione “{ $edit }”, confira seu nome de usuário e salve sua senha atual.
 sources-sync = Sincronizar
 sources-full-resync = Ressincronização completa
 sources-full-resync-title = Limpar o cache e baixar novamente todos os eventos do servidor
@@ -1277,6 +1278,7 @@ admin-logo-dark-help = Opcional. Aparece quando o visitante usa o tema escuro; s
 admin-logo-refused = O logotipo não foi salvo. Envie uma imagem PNG, JPEG, GIF ou WebP de no máximo 2 MB.
 admin-favicon = Favicon
 admin-favicon-help = Aparece nas abas do navegador e nos favoritos. Recomendado: um PNG quadrado de pelo menos 32×32 pixels, no máximo 512 KB. Sem um, aparece o caranguejo do calrs.
+admin-favicon-saved = Favicon salvo.
 admin-favicon-refused = O favicon não foi salvo. Envie uma imagem PNG, JPEG, GIF ou WebP de no máximo 512 KB.
 admin-upload-save-failed = Não foi possível gravar o arquivo no diretório de dados do servidor. O log do servidor tem os detalhes.
 

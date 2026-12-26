@@ -674,6 +674,7 @@ sources-heading = Kalenderquellen
 sources-add = Hinzufügen
 sources-last-sync = Letzte Synchronisierung:
 sources-sync-failing = Synchronisierung schlägt seit { $since } UTC fehl: { $error }
+sources-sync-check-password = Der Kalenderserver hat deine Anmeldedaten abgelehnt. Klicke auf „{ $edit }“, prüfe deinen Benutzernamen und speichere dein aktuelles Passwort.
 sources-sync = Synchronisieren
 sources-full-resync = Vollständige Neusynchronisierung
 sources-full-resync-title = Cache leeren und alle Termine erneut vom Server laden
@@ -1277,6 +1278,7 @@ admin-logo-dark-help = Optional. Wird angezeigt, wenn Besucher das dunkle Design
 admin-logo-refused = Das Logo wurde nicht gespeichert. Lade ein PNG-, JPEG-, GIF- oder WebP-Bild mit höchstens 2 MB hoch.
 admin-favicon = Favicon
 admin-favicon-help = Erscheint im Browser-Tab und in Lesezeichen. Empfohlen: ein quadratisches PNG ab 32×32 Pixel, max. 512 KB. Ohne eigenes Favicon erscheint die calrs-Krabbe.
+admin-favicon-saved = Dein Favicon wurde gespeichert.
 admin-favicon-refused = Das Favicon wurde nicht gespeichert. Lade ein PNG-, JPEG-, GIF- oder WebP-Bild mit höchstens 512 KB hoch.
 admin-upload-save-failed = Die Datei konnte nicht im Datenverzeichnis des Servers gespeichert werden. Details stehen im Server-Log.
 

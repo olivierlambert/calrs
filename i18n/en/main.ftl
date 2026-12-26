@@ -699,6 +699,7 @@ sources-heading = Calendar sources
 sources-add = Add
 sources-last-sync = Last sync:
 sources-sync-failing = Sync failing since { $since } UTC: { $error }
+sources-sync-check-password = The calendar server rejected your credentials. Choose { $edit }, check your username and save your current password.
 sources-sync = Sync
 sources-full-resync = Full resync
 sources-full-resync-title = Clear cache and re-fetch all events from server
@@ -1302,6 +1303,7 @@ admin-logo-dark-help = Optional. Shown when the visitor uses the dark theme; wit
 admin-logo-refused = The logo was not saved. Upload a PNG, JPEG, GIF or WebP image of at most 2 MB.
 admin-favicon = Favicon
 admin-favicon-help = Shown in browser tabs and bookmarks. Recommended: a square PNG of at least 32×32 pixels, max 512 KB. Without one, the calrs crab is shown.
+admin-favicon-saved = Favicon saved.
 admin-favicon-refused = The favicon was not saved. Upload a PNG, JPEG, GIF or WebP image of at most 512 KB.
 admin-upload-save-failed = The file could not be written to the server's data directory. The server log has the details.
 

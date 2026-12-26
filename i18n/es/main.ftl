@@ -677,6 +677,7 @@ sources-heading = Fuentes de calendario
 sources-add = Añadir
 sources-last-sync = Última sincronización:
 sources-sync-failing = La sincronización falla desde { $since } UTC: { $error }
+sources-sync-check-password = El servidor de calendario ha rechazado tus credenciales. Selecciona «{ $edit }», comprueba tu nombre de usuario y guarda tu contraseña actual.
 sources-sync = Sincronizar
 sources-full-resync = Resincronización completa
 sources-full-resync-title = Vaciar la caché y volver a descargar todos los eventos del servidor
@@ -1280,6 +1281,7 @@ admin-logo-dark-help = Opcional. Se muestra cuando el visitante usa el tema oscu
 admin-logo-refused = No se ha guardado el logotipo. Sube una imagen PNG, JPEG, GIF o WebP de 2 MB como máximo.
 admin-favicon = Favicon
 admin-favicon-help = Se muestra en las pestañas del navegador y en los marcadores. Recomendado: un PNG cuadrado de al menos 32×32 píxeles, máx. 512 KB. Si no hay ninguno, se muestra el cangrejo de calrs.
+admin-favicon-saved = Se ha guardado el favicon.
 admin-favicon-refused = No se ha guardado el favicon. Sube una imagen PNG, JPEG, GIF o WebP de 512 KB como máximo.
 admin-upload-save-failed = No se ha podido escribir el archivo en el directorio de datos del servidor. El registro del servidor tiene los detalles.
 
