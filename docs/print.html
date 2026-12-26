@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-7bae251f.js";
+            window.path_to_searchindex_js = "searchindex-79bdf6a9.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-43543355.js"></script>
@@ -1301,7 +1301,7 @@ Host email text and calendar attachments use the exact UTC endpoints for new row
 <p>When an event type has <strong>requires confirmation</strong> enabled:</p>
 <ol>
 <li>Guest submits booking → status is <code>pending</code></li>
-<li>The guest receives a pending email with the meeting time. It omits the submitted name, notes and answers, including when a reschedule needs approval again. The host still receives the full request. The invitation (<code>.ics</code>) follows approval.</li>
+<li>The guest receives a pending email with the meeting time. It omits the submitted name, notes and answers, including when a reschedule needs approval again. An automatic expiry notice also uses a neutral greeting and a bare recipient address. The host still receives the full request. The invitation (<code>.ics</code>) follows approval.</li>
 <li>Host receives an “approval request” email with <strong>Approve</strong> and <strong>Decline</strong> buttons</li>
 <li>Host can approve/decline in two ways:
 <ul>
@@ -1524,7 +1524,7 @@ everything.</p>
 <tr><td>Bookings page of the dashboard, the booking’s notes page</td><td>yes, folded under the booking</td></tr>
 <tr><td>Host emails: new booking, approval request and its reminder, booking confirmed, host reminder, reschedule request</td><td>yes, after the notes</td></tr>
 <tr><td>The event calrs writes to the host’s calendar (CalDAV, Exchange, Google, a watcher’s copy once claimed)</td><td>yes, except questions with <strong>Write the answer into the calendar event</strong> turned off, and except the one Google copy that lists the attendees (Google shows its description to all of them), as for the guest’s phone</td></tr>
-<tr><td>The guest’s confirmation page and confirmation email</td><td>yes, their own answers</td></tr>
+<tr><td>The guest’s initial booking page after submission and first confirmation email</td><td>yes, their own answers</td></tr>
 <tr><td>Guest receipts while awaiting approval, including reschedules</td><td>never</td></tr>
 <tr><td>Webhooks and the REST API</td><td>yes, see <a href="#webhooks">Webhooks</a> and <a href="#rest-api">REST API</a></td></tr>
 <tr><td>The emailed invitation (<code>.ics</code>), the “Add to calendar” file, additional attendees’ emails, reminders and cancellations to the guest, SMS, email subjects, shared resource calendars, logs</td><td>never</td></tr>
