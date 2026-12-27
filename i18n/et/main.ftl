@@ -1806,7 +1806,7 @@ troubleshoot-detail-unsupported-recurrence = { $calendar } (kordusreegel, mida c
 etf-pending-blocks-slot = Ootel taotlused blokeerivad aja
 etf-pending-blocks-slot-help = Kuni taotlus ootab sinu vastust, ei saa keegi teine seda aega broneerida, ei selles ega sinu teistes sündmuse tüüpides.
 etf-pending-expiry = Taotluste aegumine
-etf-pending-expiry-help = Vastuseta taotlus aegub kohtumise alguses ka siis, kui tähtaega pole määratud. Kui määrad tähtaja, lõpeb see varem, kui aega ei saa enam broneerida. Poole aja peal saad meeldetuletuse. Taotluse aegumisel palutakse külalisel valida muu aeg.
+etf-pending-expiry-help = Vastuseta taotlus aegub kohtumise alguses ka siis, kui tähtaega pole määratud. Kui määrad tähtaja, lõpeb see varem, kui aega ei saa enam broneerida. Meeldetuletuse saad poole aja peal ainult siis, kui oled määranud tähtaja. Taotluse aegumisel palutakse külalisel valida muu aeg.
 etf-pending-expiry-never = Kohtumise alguseni
 
 etf-pending-expiry-hours =

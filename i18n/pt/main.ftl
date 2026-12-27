@@ -1806,7 +1806,7 @@ troubleshoot-detail-unsupported-recurrence = { $calendar } (regra de repetição
 etf-pending-blocks-slot = Pedidos pendentes bloqueiam o horário
 etf-pending-blocks-slot-help = Enquanto um pedido aguarda sua resposta, ninguém mais pode agendar esse horário, nem neste nem nos seus outros tipos de evento.
 etf-pending-expiry = Expiração dos pedidos
-etf-pending-expiry-help = Pedidos sem resposta expiram no início da reunião, mesmo sem limite de tempo. Se você definir um prazo, ele será reduzido se o horário deixar de aceitar reservas antes. Você recebe um lembrete na metade do prazo. Quando o pedido expira, o convidado é orientado a escolher outro horário.
+etf-pending-expiry-help = Pedidos sem resposta expiram no início da reunião, mesmo sem limite de tempo. Se você definir um prazo, ele será reduzido se o horário deixar de aceitar reservas antes. Se você definir um prazo, receberá um lembrete na metade dele. Quando o pedido expira, o convidado é orientado a escolher outro horário.
 etf-pending-expiry-never = Até o início da reunião
 
 etf-pending-expiry-hours =
