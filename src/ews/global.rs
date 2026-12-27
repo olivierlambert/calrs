@@ -422,12 +422,14 @@ pub async fn provision_managed_ews_source_for_user(
             "managed EWS source taken over: the identity provider verified this owner, the previous holder was only confirmed by an admin"
         );
     }
+    if let Some(existing) = touched.as_deref().filter(|existing| *existing != id) {
+        clear_mailbox(&mut tx, existing).await?;
+    }
     tx.commit().await?;
 
     match touched {
         Some(existing) if existing != id => {
             tracing::info!(user_id = %user_id, source_id = %existing, "managed EWS source now impersonates the user's new address");
-            forget_mailbox_held(pool, &existing).await?;
             Ok(Provisioned::Updated)
         }
         None => {
@@ -652,8 +654,8 @@ pub async fn after_oidc_login(pool: &SqlitePool, cfg: Option<&EwsGlobalConfig>, 
 /// Point every managed source at the mailbox its user's address maps to
 /// under `domain_override`, after the admin changed it. A source whose user
 /// is not trusted, whose address names no mailbox, or whose new mailbox is
-/// already another user's, is removed. What a source cached is dropped by
-/// the caller ([`forget_mailbox`]).
+/// already another user's, is removed. A change of mailbox also clears
+/// its cached calendars in the same transaction.
 pub async fn retarget_managed_sources(
     pool: &SqlitePool,
     domain_override: Option<&DomainOverride>,
@@ -723,9 +725,10 @@ pub async fn retarget_managed_sources(
             .execute(&mut *tx)
             .await;
         match moved {
-            Ok(_) => {
+            Ok(result) => {
+                anyhow::ensure!(result.rows_affected() == 1, "mailbox change was not saved");
+                lost += clear_mailbox(&mut tx, &id).await?;
                 tx.commit().await?;
-                lost += forget_mailbox_held(pool, &id).await?;
             }
             Err(sqlx::Error::Database(e)) if e.is_unique_violation() => {
                 tx.rollback().await?;
@@ -814,37 +817,44 @@ pub async fn remove_all_managed_sources(pool: &SqlitePool) -> Result<u64> {
 pub async fn forget_mailbox(pool: &SqlitePool, source_id: &str) -> Result<u64> {
     let lock = mailbox_lock(source_id);
     let _guard = lock.lock().await;
-    forget_mailbox_held(pool, source_id).await
+    let mut tx = pool.begin().await?;
+    let lost = clear_mailbox(&mut tx, source_id).await?;
+    tx.commit().await?;
+    Ok(lost)
 }
 
-/// [`forget_mailbox`] for a caller already holding the source's
-/// [`mailbox_lock`].
-async fn forget_mailbox_held(pool: &SqlitePool, source_id: &str) -> Result<u64> {
+/// Clear the old mailbox in the same transaction as a source edit.
+/// The caller holds the mailbox lock.
+pub(crate) async fn clear_mailbox(
+    conn: &mut sqlx::SqliteConnection,
+    source_id: &str,
+) -> Result<u64> {
     let event_types: Vec<String> = sqlx::query_scalar(
         "SELECT DISTINCT etc.event_type_id FROM event_type_calendars etc \
          JOIN calendars c ON c.id = etc.calendar_id WHERE c.source_id = ?",
     )
     .bind(source_id)
-    .fetch_all(pool)
+    .fetch_all(&mut *conn)
     .await?;
     if !event_types.is_empty() {
         tracing::warn!(
             source_id = %source_id,
             event_types = ?event_types,
-            "managed EWS source reads another mailbox: these event types lost their calendar selection"
+            "EWS mailbox change clears these event types’ calendar selections"
         );
     }
     sqlx::query("DELETE FROM calendars WHERE source_id = ?")
         .bind(source_id)
-        .execute(pool)
+        .execute(&mut *conn)
         .await?;
-    sqlx::query(
+    let reset = sqlx::query(
         "UPDATE caldav_sources SET write_calendar_href = NULL, last_synced = NULL, \
              last_full_sync = NULL WHERE id = ?",
     )
     .bind(source_id)
-    .execute(pool)
+    .execute(&mut *conn)
     .await?;
+    anyhow::ensure!(reset.rows_affected() == 1, "mailbox reset was not saved");
     Ok(event_types.len() as u64)
 }
 

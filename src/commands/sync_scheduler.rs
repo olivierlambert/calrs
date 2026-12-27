@@ -221,7 +221,9 @@ pub struct Scheduler {
     sync_fn: SyncFn,
     tasks: JoinSet<Attempt>,
     running: HashMap<tokio::task::Id, Running>,
-    busy_origins: HashSet<String>,
+    /// Origin to the tick that started its running sync.
+    busy_origins: HashMap<String, u64>,
+    synced_origins: HashSet<String>,
     running_sources: HashSet<String>,
     queue: VecDeque<DueSource>,
     /// Syncs the current tick may still start.
@@ -245,7 +247,8 @@ impl Scheduler {
             sync_fn,
             tasks: JoinSet::new(),
             running: HashMap::new(),
-            busy_origins: HashSet::new(),
+            busy_origins: HashMap::new(),
+            synced_origins: HashSet::new(),
             running_sources: HashSet::new(),
             queue: VecDeque::new(),
             left: 0,
@@ -265,6 +268,7 @@ impl Scheduler {
         self.left = quota;
         self.tick += 1;
         self.report = TickReport::default();
+        self.synced_origins.clear();
         self.dispatch();
     }
 
@@ -273,21 +277,39 @@ impl Scheduler {
         self.tasks.len()
     }
 
-    /// Fill the free slots with the first due sources whose server is free
-    /// and that are not running already, so a busy or slow server never
-    /// keeps the others waiting.
+    /// Give each free server a first turn. Before giving it another, leave
+    /// one start for each server with a higher-priority source waiting on
+    /// its sync from this tick. Otherwise the fastest server can take the
+    /// last start every minute (#440). A sync still running next tick no
+    /// longer reserves anything.
     fn dispatch(&mut self) {
         while self.tasks.len() < self.cfg.concurrency.max(1) && self.left > 0 {
+            let mut reserved = HashSet::new();
             let Some(next) = self.queue.iter().position(|s| {
-                !self.busy_origins.contains(&s.origin) && !self.running_sources.contains(&s.id)
+                if self.running_sources.contains(&s.id) {
+                    return false;
+                }
+                if let Some(&tick) = self.busy_origins.get(&s.origin) {
+                    if tick == self.tick {
+                        reserved.insert(&s.origin);
+                    }
+                    return false;
+                }
+                true
             }) else {
                 break;
             };
+            // Do not skip past a free high-priority candidate to launch a
+            // lower-priority source on a third server instead.
+            if reserved.len() >= self.left && self.synced_origins.contains(&self.queue[next].origin)
+            {
+                break;
+            }
             let Some(source) = self.queue.remove(next) else {
                 break;
             };
             self.left -= 1;
-            self.busy_origins.insert(source.origin.clone());
+            self.busy_origins.insert(source.origin.clone(), self.tick);
             self.running_sources.insert(source.id.clone());
             let running = Running {
                 source_id: source.id.clone(),
@@ -324,7 +346,12 @@ impl Scheduler {
             self.running_sources.remove(&done.source_id);
             let this_tick = done.tick == self.tick;
             match joined {
-                Ok((_, Attempt::Synced)) => self.report.synced.push(done.source_id),
+                Ok((_, Attempt::Synced)) => {
+                    if this_tick {
+                        self.synced_origins.insert(done.origin);
+                    }
+                    self.report.synced.push(done.source_id);
+                }
                 Ok((_, Attempt::TimedOut)) => self.report.timed_out += 1,
                 Ok((_, outcome)) => {
                     if outcome == Attempt::Busy {

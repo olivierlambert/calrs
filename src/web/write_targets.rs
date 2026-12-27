@@ -692,17 +692,18 @@ pub(super) async fn was_written(pool: &SqlitePool, booking_uid: &str) -> bool {
 
 // --- Choosing a destination ---
 
-/// Whether `user_id` hosts bookings of event type `event_type_id`: its owner
-/// for a personal one, a member of its team for a team one. Only a host has
-/// a calendar the event type's bookings can be written to.
-pub(super) async fn hosts_event_type(
-    pool: &SqlitePool,
+/// Read the host's choice in the same transaction that will change it.
+/// A missing row means the user does not host this event type. A NULL
+/// calendar means the host uses the source setting.
+async fn hosted_destination(
+    conn: &mut sqlx::SqliteConnection,
     user_id: &str,
     event_type_id: &str,
-) -> bool {
-    sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(*) FROM event_types et
+) -> Result<Option<Option<String>>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT t.calendar_id FROM event_types et
          LEFT JOIN accounts a ON a.id = et.account_id
+         LEFT JOIN event_type_write_targets t ON t.event_type_id = et.id AND t.user_id = ?
          WHERE et.id = ? AND (
              (et.team_id IS NULL AND a.user_id = ?) OR
              (et.team_id IS NOT NULL AND EXISTS (
@@ -710,13 +711,12 @@ pub(super) async fn hosts_event_type(
              ))
          )",
     )
+    .bind(user_id)
     .bind(event_type_id)
     .bind(user_id)
     .bind(user_id)
-    .fetch_one(pool)
+    .fetch_optional(conn)
     .await
-    .unwrap_or(0)
-        > 0
 }
 
 /// The calendars `user_id` can choose from: every writable calendar of
@@ -755,8 +755,18 @@ pub(super) async fn is_destination_choice(
     user_id: &str,
     calendar_id: &str,
 ) -> bool {
+    check_destination_choice(pool, user_id, calendar_id)
+        .await
+        .unwrap_or(false)
+}
+
+async fn check_destination_choice<'e>(
+    db: impl sqlx::Executor<'e, Database = sqlx::Sqlite>,
+    user_id: &str,
+    calendar_id: &str,
+) -> Result<bool, sqlx::Error> {
     if calendar_id.is_empty() {
-        return true;
+        return Ok(true);
     }
     sqlx::query_scalar::<_, i64>(&format!(
         "SELECT COUNT(*) FROM calendars c
@@ -767,10 +777,9 @@ pub(super) async fn is_destination_choice(
     ))
     .bind(calendar_id)
     .bind(user_id)
-    .fetch_one(pool)
+    .fetch_one(db)
     .await
-    .unwrap_or(0)
-        > 0
+    .map(|count| count > 0)
 }
 
 /// The calendar `user_id` chose for an event type, as stored.
@@ -798,44 +807,63 @@ pub(super) async fn set_destination(
     event_type_id: &str,
     calendar_id: &str,
 ) -> Result<(), ()> {
-    let calendar_id = calendar_id.trim();
-    if !hosts_event_type(pool, user_id, event_type_id).await {
-        return Err(());
+    match set_destinations(pool, user_id, &[(event_type_id, calendar_id)]).await {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(()),
+        Err(error) => {
+            tracing::error!(%user_id, %event_type_id, %error, "could not save write destination");
+            Err(())
+        }
     }
-    if stored_destination(pool, event_type_id, user_id)
-        .await
-        .as_deref()
-        == Some(calendar_id)
-    {
-        // Posted back unchanged: kept as it is, even when its source is
-        // disabled for now (it then shows as unavailable).
-        return Ok(());
+}
+
+/// Save a whole form atomically. An invalid choice returns false. A database
+/// failure, including a refused write that affected no rows, is an error.
+pub(super) async fn set_destinations(
+    pool: &SqlitePool,
+    user_id: &str,
+    choices: &[(&str, &str)],
+) -> Result<bool, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    for &(event_type_id, calendar_id) in choices {
+        let calendar_id = calendar_id.trim();
+        let Some(stored) = hosted_destination(&mut tx, user_id, event_type_id).await? else {
+            return Ok(false);
+        };
+        // Keep unchanged choices, including disabled sources and any recorded
+        // refusal. An empty field with no previous choice is also a no-op.
+        if stored.as_deref().unwrap_or_default() == calendar_id {
+            continue;
+        }
+        let result = if calendar_id.is_empty() {
+            sqlx::query(
+                "DELETE FROM event_type_write_targets WHERE event_type_id = ? AND user_id = ?",
+            )
+            .bind(event_type_id)
+            .bind(user_id)
+            .execute(&mut *tx)
+            .await?
+        } else {
+            if !check_destination_choice(&mut *tx, user_id, calendar_id).await? {
+                return Ok(false);
+            }
+            sqlx::query(
+                "INSERT INTO event_type_write_targets (event_type_id, user_id, calendar_id) VALUES (?, ?, ?)
+                 ON CONFLICT(event_type_id, user_id) DO UPDATE SET calendar_id = excluded.calendar_id,
+                     last_refused_at = NULL, last_refused_error = NULL",
+            )
+            .bind(event_type_id)
+            .bind(user_id)
+            .bind(calendar_id)
+            .execute(&mut *tx)
+            .await?
+        };
+        if result.rows_affected() != 1 {
+            return Err(sqlx::Error::RowNotFound);
+        }
     }
-    if calendar_id.is_empty() {
-        let _ = sqlx::query(
-            "DELETE FROM event_type_write_targets WHERE event_type_id = ? AND user_id = ?",
-        )
-        .bind(event_type_id)
-        .bind(user_id)
-        .execute(pool)
-        .await;
-        return Ok(());
-    }
-    if !is_destination_choice(pool, user_id, calendar_id).await {
-        return Err(());
-    }
-    let _ = sqlx::query(
-        "INSERT INTO event_type_write_targets (event_type_id, user_id, calendar_id) VALUES (?, ?, ?)
-         ON CONFLICT(event_type_id, user_id) DO UPDATE SET calendar_id = excluded.calendar_id,
-             last_refused_at = NULL, last_refused_error = NULL",
-    )
-    .bind(event_type_id)
-    .bind(user_id)
-    .bind(calendar_id)
-    .execute(pool)
-    .await;
-    tracing::info!(user_id = %user_id, event_type_id = %event_type_id, calendar_id = %calendar_id, "write destination chosen");
-    Ok(())
+    tx.commit().await?;
+    Ok(true)
 }
 
 /// Whether a posted destination may be saved: a calendar the user may

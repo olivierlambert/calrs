@@ -396,8 +396,8 @@ async fn only_team_members_choose_for_a_team_event_type() {
     let member = insert_role_user(&pool, "member@dest.test", "user").await;
     let outsider = insert_role_user(&pool, "outsider@dest.test", "user").await;
     let (_, et_id) = insert_team_with_et(&pool, "crew", "call", &[(&member, "member")]).await;
-    assert!(hosts_event_type(&pool, &member, &et_id).await);
-    assert!(!hosts_event_type(&pool, &outsider, &et_id).await);
+    assert!(set_destination(&pool, &member, &et_id, "").await.is_ok());
+    assert!(set_destination(&pool, &outsider, &et_id, "").await.is_err());
 }
 
 /// The Meet event of a Google Meet booking is created on the chosen Google
@@ -573,6 +573,95 @@ async fn the_sources_page_saves_a_destination_per_event_type() {
                 .unwrap()
         ]
     );
+}
+
+/// A failed write must also roll back changes made for earlier event types.
+/// A trigger can refuse a row either with an error or with zero rows affected.
+#[tokio::test]
+async fn the_sources_page_rolls_back_a_failed_destination_batch() {
+    let (app, pool, session, first) = setup_test_app_with(1).await;
+    let host: String = sqlx::query_scalar("SELECT id FROM users WHERE email = 'test@example.com'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let second = insert_personal_et(&pool, &host, "second").await;
+    let source = seed_write_source(&pool, &host, "http://127.0.0.1:9/dav/").await;
+    let old = insert_calendar(&pool, &source, "/dav/old/", "Old").await;
+    let new = insert_calendar(&pool, &source, "/dav/new/", "New").await;
+    choose(&pool, &first, &host, &old).await;
+    let csrf = "csrf-dest-batch";
+    for (operation, reference, choice) in [
+        ("INSERT", "NEW", new.as_str()),
+        ("UPDATE", "NEW", new.as_str()),
+        ("DELETE", "OLD", ""),
+    ] {
+        if operation == "UPDATE" {
+            choose(&pool, &second, &host, &old).await;
+        }
+        for refusal in ["RAISE(ABORT, 'private database detail')", "RAISE(IGNORE)"] {
+            sqlx::query(&format!(
+                "CREATE TRIGGER refuse_destination BEFORE {operation} ON event_type_write_targets
+                 WHEN {reference}.event_type_id = '{second}' BEGIN SELECT {refusal}; END"
+            ))
+            .execute(&pool)
+            .await
+            .unwrap();
+            let response = app
+                .clone()
+                .oneshot(post_form(
+                    "/dashboard/sources/destinations",
+                    &session,
+                    csrf,
+                    &format!("_csrf={csrf}&et_{first}={new}&et_{second}={choice}"),
+                ))
+                .await
+                .unwrap();
+            assert_eq!(response.status(), 500, "{operation} {refusal}");
+            assert!(!body_string(response)
+                .await
+                .contains("private database detail"));
+            assert_eq!(
+                stored_destination(&pool, &first, &host).await,
+                Some(old.clone())
+            );
+            let expected = (operation != "INSERT").then(|| old.clone());
+            assert_eq!(stored_destination(&pool, &second, &host).await, expected);
+            sqlx::query("DROP TRIGGER refuse_destination")
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+    }
+}
+
+#[tokio::test]
+async fn the_sources_page_clears_a_destination_even_when_another_is_already_empty() {
+    let (app, pool, session, first) = setup_test_app_with(1).await;
+    let host: String = sqlx::query_scalar("SELECT id FROM users WHERE email = 'test@example.com'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let second = insert_personal_et(&pool, &host, "second").await;
+    let source = seed_write_source(&pool, &host, "http://127.0.0.1:9/dav/").await;
+    let cal = insert_calendar(&pool, &source, "/dav/old/", "Old").await;
+    choose(&pool, &first, &host, &cal).await;
+    let csrf = "csrf-dest-clear";
+    let response = app
+        .oneshot(post_form(
+            "/dashboard/sources/destinations",
+            &session,
+            csrf,
+            &format!("_csrf={csrf}&et_{first}=&et_{second}="),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 303);
+    assert_eq!(
+        response.headers()["location"],
+        "/dashboard/sources?destinations=saved#destinations"
+    );
+    assert_eq!(stored_destination(&pool, &first, &host).await, None);
+    assert_eq!(stored_destination(&pool, &second, &host).await, None);
 }
 
 /// A foreign calendar or event type refuses the whole save; a missing CSRF

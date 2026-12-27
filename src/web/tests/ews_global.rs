@@ -466,6 +466,53 @@ async fn provisioning_again_follows_a_changed_address() {
     assert_eq!(mailbox.as_deref(), Some("alice.smith@example.com"));
 }
 
+#[tokio::test]
+async fn managed_mailbox_change_rolls_back_if_calendar_cleanup_fails() {
+    let (_, pool, _, user_id, _) = setup_with_global(false, true).await;
+    let sid = provision(&pool, &user_id, "alice@example.com").await;
+    sqlx::query("INSERT INTO calendars(id, source_id, href) VALUES ('old', ?, '/old/')")
+        .bind(&sid)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "CREATE TRIGGER refuse_cleanup BEFORE UPDATE OF write_calendar_href ON caldav_sources
+                 BEGIN SELECT RAISE(ABORT, 'refused'); END",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE users SET email='alice.smith@example.com' WHERE id=?")
+        .bind(&user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let cfg = crate::ews::global::load_ews_global_config(&pool, &[0; 32])
+        .await
+        .unwrap();
+    for retarget in [true, false] {
+        if retarget {
+            assert!(crate::ews::global::retarget_managed_sources(&pool, None)
+                .await
+                .is_err());
+        } else {
+            assert!(crate::ews::global::provision_managed_ews_source_for_user(
+                &pool, &cfg, &user_id
+            )
+            .await
+            .is_err());
+        }
+        let (_, mailbox) = managed_source_of(&pool, &user_id).await.unwrap();
+        assert_eq!(mailbox.as_deref(), Some("alice@example.com"));
+        let old: String = sqlx::query_scalar("SELECT href FROM calendars WHERE source_id=?")
+            .bind(&sid)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(old, "/old/");
+    }
+}
+
 /// With global Exchange switched off, a managed source has nothing to reach:
 /// its sync is skipped, not recorded as a failure that would email the user.
 #[tokio::test]

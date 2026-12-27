@@ -2,6 +2,8 @@
 
 use super::*;
 
+mod persistence;
+
 async fn save_test_google_source(
     pool: &SqlitePool,
     account_id: &str,
@@ -177,6 +179,107 @@ async fn edit_source_form_renders_prefilled() {
     assert!(
         body.contains("Leave blank to keep existing"),
         "password placeholder"
+    );
+    assert!(body.contains(r#"value="caldav" selected"#));
+    assert!(body.contains(r#"data-backend="caldav" selected>Other"#));
+    assert!(!body.contains(r#"data-backend="ews""#));
+}
+
+async fn seed_ews_source(pool: &SqlitePool) -> String {
+    let id = seed_source(pool, "My Exchange", "old-pw").await;
+    sqlx::query("UPDATE caldav_sources SET provider_type='ews', url='https://mail.example.org/EWS/Exchange.asmx' WHERE id=?")
+        .bind(&id)
+        .execute(pool)
+        .await
+        .unwrap();
+    format!("/dashboard/sources/{id}/edit")
+}
+
+fn assert_ews_edit_form(html: &str) {
+    let (_, backend) = html.split_once(r#"<select id="provider_type""#).unwrap();
+    assert!(backend.split_once('>').unwrap().0.contains("disabled"));
+    assert!(html.contains(r#"value="ews" selected"#));
+    assert!(html.contains(r#"id="url-label">EWS endpoint URL</label>"#));
+    assert!(html.contains(r#"data-backend="ews" selected>Microsoft Exchange"#));
+    assert!(!html.contains(r#"data-backend="caldav""#));
+    assert!(!html.contains("old-pw"));
+}
+
+#[tokio::test]
+async fn edit_ews_source_keeps_the_backend_and_preset_on_errors() {
+    let (app, pool, session, _) = setup_test_app().await;
+    let path = seed_ews_source(&pool).await;
+    let page = body_string(
+        app.clone()
+            .oneshot(get_authed(&path, &session))
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_ews_edit_form(&page);
+    assert!(page.contains("mail.example.org"));
+    // Older edit pages submitted the CalDAV "other" preset even for EWS.
+    for url in ["", "ftp://192.0.2.10/bad"] {
+        let body = format!("_csrf=edit&provider_type=caldav&provider=other&name=Edited&url={url}&username=alice&password=&no_test=on");
+        let response = app
+            .clone()
+            .oneshot(post_form(&path, &session, "edit", &body))
+            .await
+            .unwrap();
+        let html = body_string(response).await;
+        assert_ews_edit_form(&html);
+        assert!(html.contains(r#"role="alert""#));
+        assert!(html.contains(r#"value="Edited""#));
+    }
+}
+
+/// Only an EWS GetFolder probe succeeds. A CalDAV OPTIONS probe fails.
+#[tokio::test]
+async fn edit_ews_source_checks_the_stored_protocol_before_saving() {
+    let _lock = crate::test_support::ENV_LOCK.lock().await;
+    let _env = crate::test_support::EnvGuard::new();
+    std::env::set_var("CALRS_ALLOW_PRIVATE_HOSTS", "127.0.0.1");
+    let (app, pool, session, _) = setup_test_app().await;
+    let path = seed_ews_source(&pool).await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let exchange = Router::new().route("/EWS/Exchange.asmx", axum::routing::post(|body: String| async move {
+        assert!(body.contains("<m:GetFolder>"));
+        format!(r#"<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" xmlns:m="{}">
+            <s:Body><m:GetFolderResponse><m:ResponseMessages>
+            <m:GetFolderResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode>
+            <m:Folders/></m:GetFolderResponseMessage></m:ResponseMessages></m:GetFolderResponse></s:Body>
+            </s:Envelope>"#, crate::ews::soap::NS_MESSAGES)
+    }));
+    let server = tokio::spawn(async move { axum::serve(listener, exchange).await.unwrap() });
+    for endpoint in ["/EWS/Exchange.asmx", "/missing"] {
+        let body = format!("_csrf=edit&provider_type=caldav&provider=other&name=Updated&url={base}{endpoint}&username=olduser&password=");
+        let response = app
+            .clone()
+            .oneshot(post_form(&path, &session, "edit", &body))
+            .await
+            .unwrap();
+        if endpoint == "/missing" {
+            let html = body_string(response).await;
+            assert!(html.contains("Connection failed"));
+            assert_ews_edit_form(&html);
+        } else {
+            assert!(response.status().is_redirection());
+        }
+    }
+    server.abort();
+    let row: (String, String, String) =
+        sqlx::query_as("SELECT name,provider_type,url FROM caldav_sources")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        row,
+        (
+            "Updated".into(),
+            "ews".into(),
+            format!("{base}/EWS/Exchange.asmx")
+        )
     );
 }
 
