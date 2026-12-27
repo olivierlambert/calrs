@@ -609,7 +609,7 @@ bookings-empty = Aún no hay reservas próximas.<br>Comparte tus { $link } para 
 bookings-empty-link-label = enlaces de tipos de evento
 bookings-search-placeholder = Buscar invitados, correos o reuniones
 bookings-recent = Últimos 30 días
-bookings-cancelled = Canceladas y rechazadas
+bookings-cancelled = Canceladas, rechazadas y caducadas
 
 # Host notes on a booking (templates/booking_notes.html, bookings page, overview, host emails)
 
@@ -1520,7 +1520,7 @@ admin-sev-stale = Atrasado
 admin-fig-title = Cifras clave
 admin-chart-week-short = Sem. { $week }
 admin-chart-now = ahora
-admin-chart-ended-key = Canceladas o rechazadas, contadas bajo cada semana
+admin-chart-ended-key = Canceladas, rechazadas o caducadas, contadas bajo cada semana
 admin-pct = { $value } %
 admin-att-review = Revisar
 admin-att-smtp-error = La configuración SMTP del entorno no es válida: no se envía ningún correo.
@@ -1557,6 +1557,7 @@ admin-status-title = Reservas por estado
 admin-status-empty = Todavía no hay reservas.
 admin-st-cancelled = Canceladas
 admin-st-declined = Rechazadas
+admin-st-expired = Caducada — Sin respuesta
 admin-svc-title = Servicios
 admin-svc-email = Correo (SMTP)
 admin-svc-sms = SMS
@@ -1808,8 +1809,8 @@ troubleshoot-detail-unsupported-recurrence = { $calendar } (regla de repetición
 etf-pending-blocks-slot = Las solicitudes pendientes bloquean el hueco
 etf-pending-blocks-slot-help = Mientras una solicitud espera tu respuesta, nadie más puede reservar esa hora, ni en este tipo de evento ni en los demás.
 etf-pending-expiry = Caducidad de las solicitudes
-etf-pending-expiry-help = Una solicitud que no hayas respondido para entonces se rechaza automáticamente y se pide al invitado que elija otra hora. Termina antes si la reunión está demasiado cerca para que otra persona reserve ese hueco. Recibes un recordatorio a mitad de plazo.
-etf-pending-expiry-never = Nunca
+etf-pending-expiry-help = Las solicitudes sin respuesta caducan al inicio de la reunión, incluso sin límite de tiempo. Si fijas un plazo, se acorta si el horario deja de estar disponible para reservas antes. Recibes un recordatorio a mitad del plazo. Cuando la solicitud caduca, se pide al invitado que elija otro horario.
+etf-pending-expiry-never = Hasta el inicio de la reunión
 
 etf-pending-expiry-hours =
     { $hours ->
