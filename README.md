@@ -129,6 +129,9 @@ For a fresh, single-user instance:
 calrs user create --email alice@example.com --name Alice --admin
 calrs source add --url https://nextcloud.example.com/remote.php/dav \
   --username alice --name 'My Calendar'
+# Replace SOURCE_ID and CALENDAR_ID with the IDs printed by the preceding commands.
+calrs source calendars SOURCE_ID --discover
+calrs source calendars SOURCE_ID --enable CALENDAR_ID
 calrs sync
 calrs event-type create --title '30-minute intro call' --slug intro --duration 30
 calrs event-type slots intro

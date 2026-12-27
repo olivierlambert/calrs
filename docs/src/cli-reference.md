@@ -30,7 +30,8 @@ calrs source update <ID> [--name <NAME>] [--url <URL>] [--username <USERNAME>]
 
 calrs source add-google [--name <NAME>]  Google OAuth browser flow
 
-calrs source calendars <ID> [--enable <CALENDAR>] [--disable <CALENDAR>]
+calrs source calendars <ID> [--discover] [--enable <CALENDAR>] [--disable <CALENDAR>]
+                            [--sync-new <true|false>]
     # Repeat enable/disable as needed; match ID prefix, href or display name
 
 calrs source list
@@ -41,6 +42,8 @@ calrs source remove <ID>  Remove a source and all its data (ID prefix match)
 ```
 
 An ID prefix that matches several sources is refused: give more of the ID.
+
+A new source lists calendars with sync off. Use `--discover` on CalDAV sources to refresh the list without fetching events, or run `calrs sync` to discover calendars for all sources. Enable the calendars you want, then run `calrs sync` to fetch their events. Use `--sync-new true` to automatically sync calendars discovered later. Existing calendars keep their settings. Managed Exchange sources always sync newly discovered folders.
 
 Passwords are read from the terminal with echo off. Scripts (Ansible, CI) pipe them on stdin with `--password-stdin` instead, the same flag `docker login` uses; one trailing newline is dropped. Without a terminal and without the flag the command fails rather than store an empty password.
 
