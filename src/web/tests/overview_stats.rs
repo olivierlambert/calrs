@@ -1616,3 +1616,88 @@ async fn calendar_busy_reads_events_stored_a_day_ahead_in_another_timezone() {
         vec![(dt(2026, 12, 15, 23, 30), dt(2026, 12, 16, 0, 0))]
     );
 }
+
+#[test]
+fn pending_decision_crosses_the_repeated_hour_in_paris() {
+    // At 02:45 CEST there are 30 minutes until 02:15 CET.
+    let now = dt(2026, 10, 25, 0, 45)
+        .and_utc()
+        .with_timezone(&chrono_tz::Europe::Paris);
+    let deadline = dt(2026, 10, 25, 1, 15);
+    let render = |until| {
+        ov::pending_row(
+            "fr",
+            deadline,
+            dt(2026, 10, 25, 2, 45),
+            until,
+            Some(now.naive_utc()),
+            now,
+        )
+    };
+    let row = render(deadline).unwrap();
+    assert_eq!(row.get_attr("remaining").unwrap().as_str(), Some("30 min"));
+    assert!(row
+        .get_attr("received")
+        .unwrap()
+        .to_string()
+        .ends_with("02:45"));
+    assert!(row
+        .get_attr("day_time")
+        .unwrap()
+        .to_string()
+        .ends_with("02:15"));
+    assert!(!row.get_attr("earlier").unwrap().is_true());
+    assert!(render(now.naive_utc()).is_none());
+    assert!(render(now.naive_utc() - Duration::seconds(1)).is_none());
+}
+
+#[tokio::test]
+async fn pending_decisions_put_the_first_deadline_before_the_first_meeting() {
+    let (app, pool, session, et) = setup_test_app().await;
+    let now = Utc::now();
+    for (name, days) in [("FirstMeeting", 2), ("FirstDeadline", 3), ("TooLate", 4)] {
+        insert_stat_booking(
+            &pool,
+            &et,
+            name,
+            now + Duration::days(days),
+            "pending",
+            None,
+            None,
+        )
+        .await;
+    }
+    sqlx::query("UPDATE bookings SET pending_received_at = '2025-01-02 07:30:00',
+          pending_expires_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', CASE guest_name WHEN 'TooLate' THEN '-1 minute' ELSE '+1 hour' END)
+          WHERE guest_name != 'FirstMeeting'").execute(&pool).await.unwrap();
+    sqlx::query("UPDATE users SET timezone = 'Europe/Paris'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let page = body_string(
+        app.oneshot(get_authed("/dashboard", &session))
+            .await
+            .unwrap(),
+    )
+    .await;
+    let queue = page
+        .split_once("id=\"ov-pending\"")
+        .unwrap()
+        .1
+        .split_once("</section>")
+        .unwrap()
+        .0;
+    assert!(queue.find("FirstDeadline").unwrap() < queue.find("FirstMeeting").unwrap());
+    assert!(!queue.contains("TooLate"));
+    for label in [
+        "Received",
+        "08:30",
+        "Expires",
+        "Time to decide",
+        "Until meeting start",
+        "<strong>Urgent",
+        "role=\"timer\"",
+    ] {
+        assert!(queue.contains(label), "missing {label}");
+    }
+}

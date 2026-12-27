@@ -798,6 +798,17 @@ async fn approved_then_rescheduled_request_is_not_expired_by_the_old_deadline() 
     assert_eq!(response.status(), 200);
     assert_eq!(booking_status(&pool, &id).await, "pending");
 
+    let received: String =
+        sqlx::query_scalar("SELECT pending_received_at FROM bookings WHERE id = ?")
+            .bind(&id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(
+        crate::booking_time::naive(&received).unwrap()
+            > (Utc::now() - Duration::minutes(1)).naive_utc()
+    );
+
     let sweep = sweep_pending_requests(&pool, &[0u8; 32], Utc::now() + Duration::minutes(11)).await;
     assert_eq!(sweep.expired, 0);
     assert_eq!(booking_status(&pool, &id).await, "pending");

@@ -339,17 +339,6 @@ fn capitalize(s: &str) -> String {
     }
 }
 
-/// "Today", "Tomorrow", else "Thu 12": a day relative to today.
-fn relative_day(lang: &str, date: NaiveDate, today: NaiveDate) -> String {
-    if date == today {
-        t(lang, "overview-agenda-today")
-    } else if date == today + Duration::days(1) {
-        t(lang, "overview-agenda-tomorrow")
-    } else {
-        format!("{} {}", weekday_short(lang, date.weekday()), date.day())
-    }
-}
-
 /// ISO week number of the week starting `start` (any week start: the
 /// middle of the week always falls in the right ISO week).
 fn iso_week(start: NaiveDate) -> u32 {
@@ -1609,38 +1598,38 @@ pub(super) async fn agenda(
     items.into_iter().take(AGENDA_LEN).map(|(_, v)| v).collect()
 }
 
-/// A pending request as a timetable row: when, until, and when it expires
-/// (red under a day). Rows sort by expiry, then start.
+/// Compare instants in UTC, including during a repeated local hour. A
+/// deadline can pass between the dashboard query and rendering the row.
 pub(super) fn pending_row(
     lang: &str,
-    start: NaiveDateTime,
-    end: NaiveDateTime,
-    expires: Option<NaiveDateTime>,
-    now: NaiveDateTime,
-) -> minijinja::Value {
-    let today = now.date();
-    let mut args = fluent_bundle::FluentArgs::new();
-    args.set("time", time_label(end));
-    let until = crate::i18n::translate(lang, "overview-until", Some(&args));
-    let expiry = expires.map(|x| {
-        let when = if x.date() == today {
-            time_label(x)
-        } else {
-            format!(
-                "{} {} {}",
-                weekday_short(lang, x.date().weekday()),
-                x.date().day(),
-                time_label(x)
-            )
-        };
-        let mut args = fluent_bundle::FluentArgs::new();
-        args.set("when", when);
-        crate::i18n::translate(lang, "overview-expires", Some(&args))
-    });
-    context! {
-        day_time => format!("{} {}", relative_day(lang, start.date(), today), time_label(start)),
-        until => until,
-        expires => expiry,
-        expires_soon => expires.is_some_and(|x| x - now < Duration::hours(24)),
+    start_utc: NaiveDateTime,
+    end_local: NaiveDateTime,
+    deadline_utc: NaiveDateTime,
+    received_utc: Option<NaiveDateTime>,
+    now: chrono::DateTime<Tz>,
+) -> Option<minijinja::Value> {
+    let remaining_ms = (deadline_utc - now.naive_utc()).num_milliseconds();
+    if remaining_ms <= 0 {
+        return None;
     }
+    let local_stamp = |utc: NaiveDateTime| {
+        let local = now.timezone().from_utc_datetime(&utc).naive_local();
+        let day = if local.year() == now.year() {
+            crate::i18n::format_short_date(local.date(), lang)
+        } else {
+            crate::i18n::format_date(local.date(), lang)
+        };
+        format!("{day} {}", time_label(local))
+    };
+    let mut args = fluent_bundle::FluentArgs::new();
+    args.set("time", time_label(end_local));
+    Some(context! {
+        day_time => local_stamp(start_utc),
+        until => crate::i18n::translate(lang, "overview-until", Some(&args)),
+        received => received_utc.map(local_stamp),
+        earlier => deadline_utc < start_utc,
+        deadline => local_stamp(deadline_utc),
+        remaining_ms => remaining_ms,
+        remaining => duration_label(lang, (remaining_ms + 59999) / 60000),
+    })
 }

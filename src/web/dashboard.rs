@@ -94,13 +94,15 @@ pub(super) async fn dashboard(
         String,
         Option<String>,
         Option<String>,
+        String,
     )> = sqlx::query_as(&format!(
         "SELECT b.id, b.guest_name, b.guest_email, CASE b.time_version WHEN 1 THEN b.start_at ELSE rtrim(b.start_at, 'Z') END AS start_at, CASE b.time_version WHEN 1 THEN b.end_at ELSE rtrim(b.end_at, 'Z') END AS end_at, et.title,
                 COALESCE(NULLIF(et.timezone, ''), u.timezone) AS stored_tz,
                 COALESCE(b.notes, '') AS notes,
                 b.guest_phone, et.sms_phone_mode,
                 CASE WHEN b.time_version = 1 THEN MIN(COALESCE(b.pending_expires_at, b.start_at), b.start_at)
-                     ELSE b.pending_expires_at END AS deadline, b.host_notes
+                     ELSE b.pending_expires_at END AS deadline, b.host_notes,
+                COALESCE(b.pending_received_at, b.pending_since, b.created_at)
          FROM bookings b
          JOIN event_types et ON et.id = b.event_type_id
          JOIN accounts a ON a.id = et.account_id
@@ -173,14 +175,14 @@ pub(super) async fn dashboard(
                 sms_phone_mode,
                 expires,
                 host_notes,
+                received,
             )| {
                 let stored = stored_tz.parse::<Tz>().unwrap_or(host);
-                let s = crate::booking_time::local(start, stored, host)?;
                 let e = crate::booking_time::local(end, stored, host)?;
-                let expires = expires
-                    .as_deref()
-                    .and_then(crate::booking_time::naive)
-                    .map(|utc| host.from_utc_datetime(&utc).naive_local());
+                let start_utc = crate::booking_time::local(start, stored, Tz::UTC)?;
+                let deadline = expires.as_deref().and_then(crate::booking_time::naive).unwrap_or(start_utc).min(start_utc);
+                let received = crate::booking_time::naive(received);
+                let when = overview_stats::pending_row(lang, start_utc, e, deadline, received, now.with_timezone(&host))?;
                 Some(context! {
                     id => id,
                     initials => overview_stats::initials(name),
@@ -194,7 +196,7 @@ pub(super) async fn dashboard(
                     notes => notes.trim(),
                     // Owner-scoped like the bookings page (#173).
                     host_notes => host_notes.as_deref().unwrap_or(""),
-                    when => overview_stats::pending_row(lang, s, e, expires, now_local),
+                    when => when,
                 })
             },
         )

@@ -108,7 +108,9 @@
   .wait .person-row:first-child { padding-top: 0.1rem; }
   .wait .person-row:last-child { padding-bottom: 0.1rem; }
   .wait .person-row .tt-acts { grid-column: 2; justify-content: flex-start; margin-top: 0.35rem; }
-  .wait .tt-due { margin-right: auto; }
+  .wait .tt-due { margin-top: 0.25rem; white-space: normal; overflow-wrap: anywhere; }
+  .wait .decision-time { font-size: 13px; font-weight: 600; color: var(--text); }
+  .wait .decision-time.is-soon { color: var(--error-text); }
 
   /* Coming up, after the hero. */
   .soon-row { display: grid; grid-template-columns: 3.1rem 1.6rem minmax(0, 1fr) auto; gap: 0.75rem; align-items: center; padding: 0.5rem 0; border-bottom: 1px solid var(--rule); }
@@ -309,11 +311,14 @@
       <div class="person-main">
         <div class="person-who">{{ b.guest_name }}<a href="mailto:{{ b.guest_email }}">{{ b.guest_email }}</a>{% if b.guest_phone %}<a href="tel:{{ b.guest_phone }}">{{ b.guest_phone }}</a>{% endif %}</div>
         <div class="person-what"><i class="g p" role="img" aria-label="{{ t('overview-ruler-pending') }}"></i><time>{{ b.when.day_time }}</time><span>{{ b.when.until }}</span><a href="/dashboard/bookings/{{ b.id }}/notes?back=overview">{{ b.event_title }}<span class="sr-only">, {{ t("host-notes-title") }}</span></a></div>
+        <div class="tt-due">{% if b.when.received %}{{ t("overview-received", when=b.when.received) }}{% endif %}{% if b.when.earlier %}{% if b.when.received %} · {% endif %}{{ t("overview-expires", when=b.when.deadline) }}{% endif %}</div>
+        <div class="tt-due decision-time{% if b.when.remaining_ms <= 86400000 %} is-soon{% endif %}" data-remaining-ms="{{ b.when.remaining_ms }}">
+          <strong{% if b.when.remaining_ms > 7200000 %} hidden{% endif %}>{{ t("overview-urgent") }} · </strong>{% if b.when.earlier %}{{ t("overview-decision-time") }}{% else %}{{ t("overview-until-start") }}{% endif %} <span role="timer">{{ b.when.remaining }}</span>
+        </div>
         {% if b.notes %}<div class="booking-notes" tabindex="0">{{ b.notes }}</div>{% endif %}
         {% if b.host_notes %}<div class="booking-notes host-notes" tabindex="0"><strong>{{ t("bookings-host-notes") }}</strong> {{ b.host_notes }}</div>{% endif %}
       </div>
       <div class="tt-acts">
-        {% if b.when.expires %}<span class="tt-due{% if b.when.expires_soon %} is-soon{% endif %}">{{ b.when.expires }}</span>{% endif %}
         {% if b.host_notes %}<a href="/dashboard/bookings/{{ b.id }}/notes?back=overview" class="ui-btn ui-btn--sm ui-btn--ghost">{{ t("host-notes-edit") }}</a>{% endif %}
         <form method="post" action="/dashboard/bookings/{{ b.id }}/cancel" style="margin: 0;"><button type="submit" class="ui-btn ui-btn--sm">{{ t("overview-decline") }}</button></form>
         <form method="post" action="/dashboard/bookings/{{ b.id }}/confirm" style="margin: 0;"><button type="submit" class="ui-btn ui-btn--sm ui-btn--primary">{{ t("overview-confirm") }}</button></form>
@@ -493,6 +498,42 @@
 
 <script>
 (function() {
+  {% if pending_bookings %}
+  // Count from the server's remaining interval even if the device clock
+  // is off. Re-check immediately after a background tab resumes.
+  var rendered = Date.now();
+  var hour = {{ t("duration-short-h", hours="HOURS") | tojson }};
+  var minute = {{ t("duration-short-m", minutes="MINS") | tojson }};
+  var both = {{ t("duration-short-hm", hours="HOURS", minutes="MINS") | tojson }};
+  var tick;
+  function refreshDecisions() {
+    clearTimeout(tick);
+    var elapsed = Date.now() - rendered;
+    var delay = Infinity;
+    document.querySelectorAll('.wait [data-remaining-ms]').forEach(function(due) {
+      var left = Number(due.dataset.remainingMs) - elapsed;
+      if (left <= 0) {
+        due.closest('li').remove();
+        var count = document.querySelector('#ov-pending .num');
+        count.textContent = Number(count.textContent) - 1;
+        if (!document.querySelector('.wait li')) count.closest('section').remove();
+        return;
+      }
+      var minutes = Math.ceil(left / 60000);
+      var hours = Math.floor(minutes / 60);
+      var label = hours ? (minutes % 60 ? both : hour) : minute;
+      due.querySelector('[role=timer]').textContent = label.replace('HOURS', hours).replace('MINS', minutes % 60);
+      due.classList.toggle('is-soon', left <= 86400000);
+      due.querySelector('strong').hidden = left > 7200000;
+      delay = Math.min(delay, left % 60000 || 60000);
+    });
+    if (isFinite(delay)) tick = setTimeout(refreshDecisions, delay);
+  }
+  refreshDecisions();
+  document.addEventListener('visibilitychange', refreshDecisions);
+  window.addEventListener('pageshow', refreshDecisions);
+  {% endif %}
+
   var strip = document.getElementById('ov-setup');
   // The strip shows while one of its lines does.
   function refresh() {

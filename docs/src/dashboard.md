@@ -14,7 +14,7 @@ Your booking links and favorite meetings sit beside recent activity and your eve
 
 Open **Bookings** for these sections:
 
-- **Waiting for your decision**: pending requests to confirm or decline.
+- **Waiting for your decision** lists requests in deadline order. Each row shows when the request arrived and how long you have to respond. Dates use your profile time zone. The timer counts down to the meeting start or an earlier deadline set by the event type. Deadlines within 24 hours are highlighted and those within two hours are marked **Urgent**. When the timer runs out, the request leaves the list. You can find it in booking history. For older requests moved before this update, the original booking date may be shown if the reschedule time was never recorded.
 - **Available to claim**: bookings offered to teams you watch with.
 - **Upcoming**: your coming meetings, including confirmed bookings you claimed.
 - **Last 30 days**: recent past bookings.

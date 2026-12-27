@@ -2250,6 +2250,7 @@ pub(super) async fn guest_reschedule_booking(
                 reminder_sent_at = NULL, guest_timezone = ?, reschedule_by_host = 0,
                 assigned_resource_id = ?,
                 pending_expires_at = ?, pending_since = ?, pending_reminder_sent_at = NULL,
+                pending_received_at = CASE WHEN ? = 'pending' THEN datetime('now') END,
                 ics_sequence = ics_sequence + 1
          WHERE id = ? AND reschedule_token = ? AND {}
            AND start_at = ? AND end_at = ?",
@@ -2265,6 +2266,7 @@ pub(super) async fn guest_reschedule_booking(
     .bind(&new_resource_assignment)
     .bind(&pending_expires_at)
     .bind(&pending_since)
+    .bind(new_status)
     .bind(&booking_id)
     .bind(&token)
     .bind(&raw_start_at)
