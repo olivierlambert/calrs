@@ -606,7 +606,7 @@ bookings-empty = Noch keine anstehenden Buchungen.<br>Teile deine { $link }, dam
 bookings-empty-link-label = Terminart-Links
 bookings-search-placeholder = Gäste, E-Mails oder Termine suchen
 bookings-recent = Letzte 30 Tage
-bookings-cancelled = Abgesagt und abgelehnt
+bookings-cancelled = Abgesagt, abgelehnt und abgelaufen
 
 # Host notes on a booking (templates/booking_notes.html, bookings page, overview, host emails)
 
@@ -1517,7 +1517,7 @@ admin-sev-stale = Veraltet
 admin-fig-title = Kennzahlen
 admin-chart-week-short = KW { $week }
 admin-chart-now = jetzt
-admin-chart-ended-key = Abgesagt oder abgelehnt, unter jeder Woche gezählt
+admin-chart-ended-key = Abgesagt, abgelehnt oder abgelaufen, unter jeder Woche gezählt
 admin-pct = { $value } %
 admin-att-review = Prüfen
 admin-att-smtp-error = Die SMTP-Konfiguration aus der Umgebung ist ungültig: Es werden keine E-Mails versendet.
@@ -1554,6 +1554,7 @@ admin-status-title = Buchungen nach Status
 admin-status-empty = Noch keine Buchungen.
 admin-st-cancelled = Abgesagt
 admin-st-declined = Abgelehnt
+admin-st-expired = Abgelaufen — Keine Antwort
 admin-svc-title = Dienste
 admin-svc-email = E-Mail (SMTP)
 admin-svc-sms = SMS
@@ -1805,8 +1806,8 @@ troubleshoot-detail-unsupported-recurrence = { $calendar } (Wiederholungsregel, 
 etf-pending-blocks-slot = Offene Anfragen blockieren den Termin
 etf-pending-blocks-slot-help = Solange eine Anfrage auf deine Antwort wartet, kann niemand sonst diese Zeit buchen, weder bei dieser noch bei deinen anderen Terminarten.
 etf-pending-expiry = Ablauf von Anfragen
-etf-pending-expiry-help = Eine Anfrage, die du bis dahin nicht beantwortet hast, wird automatisch abgelehnt und der Gast wird gebeten, einen anderen Termin zu wählen. Sie endet früher, wenn der Termin zu nah ist, als dass jemand anderes ihn noch buchen könnte. Zur Halbzeit bekommst du eine Erinnerung.
-etf-pending-expiry-never = Nie
+etf-pending-expiry-help = Auch ohne Frist laufen unbeantwortete Anfragen zu Beginn des Termins ab. Wenn du eine Frist setzt, endet sie früher, falls der Termin vorher nicht mehr buchbar ist. Nach der Hälfte der Frist erhältst du eine Erinnerung. Bei Ablauf wird der Gast gebeten, einen anderen Termin zu wählen.
+etf-pending-expiry-never = Bis zum Beginn des Termins
 
 etf-pending-expiry-hours =
     { $hours ->

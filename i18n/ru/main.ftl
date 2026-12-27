@@ -705,7 +705,7 @@ bookings-empty = Предстоящих записей пока нет.<br>По�
 bookings-empty-link-label = ссылками на типы встреч
 bookings-search-placeholder = Поиск по гостям, эл. почте и встречам
 bookings-recent = Последние 30 дней
-bookings-cancelled = Отменённые и отклонённые
+bookings-cancelled = Отменённые, отклонённые и просроченные
 
 # Host notes on a booking (templates/booking_notes.html, bookings page, overview, host emails)
 
@@ -1640,7 +1640,7 @@ admin-sev-stale = Устарело
 admin-fig-title = Ключевые показатели
 admin-chart-week-short = Нед. { $week }
 admin-chart-now = сейчас
-admin-chart-ended-key = Отменённые или отклонённые (число под каждой неделей)
+admin-chart-ended-key = Отменённые, отклонённые или просроченные (число под каждой неделей)
 admin-pct = { $value }%
 admin-att-review = Посмотреть
 admin-att-smtp-error = Настройки SMTP из переменных окружения неверны: письма не отправляются.
@@ -1677,6 +1677,7 @@ admin-status-title = Записи по статусу
 admin-status-empty = Записей пока нет.
 admin-st-cancelled = Отменено
 admin-st-declined = Отклонено
+admin-st-expired = Срок истёк — Нет ответа
 admin-svc-title = Сервисы
 admin-svc-email = Эл. почта (SMTP)
 admin-svc-sms = SMS
@@ -1930,8 +1931,8 @@ troubleshoot-detail-unsupported-recurrence = { $calendar } (calrs не пони�
 etf-pending-blocks-slot = Запросы, ожидающие ответа, занимают время
 etf-pending-blocks-slot-help = Пока запрос ждёт вашего ответа, никто другой не может записаться на это время — ни на этот тип встречи, ни на другие ваши.
 etf-pending-expiry = Срок ожидания запроса
-etf-pending-expiry-help = Если вы не ответите на запрос до этого срока, он будет отклонён автоматически, а гостю предложат выбрать другое время. Срок истекает раньше, если до встречи остаётся так мало времени, что на неё уже нельзя записаться. В середине срока вы получите одно напоминание.
-etf-pending-expiry-never = Без срока
+etf-pending-expiry-help = Даже без ограничения по времени срок действия запроса без ответа истекает в начале встречи. Если вы зададите срок, он может закончиться раньше, когда время встречи уже нельзя будет забронировать. В середине срока вы получите напоминание. По истечении срока гостю предложат выбрать другое время.
+etf-pending-expiry-never = До начала встречи
 
 etf-pending-expiry-hours =
     { $hours ->

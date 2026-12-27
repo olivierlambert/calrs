@@ -631,7 +631,7 @@ bookings-empty = No upcoming bookings yet.<br>Share your { $link } so people can
 bookings-empty-link-label = event type links
 bookings-search-placeholder = Search guests, emails or meetings
 bookings-recent = Last 30 days
-bookings-cancelled = Cancelled and declined
+bookings-cancelled = Cancelled, declined and expired
 
 # Host notes on a booking (templates/booking_notes.html, bookings page, overview, host emails)
 
@@ -1542,7 +1542,7 @@ admin-sev-stale = Stale
 admin-fig-title = Key figures
 admin-chart-week-short = W{ $week }
 admin-chart-now = now
-admin-chart-ended-key = Cancelled or declined, counted under each week
+admin-chart-ended-key = Cancelled, declined or expired, counted under each week
 admin-pct = { $value }%
 admin-att-review = Review
 admin-att-smtp-error = The SMTP configuration from the environment is invalid: no email is sent.
@@ -1579,6 +1579,7 @@ admin-status-title = Bookings by status
 admin-status-empty = No booking yet.
 admin-st-cancelled = Cancelled
 admin-st-declined = Declined
+admin-st-expired = Expired — No response
 admin-svc-title = Services
 admin-svc-email = Email (SMTP)
 admin-svc-sms = SMS
@@ -1830,8 +1831,8 @@ troubleshoot-detail-unsupported-recurrence = { $calendar } (a repeat rule calrs 
 etf-pending-blocks-slot = Pending requests block the time slot
 etf-pending-blocks-slot-help = While a request waits for your answer, nobody else can book that time, on this event type or any of your others.
 etf-pending-expiry = Request expiry
-etf-pending-expiry-help = A request you have not answered by then is declined automatically and the guest is asked to pick another time. It comes sooner when the meeting gets too close for anyone else to book the slot. You get one reminder halfway.
-etf-pending-expiry-never = Never
+etf-pending-expiry-help = Unanswered requests expire when the meeting starts, even without a time limit. If you set a limit, you get a reminder halfway through. The limit may be shorter if the slot closes to new bookings sooner. When a request expires, the guest is asked to pick another time.
+etf-pending-expiry-never = Until the meeting starts
 
 etf-pending-expiry-hours =
     { $hours ->

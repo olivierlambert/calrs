@@ -680,7 +680,7 @@ bookings-empty = Nie ma jeszcze nadchodzących rezerwacji.<br>Udostępnij swoje 
 bookings-empty-link-label = linki do typów wydarzeń
 bookings-search-placeholder = Szukaj gości, e-maili lub spotkań
 bookings-recent = Ostatnie 30 dni
-bookings-cancelled = Odwołane i odrzucone
+bookings-cancelled = Odwołane, odrzucone i wygasłe
 
 # Host notes on a booking (templates/booking_notes.html, bookings page, overview, host emails)
 
@@ -1612,7 +1612,7 @@ admin-sev-stale = Nieaktualne
 admin-fig-title = Kluczowe liczby
 admin-chart-week-short = Tydz. { $week }
 admin-chart-now = teraz
-admin-chart-ended-key = Odwołane lub odrzucone, liczone pod każdym tygodniem
+admin-chart-ended-key = Odwołane, odrzucone lub wygasłe, liczone pod każdym tygodniem
 admin-pct = { $value }%
 admin-att-review = Sprawdź
 admin-att-smtp-error = Konfiguracja SMTP ze zmiennych środowiskowych jest nieprawidłowa: żadne e-maile nie są wysyłane.
@@ -1649,6 +1649,7 @@ admin-status-title = Rezerwacje według statusu
 admin-status-empty = Na razie brak rezerwacji.
 admin-st-cancelled = Odwołane
 admin-st-declined = Odrzucone
+admin-st-expired = Wygasła — Brak odpowiedzi
 admin-svc-title = Usługi
 admin-svc-email = E-mail (SMTP)
 admin-svc-sms = SMS
@@ -1902,8 +1903,8 @@ troubleshoot-detail-unsupported-recurrence = { $calendar } (reguła powtarzania,
 etf-pending-blocks-slot = Oczekujące prośby blokują termin
 etf-pending-blocks-slot-help = Dopóki prośba czeka na twoją odpowiedź, nikt inny nie może zarezerwować tego czasu, ani w tym, ani w innych twoich typach wydarzeń.
 etf-pending-expiry = Wygasanie próśb
-etf-pending-expiry-help = Prośba, na którą do tego czasu nie odpowiesz, zostaje automatycznie odrzucona, a gość zostaje poproszony o wybranie innego terminu. Termin kończy się wcześniej, gdy spotkanie jest zbyt blisko, by ktoś inny mógł jeszcze zarezerwować ten czas. W połowie czasu dostajesz jedno przypomnienie.
-etf-pending-expiry-never = Nigdy
+etf-pending-expiry-help = Prośby bez odpowiedzi wygasają z chwilą rozpoczęcia spotkania, nawet bez limitu czasu. Jeśli ustawisz termin, zostanie on skrócony, gdy rezerwacja tego terminu przestanie być możliwa. W połowie czasu na odpowiedź otrzymasz przypomnienie. Po wygaśnięciu prośby gość zostanie poproszony o wybranie innej godziny.
+etf-pending-expiry-never = Do rozpoczęcia spotkania
 
 etf-pending-expiry-hours =
     { $hours ->
