@@ -76,7 +76,7 @@
       </div>
       <div class="form-group">
         <label for="to-start-time">{{ t("time-off-time-optional") }}</label>
-        <input type="time" id="to-start-time" name="start_time" value="{{ form_start_time }}">
+        <input type="time" id="to-start-time" name="start_time" dir="ltr" value="{{ form_start_time }}">
       </div>
       <div class="form-group">
         <label for="to-end-date">{{ t("time-off-to") }}</label>
@@ -84,7 +84,7 @@
       </div>
       <div class="form-group">
         <label for="to-end-time">{{ t("time-off-time-optional") }}</label>
-        <input type="time" id="to-end-time" name="end_time" value="{{ form_end_time }}">
+        <input type="time" id="to-end-time" name="end_time" dir="ltr" value="{{ form_end_time }}">
       </div>
     </div>
     <p class="to-help">{{ t("time-off-times-help", timezone=timezone) }}</p>

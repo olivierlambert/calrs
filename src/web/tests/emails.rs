@@ -493,7 +493,7 @@ async fn guest_cancel_notifies_the_assigned_member_not_the_owner() {
 
 /// A webhook SMS gateway on a local port that records each request and
 /// accepts it.
-async fn spawn_sms_webhook() -> (u16, Arc<std::sync::Mutex<Vec<String>>>) {
+pub(super) async fn spawn_sms_webhook() -> (u16, Arc<std::sync::Mutex<Vec<String>>>) {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -536,7 +536,7 @@ async fn spawn_sms_webhook() -> (u16, Arc<std::sync::Mutex<Vec<String>>>) {
     (port, received)
 }
 
-async fn use_sms_webhook(pool: &SqlitePool, port: u16) {
+pub(super) async fn use_sms_webhook(pool: &SqlitePool, port: u16) {
     sqlx::query(
         "INSERT INTO sms_config (id, provider, sender, base_url, default_country_code) \
              VALUES ('cfg', 'webhook', 'calrs', ?, '+33')",
@@ -1368,11 +1368,14 @@ async fn a_reschedule_moves_the_attendees_copy_once_confirmed() {
     let (app, pool, _, et_id) = setup_test_app().await;
     let (port, mails) = spawn_capturing_mta().await;
     use_capturing_mta(&pool, port).await;
-    sqlx::query("UPDATE event_types SET sms_phone_mode = 'optional' WHERE id = ?")
-        .bind(&et_id)
-        .execute(&pool)
-        .await
-        .unwrap();
+    sqlx::query(
+        "UPDATE event_types SET sms_phone_mode = 'optional', description = 'Project plan',
+         include_description_in_calendar = 1 WHERE id = ?",
+    )
+    .bind(&et_id)
+    .execute(&pool)
+    .await
+    .unwrap();
     // The pending case first, while the host has had no other email.
     for needs_approval in [true, false] {
         sqlx::query("UPDATE event_types SET requires_confirmation = ? WHERE id = ?")
@@ -1458,7 +1461,10 @@ async fn a_reschedule_moves_the_attendees_copy_once_confirmed() {
             guest.contains("ATTENDEE;RSVP=TRUE:mailto:friend-direct@test.com"),
             "{guest}"
         );
-        assert!(guest.contains("DESCRIPTION:Bring the quote"), "{guest}");
+        assert!(
+            guest.contains(r"DESCRIPTION:Project plan\n\nBring the quote"),
+            "{guest}"
+        );
         assert!(!guest.contains("+33612345678"), "{guest}");
         let attendee = mail_to(&mails, "friend-direct@test.com").await;
         // In the booking's language, with the old time, and the invite that
@@ -1473,6 +1479,7 @@ async fn a_reschedule_moves_the_attendees_copy_once_confirmed() {
         assert!(attendee.contains(&format!("UID:uid-{id}")), "{attendee}");
         assert!(attendee.contains("SEQUENCE:1"), "{attendee}");
         assert!(attendee.contains("DTSTART:"), "{attendee}");
+        assert!(attendee.contains("DESCRIPTION:Project plan"), "{attendee}");
         // Never the host's data.
         assert!(!attendee.contains("+33612345678"), "{attendee}");
     }

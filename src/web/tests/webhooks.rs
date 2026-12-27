@@ -110,6 +110,31 @@ async fn deliveries(pool: &SqlitePool) -> Vec<(String, String, String, i64)> {
         .unwrap()
 }
 
+#[tokio::test]
+async fn reserved_reschedule_keeps_previous_times_for_recovery() {
+    let pool = setup_test_db().await;
+    let (owner, _, et_id) = seed_test_data(&pool).await;
+    let booking_id = insert_v1_booking(
+        &pool,
+        &et_id,
+        "guest@test.com",
+        Utc::now() + chrono::Duration::days(5),
+        30,
+        "confirmed",
+        &[],
+    )
+    .await;
+    insert_webhook(&pool, &owner, Some(&et_id), "https://93.184.215.14/hook").await;
+    let context = Context::rescheduled("2026-12-01T10:00:00Z", "2026-12-01T10:30:00Z", "confirmed");
+    let reserved = wh::reserve_with_context(&pool, &booking_id, Event::Rescheduled, context).await;
+    let (_, payload, state, _) = deliveries(&pool).await.pop().unwrap();
+    assert_eq!(state, "reserved");
+    let saved: Context = serde_json::from_str(&payload).unwrap();
+    assert_eq!(saved.previous.as_ref().unwrap().0, "2026-12-01T10:00:00Z");
+    assert_eq!(saved.status.as_deref(), Some("confirmed"));
+    reserved.fill(saved).await;
+}
+
 fn json(payload: &str) -> serde_json::Value {
     serde_json::from_str(payload).unwrap()
 }

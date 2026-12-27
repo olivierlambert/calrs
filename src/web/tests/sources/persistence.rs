@@ -154,12 +154,13 @@ async fn disabling_two_calendars_rolls_back_if_the_second_cleanup_fails() {
         REFUSALS[0],
     )
     .await;
+    let revision = get_picker_revision(&app, &session, &sid).await;
     let response = app
         .oneshot(post_form(
             &format!("/dashboard/sources/{sid}/calendars"),
             &session,
             "test",
-            "_csrf=test",
+            &format!("_csrf=test&calendar_revision={revision}"),
         ))
         .await
         .unwrap();
@@ -212,4 +213,162 @@ async fn force_sync_does_not_continue_after_a_failed_reset() {
         .unwrap();
     assert_failed(response).await;
     assert_original_calendars(&pool, &sid).await;
+}
+
+#[tokio::test]
+async fn refused_auto_sync_setting_rolls_back_selection_and_cached_events() {
+    for refusal in REFUSALS {
+        let (app, pool, session, _) = setup_test_app_with(1).await;
+        let sid = seed_source(&pool, "Work", "pw").await;
+        seed_two_calendars(&pool, &sid).await;
+        refuse(
+            &pool,
+            "UPDATE OF sync_new_calendars ON caldav_sources",
+            refusal,
+        )
+        .await;
+        let revision = get_picker_revision(&app, &session, &sid).await;
+        let response = app
+            .oneshot(post_form(
+                &format!("/dashboard/sources/{sid}/calendars"),
+                &session,
+                "test",
+                &format!("_csrf=test&sync_new=on&setup=1&calendar_revision={revision}"),
+            ))
+            .await
+            .unwrap();
+        assert_failed(response).await;
+        assert_original_calendars(&pool, &sid).await;
+        let automatic: bool =
+            sqlx::query_scalar("SELECT sync_new_calendars FROM caldav_sources WHERE id=?")
+                .bind(&sid)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert!(!automatic);
+    }
+}
+
+#[tokio::test]
+async fn caldav_password_rotation_keeps_choices_but_a_new_account_starts_unchecked() {
+    let (app, pool, session, _) = setup_test_app().await;
+    let sid = seed_source(&pool, "Work", "pw").await;
+    seed_two_calendars(&pool, &sid).await;
+    sqlx::query("UPDATE caldav_sources SET url='https://192.0.2.10/dav/', sync_new_calendars=1, write_calendar_href='/cals/mine/' WHERE id=?")
+        .bind(&sid)
+        .execute(&pool)
+        .await
+        .unwrap();
+    for username in ["olduser", "newuser"] {
+        let response = app.clone()
+            .oneshot(post_form(
+                &format!("/dashboard/sources/{sid}/edit"),
+                &session,
+                "test",
+                &format!("_csrf=test&name=Edited&url=https://192.0.2.10/dav/&username={username}&password=rotated&no_test=on"),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 303);
+        let row: (bool, Option<String>, i64) = sqlx::query_as(
+            "SELECT sync_new_calendars, write_calendar_href, (SELECT COUNT(*) FROM calendars WHERE source_id=cs.id)
+             FROM caldav_sources cs WHERE id=?",
+        )
+        .bind(&sid)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        if username == "olduser" {
+            assert_eq!(row, (true, Some("/cals/mine/".into()), 2));
+            assert_original_calendars(&pool, &sid).await;
+        } else {
+            assert_eq!(row, (false, None, 0));
+        }
+    }
+}
+
+#[tokio::test]
+async fn stale_picker_cannot_clear_a_new_mailbox_or_reenable_automatic_sync() {
+    let (app, pool, session, _) = setup_test_app_with(1).await;
+    let sid = seed_source(&pool, "Work", "pw").await;
+    let empty = get_picker_revision(&app, &session, &sid).await;
+    let (mine, _) = seed_two_calendars(&pool, &sid).await;
+    let listed = get_picker_revision(&app, &session, &sid).await;
+
+    // Another tab reconnects the same source to a different account.
+    assert!(crate::commands::source::save_source_edit(
+        &pool,
+        &sid,
+        "Work",
+        "https://example.com/dav/old/",
+        "newuser",
+        None,
+    )
+    .await
+    .unwrap());
+
+    let submit = |revision: &str, checked: &str| {
+        let request = post_form(
+            &format!("/dashboard/sources/{sid}/calendars"),
+            &session,
+            "test",
+            &format!("_csrf=test&calendar_revision={revision}&sync_new=on{checked}"),
+        );
+        app.clone().oneshot(request)
+    };
+    // Empty before and after the move: calendar IDs alone are insufficient.
+    assert_eq!(submit(&empty, "").await.unwrap().status(), 409);
+    seed_two_calendars(&pool, &sid).await;
+    assert_eq!(
+        submit(&listed, &format!("&sync={mine}"))
+            .await
+            .unwrap()
+            .status(),
+        409
+    );
+    assert_original_calendars(&pool, &sid).await;
+    let automatic: bool =
+        sqlx::query_scalar("SELECT sync_new_calendars FROM caldav_sources WHERE id=?")
+            .bind(&sid)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(!automatic);
+}
+
+#[tokio::test]
+async fn stale_picker_preserves_calendars_discovered_while_the_page_was_open() {
+    let (app, pool, session, _) = setup_test_app_with(1).await;
+    let sid = seed_source(&pool, "Work", "pw").await;
+    sqlx::query("UPDATE caldav_sources SET sync_new_calendars = 1 WHERE id = ?")
+        .bind(&sid)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let revision = get_picker_revision(&app, &session, &sid).await;
+    seed_two_calendars(&pool, &sid).await;
+    for body in [
+        "_csrf=test".to_owned(),
+        format!("_csrf=test&calendar_revision={revision}"),
+    ] {
+        let response = app
+            .clone()
+            .oneshot(post_form(
+                &format!("/dashboard/sources/{sid}/calendars"),
+                &session,
+                "test",
+                &body,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 409);
+        assert_original_calendars(&pool, &sid).await;
+    }
+    let automatic: bool =
+        sqlx::query_scalar("SELECT sync_new_calendars FROM caldav_sources WHERE id=?")
+            .bind(&sid)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(automatic);
 }

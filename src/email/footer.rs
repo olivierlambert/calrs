@@ -134,12 +134,20 @@ enum Piece {
     Event(Event<'static>),
 }
 
+/// Unlike the footer, the booking page hides raw HTML and image URLs.
+/// Keep them out of invitations as well.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Markup {
+    Footer,
+    Invitation,
+}
+
 /// The events of `md`, with every construct the footer does not support
 /// (images, inline code) turned into the text the author typed, markers
 /// included: the guest reads `![map](https://a.b/m.png)` or `` `code` ``
 /// rather than a lone alt text or a word stripped of its backticks, and no
 /// image is ever loaded.
-fn pieces(md: &str) -> Vec<Piece> {
+fn pieces(md: &str, markup: Markup) -> Vec<Piece> {
     let escaped = escape_block_syntax(md);
     let mut out = Vec::new();
     // Inside an image: its nesting depth. Its events are covered by the
@@ -148,7 +156,7 @@ fn pieces(md: &str) -> Vec<Piece> {
     for (event, range) in parser(&escaped.text).into_offset_iter() {
         match event {
             Event::Start(Tag::Image { .. }) => {
-                if in_image == 0 {
+                if in_image == 0 && markup == Markup::Footer {
                     out.push(Piece::Typed(escaped.typed(range)));
                 }
                 in_image += 1;
@@ -157,6 +165,7 @@ fn pieces(md: &str) -> Vec<Piece> {
             _ if in_image > 0 => {}
             Event::Code(_) => out.push(Piece::Typed(escaped.typed(range))),
             Event::Text(text) => out.push(Piece::Text(text.into_string())),
+            Event::Html(_) | Event::InlineHtml(_) if markup == Markup::Invitation => {}
             Event::Html(raw) | Event::InlineHtml(raw) => out.push(Piece::Text(raw.into_string())),
             other => out.push(Piece::Event(other.into_static())),
         }
@@ -265,7 +274,7 @@ pub(super) fn guest_footer_html(md: &str) -> String {
     let mut out = String::new();
     // One entry per open link: whether it was rendered as an `<a>`.
     let mut links: Vec<bool> = Vec::new();
-    for piece in pieces(md) {
+    for piece in pieces(md, Markup::Footer) {
         let event = match piece {
             Piece::Text(text) => {
                 out.push_str(&h(&text));
@@ -318,11 +327,21 @@ pub(super) fn guest_footer_html(md: &str) -> String {
 /// The footer for the plain-text part: markers dropped, a link written as
 /// `label (url)`.
 pub(super) fn guest_footer_plain(md: &str) -> String {
+    plain(md, Markup::Footer)
+}
+
+/// Calendar DESCRIPTION is plain text. Keep paragraph breaks, list markers
+/// and link targets using the same conversion as plain-text emails.
+pub(super) fn invitation_plain(md: &str) -> String {
+    plain(md, Markup::Invitation)
+}
+
+fn plain(md: &str, markup: Markup) -> String {
     let mut out = String::new();
     // One entry per open link: the target to append when it closes, and where
     // its label starts.
     let mut links: Vec<Option<(String, usize)>> = Vec::new();
-    for piece in pieces(md) {
+    for piece in pieces(md, markup) {
         let event = match piece {
             Piece::Text(text) | Piece::Typed(text) => {
                 out.push_str(&text);

@@ -1,6 +1,7 @@
 # OAuth connection consent
 oauth-title = Подключение приложения
 oauth-intro = Разрешить этому приложению доступ к calrs от имени { $email }? Название приложения указывает его разработчик. Прежде чем разрешить доступ, проверьте адрес перенаправления.
+oauth-profile-read = Просматривать идентификатор вашей учётной записи, адрес электронной почты, статус его подтверждения и часовой пояс
 oauth-events = Просматривать типы встреч, к которым у вас есть доступ
 oauth-blocks = Просматривать занятое время в ваших календарях
 oauth-invites = Создавать ссылки-приглашения на запись с вашими правами доступа
@@ -140,6 +141,13 @@ sms-confirmed = Запись подтверждена: { $event }, { $date } в 
 sms-cancelled = Запись отменена: { $event }, { $date } в { $time } ({ $tz }).
 sms-rescheduled = Запись перенесена: { $event }, теперь { $date } в { $time } ({ $tz }).
 sms-reminder = Напоминание: { $event }, { $date } в { $time } ({ $tz }).
+
+# Host SMS alerts. The dashboard link is appended when available.
+sms-host-request = Новый запрос на встречу.
+sms-host-confirmed = Встреча подтверждена.
+sms-host-reminder = Запрос ждёт ответа.
+sms-host-cancelled = Встреча отменена.
+sms-host-rescheduled = Встреча перенесена.
 
 # Shared labels used across the cancel / decline / approve / reschedule / claim flows
 
@@ -581,6 +589,10 @@ overview-week-short = Нед. { $week }
 overview-time-range = { $from }–{ $to }
 overview-until = до { $time }
 overview-expires = Истекает: { $when }
+overview-received = Получено { $when }
+overview-until-start = До начала встречи
+overview-decision-time = Время на решение
+overview-urgent = Срочно
 overview-guest-and-more = { $name } и ещё { $count }
 overview-greeting-night = Здравствуйте, { $name }
 overview-greeting-morning = Доброе утро, { $name }
@@ -797,6 +809,10 @@ sources-subtitle = Календари, по которым calrs узнаёт, �
 sources-never-synced = Ещё не синхронизирован
 sources-calendars = Календари
 sources-calendars-synced = Синхронизируется календарей: { $synced } из { $total }
+sources-no-calendar-synced = Ни один календарь из этого источника не синхронизирован, поэтому он не влияет на вашу доступность. Используйте раздел «Календари», чтобы выбрать те, которые нужно синхронизировать.
+source-calendars-setup-help = Подключение к { $name } работает. Выберите календари для синхронизации: данные не будут загружены, пока вы не сохраните настройки, а невыбранные календари никак не повлияют на отображение вашей доступности.
+source-calendars-setup-save = Сохранить и синхронизировать
+source-calendars-sync-new = Также синхронизировать календари, которые появятся в этом источнике позже
 source-calendars-page-title = Календари для синхронизации
 source-calendars-heading = Календари для синхронизации
 source-calendars-back = Вернуться к источникам календарей
@@ -853,6 +869,38 @@ editor-code = Код
 editor-link = Вставить ссылку (Ctrl+K)
 editor-toggle-preview = Показать или скрыть предпросмотр
 editor-preview = Предпросмотр
+
+# Host notification settings and phone verification
+host-settings-heading = Уведомления о записях
+host-settings-help = Выберите, как получать новости о ваших записях. Эти настройки влияют только на ваши уведомления.
+host-settings-event = Событие
+host-settings-email = Эл. почта
+host-settings-sms = SMS
+host-settings-request = Запрос на подтверждение
+host-settings-confirmed = Запись подтверждена автоматически
+host-settings-reminder = Напоминания о запросах без ответа
+host-settings-cancelled = Запись отменена
+host-settings-rescheduled = Запись перенесена
+host-settings-quiet = С 21:00 до 08:00 по часовому поясу вашего профиля напоминания по SMS не отправляются. Другие SMS-уведомления могут приходить в любое время.
+host-settings-unavailable = SMS недоступны для вашей учётной записи.
+host-settings-phone = Номер мобильного телефона
+host-settings-send = Отправить код подтверждения
+host-settings-code = Шестизначный код
+host-settings-verify = Подтвердить номер
+host-settings-verified-number = Подтверждённый номер оканчивается на { $digits }
+host-settings-remove = Удалить номер и отключить SMS
+host-settings-reset = Отменить проверку
+host-settings-save = Сохранить настройки уведомлений
+host-settings-saved = Настройки уведомлений сохранены.
+host-settings-sent = Код отправлен. Он действует 10 минут.
+host-settings-verified = Номер подтверждён. Выберите SMS-уведомления и сохраните настройки.
+host-settings-removed = Номер удалён. SMS-уведомления отключены.
+host-settings-invalid = Введите действительный номер мобильного телефона с кодом страны.
+host-settings-expired = Код неверен или срок его действия истёк. Проверьте код или запросите новый.
+host-settings-limited = Между запросами кода должна пройти хотя бы минута. Можно запросить до пяти кодов в час.
+host-settings-stale = Ваш номер мобильного телефона изменился. Проверьте настройки и повторите попытку.
+host-settings-failed = Не удалось отправить код. Повторите попытку позже.
+host-settings-text = Ваш код calrs { $code }. Действует 10 минут. Никому не сообщайте.
 
 # Profile and settings (templates/settings.html)
 
@@ -1224,6 +1272,7 @@ etf-slug = Короткий адрес
 etf-slug-placeholder = создаётся автоматически из названия
 etf-description-placeholder = Короткий звонок, чтобы познакомиться и обсудить…
 etf-description-help = Показывается на странице записи. Можно использовать **жирный**, *курсив* и [ссылки](url).
+etf-include-description-in-calendar = Включать описание типа события в приглашения календаря
 etf-location = Место
 etf-location-link = Видеозвонок (постоянная ссылка)
 etf-location-jitsi = Jitsi (комната создаётся автоматически)
@@ -1559,7 +1608,7 @@ admin-send-test-email-btn = Отправить тестовое письмо
 admin-smtp-clear-confirm = Удалить настройки SMTP из базы данных?
 admin-clear-db-config = Удалить настройки из базы данных
 admin-sms = Настройки SMS
-admin-sms-help = Необязательно. SMS отправляются только по записям на типы встреч, где включены «SMS-уведомления», и только если гость указал номер телефона.
+admin-sms-help = Гости могут получать SMS, если они указали номер телефона и для этого типа встреч включены SMS. Организаторы могут выбрать свои уведомления после подтверждения номера телефона.
 admin-sms-test-sent = Тестовое сообщение отправлено.
 admin-sms-test-checked = Учётные данные приняты.
 admin-sms-test-error = SMS-шлюз отклонил запрос.
@@ -1587,8 +1636,8 @@ admin-send-test-sms-hint-check = (оставьте пустым, чтобы то
 admin-send-test-sms-hint-e164 = (в формате E.164)
 admin-test-gateway = Проверить шлюз
 admin-sms-clear-confirm = Удалить настройки SMS из базы данных?
-admin-sms-allow-all = Разрешить всем пользователям включать SMS в своих типах встреч
-admin-sms-allow-all-help = По умолчанию выключено: SMS расходуют баланс аккаунта, настроенного здесь, поэтому включать SMS в типе встречи могут только администраторы.
+admin-sms-allow-all = Разрешить всем пользователям включать SMS для гостей и для себя
+admin-sms-allow-all-help = По умолчанию включать SMS могут только администраторы. За каждое сообщение списываются средства со счёта, настроенного здесь.
 admin-save-policy = Сохранить правило
 admin-guest-footer = Подпись в письмах гостям
 admin-guest-footer-help = Короткий текст в конце каждого письма гостям и участникам встречи (подтверждения, напоминания, отмены и т. д.). Письма организатору и участнику команды, который взял запись, не меняются.
@@ -1931,7 +1980,7 @@ troubleshoot-detail-unsupported-recurrence = { $calendar } (calrs не пони�
 etf-pending-blocks-slot = Запросы, ожидающие ответа, занимают время
 etf-pending-blocks-slot-help = Пока запрос ждёт вашего ответа, никто другой не может записаться на это время — ни на этот тип встречи, ни на другие ваши.
 etf-pending-expiry = Срок ожидания запроса
-etf-pending-expiry-help = Даже без ограничения по времени срок действия запроса без ответа истекает в начале встречи. Если вы зададите срок, он может закончиться раньше, когда время встречи уже нельзя будет забронировать. Напоминание в середине срока вы получите только в том случае, если задали срок. По истечении срока гостю предложат выбрать другое время.
+etf-pending-expiry-help = Запросы без ответа теряют силу в момент начала встречи. Вы можете установить более ранний срок ответа. Если запись на встречу закроется раньше, срок может сократиться. В обоих случаях вы можете получить до двух напоминаний с интервалом не менее двух часов. По истечении срока гостю предложат выбрать другое время.
 etf-pending-expiry-never = До начала встречи
 
 etf-pending-expiry-hours =

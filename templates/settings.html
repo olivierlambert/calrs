@@ -28,8 +28,8 @@
 <section class="card" aria-labelledby="set-public">
   <div class="card-head"><h2 id="set-public">{{ t("settings-public-page-label") }}</h2></div>
   <div class="card-body">
-    <div style="display: flex; gap: 0.5rem; align-items: center;">
-      <input type="text" id="public-url" aria-labelledby="set-public" readonly value="" style="flex: 1; font-size: 0.85rem; padding: 0.5rem 0.75rem; border: 1px solid var(--border-hover); border-radius: var(--r-control); background: var(--paper); color: var(--ink); font-family: inherit; font-variant-numeric: tabular-nums;">
+    <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+      <input type="text" id="public-url" aria-labelledby="set-public" readonly value="" style="flex: 1 1 12rem; min-width: 0; font-size: 0.85rem; padding: 0.5rem 0.75rem; border: 1px solid var(--border-hover); border-radius: var(--r-control); background: var(--paper); color: var(--ink); font-family: inherit; font-variant-numeric: tabular-nums;">
       <button type="button" id="copy-url-btn" class="ui-btn" data-copy-path="/u/{{ username }}">{{ ic.icon("copy", 14) }}{{ t("settings-copy") }}</button>
       <a id="open-url-link" href="/u/{{ username }}" target="_blank" rel="noopener noreferrer" class="ui-btn">{{ t("settings-open") }}{{ ic.icon("external", 13) }}</a>
     </div>
@@ -47,7 +47,7 @@
 <section class="card" aria-labelledby="set-avatar">
   <div class="card-head"><h2 id="set-avatar">{{ t("settings-avatar") }}</h2></div>
   <div class="card-body">
-    <div style="display: flex; align-items: center; gap: 1rem;">
+    <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 1rem;">
       <div style="width: 64px; height: 64px; border-radius: 50%; background: var(--data-busy); color: var(--ink); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 1.25rem; flex-shrink: 0; overflow: hidden;">
         {% if has_avatar %}
           <img src="/avatar/{{ user_id }}" alt="" style="width: 100%; height: 100%; object-fit: cover;">
@@ -55,9 +55,9 @@
           {{ form_initials }}
         {% endif %}
       </div>
-      <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
-        <form method="post" action="/dashboard/settings/avatar" enctype="multipart/form-data" style="margin: 0; display: flex; gap: 0.5rem; align-items: center;">
-          <input type="file" name="avatar" accept="image/png,image/jpeg,image/gif,image/webp" data-max-bytes="{{ avatar_max_bytes }}" data-too-big="{{ t('avatar-upload-refused') }}" required style="font-size: 0.85rem;">
+      <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; min-width: 0;">
+        <form method="post" action="/dashboard/settings/avatar" enctype="multipart/form-data" style="margin: 0; min-width: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center;">
+          <input type="file" name="avatar" accept="image/png,image/jpeg,image/gif,image/webp" data-max-bytes="{{ avatar_max_bytes }}" data-too-big="{{ t('avatar-upload-refused') }}" required style="font-size: 0.85rem; max-width: 100%;">
           <button type="submit" class="ui-btn">{{ t("settings-upload") }}</button>
         </form>
         {% if has_avatar %}
@@ -215,6 +215,108 @@
     </div>
   </form>
 
+
+{% if host_notifications and not impersonating %}
+{% set hn = host_notifications %}
+{% set sms_available = host_can_sms and hn.configured %}
+<style>
+  #host-notifications { overflow-wrap: anywhere; }
+  #host-notifications table { width: 100%; margin-block: 0.75rem; border-collapse: collapse; table-layout: fixed; font-size: 0.875rem; }
+  #host-notifications th { padding-block: 0.5rem; font-weight: 500; text-align: start; }
+  #host-notifications th:not(:first-child) { width: 23%; text-align: center; }
+  #host-notifications tr { border-bottom: 1px solid var(--card-rule); }
+  #host-notifications td label { display: grid; place-items: center; padding-block: 0.7rem; margin: 0; }
+  #host-notifications input[type="checkbox"] { width: 1.125rem; height: 1.125rem; margin: 0; }
+  #host-notifications .ui-btn { white-space: normal; height: auto; min-height: 2rem; line-height: 1.25; max-width: 100%; padding-block: 0.4rem; }
+  #host-notifications form + form { margin-top: 1rem; }
+  #host-notifications .hint { display: block; margin-block: 0.75rem; font-size: 0.825rem; color: var(--text-muted); }
+</style>
+<section id="host-notifications" class="card" aria-labelledby="set-notifications">
+  <div class="card-head"><h2 id="set-notifications">{{ t("host-settings-heading") }}</h2></div>
+  <div class="card-body">
+    {% if host_notice in ["saved", "sent", "verified", "removed"] %}
+    <div class="notice notice--success" role="status">
+      {% if host_notice == "saved" %}{{ t("host-settings-saved") }}
+      {% elif host_notice == "sent" %}{{ t("host-settings-sent") }}
+      {% elif host_notice == "verified" %}{{ t("host-settings-verified") }}
+      {% else %}{{ t("host-settings-removed") }}{% endif %}
+    </div>
+    {% elif host_notice in ["invalid", "expired", "limited", "failed", "unavailable", "stale"] %}
+    <div class="notice notice--error" role="alert">
+      {% if host_notice == "invalid" %}{{ t("host-settings-invalid") }}
+      {% elif host_notice == "expired" %}{{ t("host-settings-expired") }}
+      {% elif host_notice == "limited" %}{{ t("host-settings-limited") }}
+      {% elif host_notice == "failed" %}{{ t("host-settings-failed") }}
+      {% elif host_notice == "stale" %}{{ t("host-settings-stale") }}
+      {% else %}{{ t("host-settings-unavailable") }}{% endif %}
+    </div>
+    {% endif %}
+    <p class="hint">{{ t("host-settings-help") }}</p>
+    <form method="post" action="/dashboard/settings/notifications" data-dirty-guard>
+      {% if hn.has_number %}<input type="hidden" name="sms_revision" value="{{ hn.flags.sms_revision }}">{% endif %}
+      <table class="data-table" aria-labelledby="set-notifications">
+        <thead><tr>
+          <th scope="col">{{ t("host-settings-event") }}</th>
+          <th scope="col" id="host-email">{{ t("host-settings-email") }}</th>
+          <th scope="col" id="host-sms">{{ t("host-settings-sms") }}</th>
+        </tr></thead>
+        <tbody>
+        {% for key, label in [
+          ("request", t("host-settings-request")),
+          ("confirmed", t("host-settings-confirmed")),
+          ("reminder", t("host-settings-reminder")),
+          ("cancelled", t("host-settings-cancelled")),
+          ("rescheduled", t("host-settings-rescheduled"))
+        ] %}
+          <tr>
+            <th scope="row" id="host-{{ key }}">{{ label }}</th>
+            <td><label>
+              <input type="checkbox" name="email_{{ key }}" {% if not hn.flags or hn.flags["email_" ~ key] %}checked{% endif %}
+                     aria-labelledby="host-{{ key }} host-email">
+            </label></td>
+            <td><label>
+              <input type="checkbox" name="sms_{{ key }}" {% if hn.flags and hn.flags["sms_" ~ key] %}checked{% endif %}
+                     {% if not sms_available or not hn.digits %}disabled{% endif %}
+                     aria-labelledby="host-{{ key }} host-sms">
+            </label></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      {% if sms_available %}<p class="hint">{{ t("host-settings-quiet") }}</p>{% endif %}
+      <button type="submit" class="ui-btn ui-btn--primary">{{ t("host-settings-save") }}</button>
+    </form>
+    {% if not sms_available %}
+    <p class="hint">{{ t("host-settings-unavailable") }}</p>
+    {% elif not hn.has_number %}
+      {% if hn.pending %}
+      <form method="post" action="/dashboard/settings/notifications/verify" class="form-group">
+        <input type="hidden" name="sms_revision" value="{{ hn.pending }}">
+        <label for="host-code">{{ t("host-settings-code") }}</label>
+        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+          <input type="text" id="host-code" dir="ltr" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required style="width: 9rem;">
+          <button type="submit" class="ui-btn ui-btn--primary">{{ t("host-settings-verify") }}</button>
+        </div>
+      </form>
+      {% endif %}
+      <form method="post" action="/dashboard/settings/notifications/send" class="form-group">
+        <label for="host-phone">{{ t("host-settings-phone") }}</label>
+        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+          <input type="tel" id="host-phone" dir="ltr" name="phone" maxlength="40" autocomplete="tel" required style="width: 14rem; max-width: 100%;">
+          <button type="submit" class="ui-btn">{{ t("host-settings-send") }}</button>
+        </div>
+      </form>
+    {% endif %}
+    {% if hn.has_number or hn.pending %}
+    <form method="post" action="/dashboard/settings/notifications/remove" style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;">
+      <input type="hidden" name="sms_revision" value="{{ hn.flags.sms_revision if hn.has_number else hn.pending }}">
+      {% if hn.digits %}<span>{{ t("host-settings-verified-number", digits=hn.digits) }}</span>{% endif %}
+      <button type="submit" class="ui-btn ui-btn--danger">{% if hn.has_number %}{{ t("host-settings-remove") }}{% else %}{{ t("host-settings-reset") }}{% endif %}</button>
+    </form>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
 
 <section class="card" aria-labelledby="set-appearance">
   <div class="card-head"><h2 id="set-appearance">{{ t("settings-appearance") }}</h2></div>

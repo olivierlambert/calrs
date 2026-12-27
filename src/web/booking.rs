@@ -35,10 +35,21 @@ async fn publish_new_booking(
     }
 }
 
-async fn new_booking_smtp(state: &AppState, notify: bool) -> Option<crate::email::SmtpConfig> {
+async fn new_booking_notifications(
+    state: &AppState,
+    notify: bool,
+    id: &str,
+    needs_approval: bool,
+) -> Option<crate::email::SmtpConfig> {
     if !notify {
         return None;
     }
+    host_alerts::queue(
+        state,
+        id,
+        host_alerts::Event::created(needs_approval),
+        Some(0),
+    );
     crate::email::load_smtp_config(&state.pool, &state.secret_key)
         .await
         .ok()
@@ -1090,6 +1101,7 @@ pub(super) async fn book_team(
         guest_timezone: guest_timezone.clone(),
         host_name: host_name.clone(),
         host_email: host_email.clone(),
+        invitation_description: crate::email::invitation_description(&state.pool, &uid).await,
         uid: uid.clone(),
         notes: submission.notes.clone(),
         answers: submission.booking_answers(),
@@ -1133,7 +1145,7 @@ pub(super) async fn book_team(
         fetch_event_type_notice_minutes(&state.pool, &et_id).await;
 
     // Send emails if SMTP is configured.
-    if let Some(smtp_config) = new_booking_smtp(state, notify).await {
+    if let Some(smtp_config) = new_booking_notifications(state, notify, &id, needs_approval).await {
         let base_url = crate::settings::base_url();
         let guest_cancel_url = base_url.as_ref().map(|base| {
             format!(
@@ -1155,8 +1167,9 @@ pub(super) async fn book_team(
         let host_recipients = if is_collective {
             member_contacts
                 .iter()
-                .map(|(_, name, email, language)| {
+                .map(|(user_id, name, email, language)| {
                     (
+                        Some(user_id.clone()),
                         name.clone(),
                         email.clone(),
                         crate::email::supported_language(language.clone()),
@@ -1165,6 +1178,7 @@ pub(super) async fn book_team(
                 .collect()
         } else {
             vec![(
+                assigned_user_id.clone(),
                 details.host_name.clone(),
                 details.host_email.clone(),
                 details.host_language.clone(),
@@ -1172,6 +1186,7 @@ pub(super) async fn book_team(
         };
 
         send_new_booking_emails(NewBookingEmails {
+            pool: state.pool.clone(),
             smtp_config,
             details,
             host_recipients,
@@ -1737,6 +1752,7 @@ async fn handle_dynamic_group_booking(
         guest_timezone: guest_timezone.clone(),
         host_name: host_name.clone(),
         host_email: owner_email,
+        invitation_description: crate::email::invitation_description(&state.pool, &uid).await,
         uid: uid.clone(),
         notes: submission.notes.clone(),
         answers: submission.booking_answers(),
@@ -1761,7 +1777,7 @@ async fn handle_dynamic_group_booking(
         fetch_event_type_notice_minutes(&state.pool, &et_id).await;
 
     // Send emails if SMTP is configured.
-    if let Some(smtp_config) = new_booking_smtp(state, notify).await {
+    if let Some(smtp_config) = new_booking_notifications(state, notify, &id, needs_approval).await {
         let base_url = crate::settings::base_url();
         let guest_cancel_url = base_url.as_ref().map(|base| {
             format!(
@@ -1779,11 +1795,13 @@ async fn handle_dynamic_group_booking(
         });
 
         let host_recipients = vec![(
+            Some(owner_user_id.clone()),
             details.host_name.clone(),
             details.host_email.clone(),
             details.host_language.clone(),
         )];
         send_new_booking_emails(NewBookingEmails {
+            pool: state.pool.clone(),
             smtp_config,
             details,
             host_recipients,
@@ -2381,6 +2399,7 @@ pub(super) async fn book_personal(
             guest_timezone: guest_timezone.clone(),
             host_name,
             host_email,
+            invitation_description: crate::email::invitation_description(&state.pool, &uid).await,
             uid: uid.clone(),
             notes: submission.notes.clone(),
             answers: submission.booking_answers(),
@@ -2409,7 +2428,9 @@ pub(super) async fn book_personal(
             fetch_event_type_notice_minutes(&state.pool, &et_id).await;
 
         // Send emails if SMTP is configured.
-        if let Some(smtp_config) = new_booking_smtp(state, notify).await {
+        if let Some(smtp_config) =
+            new_booking_notifications(state, notify, &id, needs_approval).await
+        {
             let base_url = crate::settings::base_url();
             let guest_cancel_url = base_url.as_ref().map(|base| {
                 format!(
@@ -2427,11 +2448,13 @@ pub(super) async fn book_personal(
             });
 
             let host_recipients = vec![(
+                host_user_id.clone(),
                 details.host_name.clone(),
                 details.host_email.clone(),
                 details.host_language.clone(),
             )];
             send_new_booking_emails(NewBookingEmails {
+                pool: state.pool.clone(),
                 smtp_config,
                 details,
                 host_recipients,
@@ -3241,6 +3264,7 @@ pub(super) async fn handle_booking(
             guest_timezone: guest_timezone.clone(),
             host_name,
             host_email,
+            invitation_description: crate::email::invitation_description(&state.pool, &uid).await,
             uid: uid.clone(),
             notes: submission.notes.clone(),
             answers: submission.booking_answers(),
@@ -3269,7 +3293,9 @@ pub(super) async fn handle_booking(
             fetch_event_type_notice_minutes(&state.pool, &et_id).await;
 
         // Send emails if SMTP is configured.
-        if let Some(smtp_config) = new_booking_smtp(&state, notify).await {
+        if let Some(smtp_config) =
+            new_booking_notifications(&state, notify, &id, needs_approval).await
+        {
             let base_url = crate::settings::base_url();
             let guest_cancel_url = base_url.as_ref().map(|base| {
                 format!(
@@ -3287,11 +3313,13 @@ pub(super) async fn handle_booking(
             });
 
             let host_recipients = vec![(
+                host_user_id.clone(),
                 details.host_name.clone(),
                 details.host_email.clone(),
                 details.host_language.clone(),
             )];
             send_new_booking_emails(NewBookingEmails {
+                pool: state.pool.clone(),
                 smtp_config,
                 details,
                 host_recipients,

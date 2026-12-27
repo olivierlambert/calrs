@@ -22,15 +22,29 @@ use std::sync::Arc;
 
 use crate::{auth, models::User, web::AppState};
 
-/// The scopes of the MCP resource (`resource()`).
-pub const SCOPES: [&str; 3] = ["event-types:read", "calendar:read", "invites:write"];
-/// The scopes of the REST API resource (`api_resource()`, #169). A grant is
-/// bound to one resource, so `event-types:read` of an MCP grant never opens
-/// the API, nor the other way round.
+/// A grant belongs to one resource. Shared scope names and consent labels
+/// never let a token issued for MCP authorize REST calls or vice versa.
+const EVENT_TYPES_READ: &str = "event-types:read";
+const BOOKINGS_READ: &str = "bookings:read";
+const SLOTS_READ: &str = "slots:read";
+
+/// All scopes supported by the MCP resource.
+pub const SCOPES: [&str; 6] = [
+    EVENT_TYPES_READ,
+    "calendar:read",
+    "invites:write",
+    BOOKINGS_READ,
+    "profile:read",
+    SLOTS_READ,
+];
+/// Keep the original MCP permissions when a client omits the scope parameter.
+/// The initial challenge also uses these, so the new reads stay opt-in.
+pub const MCP_DEFAULT_SCOPES: [&str; 3] = [SCOPES[0], SCOPES[1], SCOPES[2]];
+/// The REST API still defaults to all its supported scopes.
 pub const API_SCOPES: [&str; 4] = [
-    "event-types:read",
-    "slots:read",
-    "bookings:read",
+    EVENT_TYPES_READ,
+    SLOTS_READ,
+    BOOKINGS_READ,
     "bookings:write",
 ];
 const CONTINUE_COOKIE: &str = "__Host-calrs_oauth";
@@ -104,13 +118,22 @@ pub fn api_resource() -> String {
     format!("{}/api/v1", issuer())
 }
 
-/// The scopes a grant for `resource` may carry, or `None` for a resource
-/// calrs does not serve.
-fn resource_scopes(resource: &str) -> Option<&'static [&'static str]> {
+struct ResourceScopes {
+    allowed: &'static [&'static str],
+    defaults: &'static [&'static str],
+}
+
+fn resource_scopes(resource: &str) -> Option<ResourceScopes> {
     if resource == self::resource() {
-        Some(&SCOPES)
+        Some(ResourceScopes {
+            allowed: &SCOPES,
+            defaults: &MCP_DEFAULT_SCOPES,
+        })
     } else if resource == api_resource() {
-        Some(&API_SCOPES)
+        Some(ResourceScopes {
+            allowed: &API_SCOPES,
+            defaults: &API_SCOPES,
+        })
     } else {
         None
     }
@@ -567,7 +590,7 @@ async fn authorize(
     if params.response_type != "code" {
         return Err(invalid("unsupported_response_type"));
     }
-    let Some(allowed) = resource_scopes(&params.resource) else {
+    let Some(policy) = resource_scopes(&params.resource) else {
         return Err(invalid("invalid_target"));
     };
     if params.code_challenge_method != "S256"
@@ -577,9 +600,12 @@ async fn authorize(
     {
         return Err(invalid("invalid_request"));
     }
-    let requested = params.scope.clone().unwrap_or_else(|| allowed.join(" "));
+    let requested = params
+        .scope
+        .take()
+        .unwrap_or_else(|| policy.defaults.join(" "));
     let scopes: Vec<&str> = requested.split_whitespace().collect();
-    if scopes.is_empty() || scopes.iter().any(|s| !allowed.contains(s)) {
+    if scopes.is_empty() || scopes.iter().any(|s| !policy.allowed.contains(s)) {
         // RFC 6749 section 4.1.2.1: the client and its callback are valid,
         // so the error goes back to the client rather than to the browser.
         let mut redirect =
@@ -659,6 +685,7 @@ async fn consent_page(
             invites => scopes.split_whitespace().any(|s| s == SCOPES[2]),
             slots => scopes.split_whitespace().any(|s| s == API_SCOPES[1]),
             bookings_read => scopes.split_whitespace().any(|s| s == API_SCOPES[2]),
+            profile_read => scopes.split_whitespace().any(|s| s == SCOPES[4]),
             bookings_write => scopes.split_whitespace().any(|s| s == API_SCOPES[3]),
             csrf_token => csrf, request_id => id, api_closed => api_closed,
         })).map_err(|e| { tracing::error!(%e, "OAuth consent template"); Error(StatusCode::INTERNAL_SERVER_ERROR, "server_error") })?;

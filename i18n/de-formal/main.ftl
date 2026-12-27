@@ -127,6 +127,8 @@ sources-write-calendar-read-only = Der Kalender, in den Buchungen geschrieben we
 sources-write-calendar-refused = Dieser Kalender kann keine Buchungen aufnehmen: Er gehört nicht zu dieser Quelle oder das Konto darf nicht hineinschreiben. Wählen Sie einen anderen.
 sources-microsoft-not-ready = calrs hat diesen Kalender noch nicht fertig gelesen. Bis dahin zeigen Ihre Buchungsseiten keine freie Zeit. Das dauert nach dem Verbinden bis zu etwa einer Minute; dauert es länger, nennt der Synchronisierungsfehler oben den Grund.
 sources-empty-link-label = Fügen Sie eine hinzu
+sources-no-calendar-synced = Kein Kalender dieser Quelle wird synchronisiert, sie blockiert Ihre Verfügbarkeit also nicht. Wählen Sie unter „Kalender“ die Kalender, die synchronisiert werden sollen.
+source-calendars-setup-help = Die Verbindung zu { $name } funktioniert. Wählen Sie die Kalender, die calrs synchronisiert: Bis Sie speichern, wird nichts abgerufen, und nicht ausgewählte Kalender blockieren Ihre Verfügbarkeit nie.
 source-calendars-help = Wählen Sie, welche Kalender von { $name } calrs synchronisiert. Nicht ausgewählte Kalender werden nie abgerufen und blockieren Ihre Verfügbarkeit nicht.
 source-calendars-saved = Gespeichert. Neu ausgewählte Kalender werden bei der nächsten Synchronisierung abgerufen; mit „Synchronisieren“ auf der Seite der Quellen holen Sie sie sofort.
 source-calendars-empty = Für diese Quelle wurden noch keine Kalender gefunden. Starten Sie eine Synchronisierung, um sie zu finden.
@@ -134,6 +136,18 @@ source-calendars-empty = Für diese Quelle wurden noch keine Kalender gefunden. 
 # Dashboard event types listing (templates/dashboard_event_types.html)
 
 event-types-empty-link-label = Legen Sie eine an
+
+# Host notification settings and phone verification
+host-settings-help = Wählen Sie, wie Sie über Ihre Buchungen informiert werden möchten. Diese Einstellungen gelten nur für Ihre eigenen Benachrichtigungen.
+host-settings-quiet = Zwischen 21 und 8 Uhr in der Zeitzone Ihres Profils erhalten Sie keine SMS-Erinnerungen. Andere SMS-Benachrichtigungen können jederzeit eintreffen.
+host-settings-unavailable = SMS sind für Ihr Konto nicht verfügbar.
+host-settings-verified = Nummer bestätigt. Wählen Sie Ihre SMS-Benachrichtigungen aus und speichern Sie die Einstellungen.
+host-settings-invalid = Geben Sie eine gültige Mobilnummer mit Ländervorwahl ein.
+host-settings-expired = Der Code ist falsch oder abgelaufen. Prüfen Sie ihn oder fordern Sie einen neuen an.
+host-settings-limited = Warten Sie mindestens eine Minute, bevor Sie einen neuen Code anfordern. Sie können bis zu fünf Codes pro Stunde anfordern.
+host-settings-stale = Ihre Mobilnummer hat sich geändert. Prüfen Sie Ihre Einstellungen und versuchen Sie es erneut.
+host-settings-failed = Der Code konnte nicht gesendet werden. Versuchen Sie es später erneut.
+host-settings-text = Ihr calrs-Code ist { $code }. 10 Minuten gültig. Nicht weitergeben.
 
 # Profile and settings (templates/settings.html)
 
@@ -328,12 +342,15 @@ guests-too-many =
        *[other] Sie können höchstens { $max } zusätzliche Gäste hinzufügen.
     }
 
+# Host SMS alerts. The dashboard link is appended when available.
+sms-host-reminder = Eine Buchungsanfrage wartet auf Ihre Entscheidung.
+
 # Pending requests: slot hold, expiry and approval re-check (#234)
 
 sms-expired = Anfrage abgelaufen: { $event }, { $date } um { $time } ({ $tz }). Keine Antwort erhalten, bitte wählen Sie einen anderen Termin.
 email-pending-expired-headline = Ihre Buchungsanfrage ist abgelaufen: Der Gastgeber hat nicht rechtzeitig geantwortet. Bitte wählen Sie einen anderen Termin.
 etf-pending-blocks-slot-help = Solange eine Anfrage auf Ihre Antwort wartet, kann niemand sonst diese Zeit buchen, weder bei dieser noch bei Ihren anderen Terminarten.
-etf-pending-expiry-help = Auch ohne Frist laufen unbeantwortete Anfragen zu Beginn des Termins ab. Wenn Sie eine Frist setzen, endet sie früher, falls der Termin vorher nicht mehr buchbar ist. Nach der Hälfte der Frist erhalten Sie eine Erinnerung. Bei Ablauf wird der Gast gebeten, einen anderen Termin zu wählen.
+etf-pending-expiry-help = Unbeantwortete Anfragen laufen zu Beginn des Termins ab. Sie können eine kürzere Frist festlegen. Diese kann sich weiter verkürzen, wenn der Termin früher nicht mehr buchbar ist. In beiden Fällen können Sie bis zu zwei Erinnerungen im Abstand von mindestens zwei Stunden erhalten. Bei Ablauf wird der Gast gebeten, einen anderen Termin zu wählen.
 
 # Host, watcher and remaining guest emails (src/email.rs, #209)
 
@@ -476,6 +493,7 @@ troubleshoot-microsoft-not-ready = Ihr Microsoft-Kalender ist noch nicht zum ers
 # OAuth connection consent (templates/auth/consent.html)
 
 oauth-intro = Dieser Anwendung Zugriff auf calrs als { $email } erlauben? Der Name wird vom Entwickler angegeben. Prüfen Sie die Rückrufadresse, bevor Sie zustimmen.
+oauth-profile-read = Ihre Konto-ID, Ihre E-Mail-Adresse, den Bestätigungsstatus der Adresse und Ihre Zeitzone lesen
 oauth-events = Terminarten lesen, auf die Sie Zugriff haben
 oauth-blocks = Ihre belegten Kalenderzeiten lesen
 oauth-invites = Einladungslinks mit Ihren Berechtigungen erstellen

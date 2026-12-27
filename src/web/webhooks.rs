@@ -645,16 +645,29 @@ pub struct Reserved {
     pool: SqlitePool,
     booking_key: String,
     event: Event,
+    context: Context,
     ids: Vec<String>,
 }
 
 /// Take the queue rows for `event` (see [`Reserved`]). With no webhook
 /// configured this is one `SELECT EXISTS`.
 pub async fn reserve(pool: &SqlitePool, booking_key: &str, event: Event) -> Reserved {
+    reserve_with_context(pool, booking_key, event, Context::default()).await
+}
+
+/// Persist event context with reserved rows so recovery keeps it if the
+/// handler stops before the final payload can include a generated meeting URL.
+pub async fn reserve_with_context(
+    pool: &SqlitePool,
+    booking_key: &str,
+    event: Event,
+    context: Context,
+) -> Reserved {
     let mut reserved = Reserved {
         pool: pool.clone(),
         booking_key: booking_key.to_string(),
         event,
+        context,
         ids: Vec::new(),
     };
     // The whole cost of the feature on an instance that does not use it.
@@ -700,17 +713,19 @@ pub async fn reserve(pool: &SqlitePool, booking_key: &str, event: Event) -> Rese
         .iter()
         .map(|_| uuid::Uuid::new_v4().to_string())
         .collect();
+    let context_json = serde_json::to_string(&reserved.context).unwrap_or_default();
     let written = async {
         let mut tx = pool.begin().await?;
         for (id, webhook_id) in ids.iter().zip(&endpoints) {
             sqlx::query(
                 "INSERT INTO webhook_deliveries (id, webhook_id, booking_uid, event, payload, state, next_attempt_at)
-                 VALUES (?, ?, ?, ?, '', 'reserved', ?)",
+                 VALUES (?, ?, ?, ?, ?, 'reserved', ?)",
             )
             .bind(id)
             .bind(webhook_id)
             .bind(&uid)
             .bind(event.name())
+            .bind(&context_json)
             .bind(&now)
             .execute(&mut *tx)
             .await?;
@@ -739,15 +754,16 @@ impl Drop for Reserved {
         if self.ids.is_empty() {
             return;
         }
-        let (pool, key, event, ids) = (
+        let (pool, key, event, context, ids) = (
             self.pool.clone(),
             self.booking_key.clone(),
             self.event,
+            self.context.clone(),
             std::mem::take(&mut self.ids),
         );
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
             runtime.spawn(async move {
-                fill_rows(&pool, &key, event, ids, Context::default()).await;
+                fill_rows(&pool, &key, event, ids, context).await;
             });
         }
     }

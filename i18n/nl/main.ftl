@@ -132,6 +132,13 @@ sms-cancelled = Boeking geannuleerd: { $event }, { $date } om { $time } ({ $tz }
 sms-rescheduled = Boeking verzet: { $event } is nu { $date } om { $time } ({ $tz }).
 sms-reminder = Herinnering: { $event } begint { $date } om { $time } ({ $tz }).
 
+# Host SMS alerts. The dashboard link is appended when available.
+sms-host-request = Nieuwe boekingsaanvraag in calrs.
+sms-host-confirmed = Nieuwe boeking bevestigd in calrs.
+sms-host-reminder = Een aanvraag wacht op je antwoord.
+sms-host-cancelled = Een boeking is geannuleerd in calrs.
+sms-host-rescheduled = Een afspraak is verplaatst. Bekijk calrs.
+
 # Shared labels used across the cancel / decline / approve / reschedule / claim flows
 
 common-detail-guest = Gast:
@@ -505,6 +512,10 @@ overview-week-short = W{ $week }
 overview-time-range = { $from } tot { $to }
 overview-until = tot { $time }
 overview-expires = Verloopt { $when }
+overview-received = Ontvangen op { $when }
+overview-until-start = Tot het begin van de afspraak
+overview-decision-time = Tijd om te beslissen
+overview-urgent = Dringend
 overview-guest-and-more = { $name } en { $count } anderen
 overview-greeting-night = Hallo, { $name }
 overview-greeting-morning = Goedemorgen, { $name }
@@ -697,6 +708,10 @@ sources-subtitle = Agenda's die calrs leest om te weten wanneer je bezet bent, e
 sources-never-synced = Nog nooit gesynchroniseerd
 sources-calendars = Agenda's
 sources-calendars-synced = Gesynchroniseerde agenda's: { $synced } van { $total }
+sources-no-calendar-synced = Geen enkele agenda van deze bron wordt gesynchroniseerd, dus ze blokkeert je beschikbaarheid niet. Kies via Agenda's welke je wilt synchroniseren.
+source-calendars-setup-help = De verbinding met { $name } werkt. Kies welke agenda's calrs synchroniseert: er wordt niets opgehaald tot je opslaat, en niet-aangevinkte agenda's blokkeren je beschikbaarheid nooit.
+source-calendars-setup-save = Opslaan en synchroniseren
+source-calendars-sync-new = Agenda's die later in deze bron verschijnen ook synchroniseren
 source-calendars-page-title = Te synchroniseren agenda's
 source-calendars-heading = Te synchroniseren agenda's
 source-calendars-back = Terug naar agendabronnen
@@ -753,6 +768,38 @@ editor-code = Inline code
 editor-link = Link invoegen (Ctrl+K)
 editor-toggle-preview = Voorbeeld aan/uit
 editor-preview = Voorbeeld
+
+# Host notification settings and phone verification
+host-settings-heading = Boekingsmeldingen
+host-settings-help = Kies hoe je op de hoogte wilt blijven van je boekingen. Deze instellingen gelden alleen voor je eigen meldingen.
+host-settings-event = Boekingsactiviteit
+host-settings-email = E-mail
+host-settings-sms = SMS
+host-settings-request = Aanvraag ter goedkeuring
+host-settings-confirmed = Boeking automatisch bevestigd
+host-settings-reminder = Herinneringen voor openstaande aanvragen
+host-settings-cancelled = Boeking geannuleerd
+host-settings-rescheduled = Boeking verplaatst
+host-settings-quiet = Tussen 21.00 en 08.00 uur in de tijdzone van je profiel ontvang je geen herinneringen per sms. Andere sms-meldingen kunnen op elk moment komen.
+host-settings-unavailable = Sms is niet beschikbaar voor je account.
+host-settings-phone = Mobiel nummer
+host-settings-send = Verificatiecode versturen
+host-settings-code = Zescijferige code
+host-settings-verify = Nummer verifiëren
+host-settings-verified-number = Geverifieerd nummer eindigt op { $digits }
+host-settings-remove = Nummer verwijderen en sms uitschakelen
+host-settings-reset = Verificatie annuleren
+host-settings-save = Meldingsinstellingen opslaan
+host-settings-saved = Meldingsinstellingen opgeslagen.
+host-settings-sent = Code verstuurd. De code is 10 minuten geldig.
+host-settings-verified = Nummer geverifieerd. Kies je sms-meldingen en sla de instellingen op.
+host-settings-removed = Nummer verwijderd. Sms-meldingen zijn uitgeschakeld.
+host-settings-invalid = Voer een geldig mobiel nummer met landcode in.
+host-settings-expired = De code is onjuist of verlopen. Controleer de code of vraag een nieuwe aan.
+host-settings-limited = Wacht minstens een minuut voor je een nieuwe code aanvraagt. Je kunt maximaal vijf codes per uur aanvragen.
+host-settings-stale = Je mobiele nummer is gewijzigd. Controleer je instellingen en probeer het opnieuw.
+host-settings-failed = De code kon niet worden verstuurd. Probeer het later opnieuw.
+host-settings-text = Je calrs-code is { $code }. 10 minuten geldig. Deel deze code niet.
 
 # Profile and settings (templates/settings.html)
 
@@ -1114,6 +1161,7 @@ etf-slug = Slug
 etf-slug-placeholder = automatisch gegenereerd uit titel
 etf-description-placeholder = Een kort kennismakingsgesprek om te bespreken...
 etf-description-help = Wordt getoond op de boekingspagina. Ondersteunt **vet**, *cursief* en [links](url).
+etf-include-description-in-calendar = Neem de beschrijving van het afspraaktype op in agenda-uitnodigingen
 etf-location = Locatie
 etf-location-link = Videogesprek (vaste URL)
 etf-location-jitsi = Jitsi (automatisch aangemaakte ruimte)
@@ -1444,7 +1492,7 @@ admin-send-test-email-btn = Testmail versturen
 admin-smtp-clear-confirm = De SMTP-configuratie in de database verwijderen?
 admin-clear-db-config = Databaseconfiguratie wissen
 admin-sms = SMS-instellingen
-admin-sms-help = Optioneel. Er wordt alleen een SMS verstuurd voor boekingen van afspraaktypes waarbij "SMS-meldingen" is ingeschakeld, en alleen als de gast een telefoonnummer heeft opgegeven.
+admin-sms-help = Gasten kunnen sms-berichten ontvangen als sms is ingeschakeld voor het afspraaktype en ze hun telefoonnummer opgeven. Hosts kunnen hun eigen meldingen kiezen nadat ze hun mobiele nummer hebben geverifieerd.
 admin-sms-test-sent = Testbericht verzonden.
 admin-sms-test-checked = Inloggegevens geaccepteerd.
 admin-sms-test-error = De SMS-gateway heeft het verzoek geweigerd.
@@ -1472,8 +1520,8 @@ admin-send-test-sms-hint-check = (laat leeg om alleen de inloggegevens te contro
 admin-send-test-sms-hint-e164 = (E.164-notatie)
 admin-test-gateway = Gateway testen
 admin-sms-clear-confirm = De SMS-configuratie in de database verwijderen?
-admin-sms-allow-all = Alle gebruikers SMS laten inschakelen voor hun afspraaktypes
-admin-sms-allow-all-help = Standaard uit: SMS kost tegoed op het hier ingestelde account, dus alleen beheerders mogen een afspraaktype in een SMS-modus zetten.
+admin-sms-allow-all = Alle gebruikers toestaan sms in te schakelen voor gasten en zichzelf
+admin-sms-allow-all-help = Standaard kunnen alleen beheerders sms inschakelen. Alle berichten gaan ten koste van het tegoed van het hier ingestelde account.
 admin-save-policy = Beleid opslaan
 admin-guest-footer = Voettekst van e-mails aan gasten
 admin-guest-footer-help = Een korte tekst onderaan elke e-mail aan gasten en deelnemers: bevestigingen, herinneringen, annuleringen enzovoort. E-mails aan de host en aan het teamlid dat de boeking heeft overgenomen blijven ongewijzigd.
@@ -1808,7 +1856,7 @@ troubleshoot-detail-unsupported-recurrence = { $calendar } (herhaalregel die cal
 etf-pending-blocks-slot = Openstaande aanvragen blokkeren het tijdslot
 etf-pending-blocks-slot-help = Zolang een aanvraag op je antwoord wacht, kan niemand anders dat tijdstip boeken, bij dit en bij je andere afspraaktypes.
 etf-pending-expiry = Verloop van aanvragen
-etf-pending-expiry-help = Onbeantwoorde aanvragen verlopen bij het begin van de afspraak, ook zonder tijdslimiet. Als je een termijn instelt, eindigt die eerder als het tijdstip niet meer te boeken is. Halverwege de termijn krijg je een herinnering. Zodra de aanvraag verloopt, krijgt de gast het verzoek een ander tijdstip te kiezen.
+etf-pending-expiry-help = Onbeantwoorde aanvragen verlopen bij het begin van de afspraak. Je kunt een kortere termijn instellen. Die kan nog korter uitvallen als het tijdstip eerder niet meer te boeken is. In beide gevallen kun je maximaal twee herinneringen krijgen met minstens twee uur ertussen. Zodra de aanvraag verloopt, krijgt de gast het verzoek een ander tijdstip te kiezen.
 etf-pending-expiry-never = Tot het begin van de afspraak
 
 etf-pending-expiry-hours =
@@ -2206,6 +2254,7 @@ admin-figures-cached = Boekingscijfers { $seconds } s geleden berekend.
 # OAuth connection consent (templates/auth/consent.html)
 oauth-title = Een toepassing verbinden
 oauth-intro = Deze toepassing toegang geven tot calrs als { $email }? De naam wordt opgegeven door de ontwikkelaar. Controleer het terugkeeradres voordat je toestemming geeft.
+oauth-profile-read = Je account-ID, e-mailadres, de verificatiestatus van dat adres en je tijdzone lezen
 oauth-events = Afspraaktypes lezen waartoe je toegang hebt
 oauth-blocks = Je bezette agendatijden lezen
 oauth-invites = Uitnodigingslinks maken met jouw rechten

@@ -90,6 +90,11 @@ pub(super) fn render_html_email_full(
 ) -> String {
     let guest_footer_html = guest_footer_block(guest_footer);
     let sent_by = h(&t(lang, "email-footer-sent-by"));
+    let dir_attr = if crate::i18n::html_dir(lang) == "rtl" {
+        " dir=\"rtl\""
+    } else {
+        ""
+    };
     let lang = h(crate::i18n::html_lang(lang));
     let mut detail_rows = String::new();
     for (i, row) in rows.iter().enumerate() {
@@ -148,7 +153,7 @@ pub(super) fn render_html_email_full(
 
     format!(
         r##"<!DOCTYPE html>
-<html lang="{lang}">
+<html lang="{lang}"{dir_attr}>
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
 <body style="margin:0;padding:0;background:#f4f4f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f7;">
@@ -511,7 +516,19 @@ fn generate_ics_impl(
     } else {
         Vec::new()
     };
-    let description: Vec<String> = phone.into_iter().chain(notes).chain(answers).collect();
+    // Everyone invited gets the agenda when the host opted in. Escape each
+    // line before joining it, so no heading can become an ICS property.
+    let mut description = Vec::new();
+    if let Some(md) = details.invitation_description.as_deref() {
+        let agenda = super::footer::invitation_plain(md);
+        if !agenda.trim().is_empty() {
+            description.extend(agenda.lines().map(sanitize_ics));
+            if phone.is_some() || notes.is_some() || !answers.is_empty() {
+                description.push(String::new());
+            }
+        }
+    }
+    description.extend(phone.into_iter().chain(notes).chain(answers));
     let description_line = if description.is_empty() {
         String::new()
     } else {

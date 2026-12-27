@@ -14,7 +14,7 @@ A host's page (`/u/{username}`) and a team's page (`/team/{slug}`) list their pu
 8. **Confirmation page** — shows the confirmed or pending state, booking summary and, for a confirmed booking, an **Add to calendar** download
 9. **Email** — with SMTP configured, the guest receives the relevant confirmation or pending message; additional attendees receive their invitation when the booking is first confirmed
 
-Once calrs starts committing a new booking, it finishes processing the
+Once calrs starts committing a new booking or a time change, it finishes processing the
 request even if the browser disconnects during a calendar write. This
 includes recording failed writes for retry and sending notifications.
 If you lose the connection after submitting, check for a confirmation
@@ -95,7 +95,14 @@ Every request expires by the start of the meeting. **Until the meeting starts** 
 
 The deadline is set when the request is made. With a timeout, it is capped at the last moment another guest can book the slot (start minus minimum notice). If that moment has already passed, the cap is the meeting start. A reschedule that requires a new decision starts a fresh window.
 
-- With a timeout, the host receives one email reminder halfway to the deadline.
+Hosts can receive up to two reminders while a decision is still possible. In **Profile & Settings > Booking notifications**, email reminders start on and [SMS reminders](./sms.md#host-notifications) start off. These choices are separate from reminders for confirmed meetings.
+
+- With an explicit timeout, calrs keeps the halfway reminder if it falls at least 30 minutes after the request.
+- It also considers 24 hours after receipt, 24 hours before the meeting and 2 hours before the meeting. These reminders must fall at least two hours after receipt and before the actual deadline. Nearby reminders are combined, with at least two hours between sends.
+- After downtime, reminders 12 hours old or older are skipped. Approval, decline, cancellation and expiry end the schedule. A new time awaiting approval starts a new schedule.
+
+### When the deadline passes
+
 - At the deadline the request leaves the decision queue. The dashboard and emailed decision links reject late decisions, including while the background worker is between runs.
 - The worker checks once a minute. It records **Expired — No response**, sends the host a short notice and invites the guest to choose another time in their booking language. The guest receives an email and, when configured, an SMS. The email includes a link for public event types when available.
 - History and statistics distinguish automatic expiry from a host refusal. The API keeps the status `declined` for both. The automatic expiry webhook is `booking.expired`.
@@ -139,18 +146,22 @@ The old time is not retained as a second booking. Declining or expiring a resche
 
 ### Host reschedule
 
-The dashboard's **Reschedule** action asks the **guest to pick a new time**:
+On **Bookings**, the event type owner can choose who picks the new time.
+
+**Reschedule** opens the slot picker in the host’s profile time zone. Choose an available time and review the old and new times before confirming. The change takes effect immediately. Moving a pending request also approves it, so it must still be open. The guest's reschedule notice window does not apply to the host. The new slot still has to meet the event type's minimum booking notice, availability and resource requirements. The guest receives the updated invitation in their original time zone.
+
+**Send reschedule request** asks the guest to choose.
 
 1. Open the action from **Bookings** and confirm that the guest should receive a rescheduling request.
 2. calrs sends the guest a new link. The booking stays at its current time until the guest chooses another.
 3. The guest picks and confirms an available slot. Because the host requested the change, it is confirmed without another host-approval step, even on an event type that normally requires confirmation.
 4. Calendar copies are updated and the guest receives the changed invitation. Google Meet keeps its existing conference link.
 
-A second request while one is already waiting is refused. The existing request can be resent, at most once an hour. A request is refused when the event type has no bookable dates left; extend its range first. The REST API exposes the same request-to-reschedule operation, not an arbitrary new-time edit.
+While waiting for the guest to choose, you can resend the same request once an hour. If the event type has no bookable dates left, extend its range first. The REST API supports [sending and resending a request](./api.md#post-apiv1bookingsidrequest-reschedule). Direct moves are available from the dashboard.
 
 ### Token regeneration
 
-After each reschedule, the `reschedule_token`, `cancel_token`, and `confirm_token` are regenerated. This invalidates any previous email links, ensuring only the latest links work.
+Every move replaces the guest's reschedule and cancellation links. A new approval link is issued only when the new time requires approval. Previous links stop working, including any outstanding request to choose a time.
 
 ### Edge cases
 

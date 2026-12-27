@@ -47,6 +47,27 @@ leaves existing tables unchanged. Older code can ignore the new table; favorites
 remain stored when switching back and forth between versions. Deploy the binary
 and templates from the same branch.
 
+# Booking decisions in a browser
+
+Run `cargo build`, then `node scripts/test-decisions-browser.mjs` with Node.js
+22+, Python 3 and Chrome. The script starts an isolated server and browser.
+It checks deadline order and countdowns in English, French and Arabic, resumes
+a tab after expiry, moves a booking as its host, and checks the defaults for
+calendar invitations and calendar selection. Logs and screenshots are retained
+in the printed temporary directory. Set `CALRS_BINARY` and `CHROME_BINARY`
+to test other executables.
+
+With the same prerequisites, `node scripts/test-host-notifications-browser.mjs`
+checks phone verification, per-channel preferences, notification delivery and
+number removal. It uses a local SMS gateway and checks English, French and
+Arabic at desktop and mobile widths.
+
+Run `node scripts/test-mcp-bookings-browser.mjs` to connect a temporary
+loopback client. It checks read-only OAuth consent and PKCE, account
+matching against a simulated verified identity, dashboard and MCP counts,
+a decision between calls, confirmed booking lookup and revocation.
+All client registration and bookings stay on the disposable local server.
+
 # MFA browser test
 
 Run from the repository root with Node.js 22+ and Chrome installed:

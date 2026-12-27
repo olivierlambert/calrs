@@ -41,6 +41,10 @@ Go to **Dashboard > Event types > + New** and fill in:
 
 Description fields support Markdown formatting (bold, italic, links) with a toolbar and live preview.
 
+To share an agenda, enter it in **Description** and check **Include event type description in calendar invitations**. This option is off by default for both personal and team event types. Everyone invited, including additional guests, can read the agenda in the calendar event. It also appears in downloaded ICS files and Google Calendar events created for Google Meet.
+
+Calendar descriptions use plain text and keep line breaks, paragraphs and link addresses. The agenda appears before guest notes. The setting does not change who can see phone numbers or answers to booking questions. Changing the description or the checkbox does not resend invitations. Future downloads, calendar writes and rescheduled invitations use the current setting and text.
+
 ![Event type edit form](images/event-type-form.png)
 
 ### From the CLI
@@ -84,11 +88,13 @@ Under **Access & notifications**, choose no reminder, 1 hour, 4 hours, 1 day or 
 
 ## SMS notifications
 
+This setting applies to guests. Hosts can independently enable [alerts on their own phone](./sms.md#host-notifications).
+
 Each event type decides whether the booking form asks the guest for a phone number, and whether it insists:
 
 | Mode | Booking form | Effect |
 |---|---|---|
-| **Off** (default) | No phone field | No SMS, ever |
+| **Off** (default) | No phone field | No guest SMS |
 | **Optional** | Field shown, may be left empty | Guests who leave a number are texted when the booking is confirmed, moved, cancelled, or about to start |
 | **Required** | Field shown and enforced | The booking cannot be submitted without a number |
 

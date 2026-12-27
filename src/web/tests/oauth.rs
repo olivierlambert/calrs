@@ -2,6 +2,9 @@ use super::*;
 use axum::http::{Request, StatusCode};
 use serde_json::{json, Value};
 
+mod availability;
+mod bookings;
+
 const CALLBACK: &str = "http://127.0.0.1:4321/callback";
 const RESOURCE: &str = "https://cal.example/mcp";
 const VERIFIER: &str = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGH";
@@ -85,8 +88,8 @@ async fn begin_consent(app: &Router, client: &str, session: &str) -> String {
     request
 }
 
-/// Run the whole browser flow for `resource` with `scope` (all of the
-/// resource's scopes when `None`) and return the token response.
+/// Run the browser flow for `resource` with `scope` (the resource's
+/// default scopes when `None`) and return the token response.
 pub(super) async fn issue_tokens_for(
     app: &Router,
     session: &str,
@@ -131,6 +134,21 @@ pub(super) async fn issue_tokens_for(
     let response = exchange(app, &client, &code, VERIFIER, resource).await;
     assert_eq!(response.status(), StatusCode::OK);
     json_body(response).await
+}
+
+async fn grant(app: &Router, session: &str, scope: &str) -> String {
+    let tokens = issue_tokens_for(app, session, RESOURCE, Some(scope)).await;
+    tokens["access_token"].as_str().unwrap().to_owned()
+}
+
+async fn read(app: &Router, token: &str, name: &str, args: Value) -> Value {
+    let result = super::mcp::call(app, token, name, args).await;
+    assert_eq!(result["isError"], false, "{name}: {result}");
+    // Clients can use either representation. They must disclose the same data.
+    assert_eq!(result["content"].as_array().unwrap().len(), 1);
+    let text: Value = serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(text, result["structuredContent"]);
+    text
 }
 
 pub(super) async fn issue_tokens(app: &Router, session: &str) -> (String, Value) {
@@ -559,7 +577,14 @@ async fn oauth_refresh_scopes_are_sets_and_narrow_only_the_new_access_token() {
         .unwrap()
         .unwrap();
     assert_eq!(actual_scope, original["scope"].as_str().unwrap());
-    for requested in ["", "  ", "calendar:read admin:write"] {
+    for requested in [
+        "",
+        "  ",
+        "calendar:read admin:write",
+        "bookings:read",
+        "profile:read",
+        "slots:read",
+    ] {
         let response = app.clone().oneshot(post_form_unauthed("/oauth/token", "", &format!(
             "grant_type=refresh_token&client_id={client}&refresh_token={}&resource={}&scope={}",
             current["refresh_token"].as_str().unwrap(), urlencoding::encode(RESOURCE), urlencoding::encode(requested)

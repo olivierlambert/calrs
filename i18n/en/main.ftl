@@ -1,6 +1,7 @@
 # OAuth connection consent
 oauth-title = Connect an application
 oauth-intro = Allow this application to access calrs as { $email }? The application name is supplied by its developer. Check the callback address before approving.
+oauth-profile-read = Read your account ID, email address, email verification status and time zone
 oauth-events = Read event types you can access
 oauth-blocks = Read your calendar busy times
 oauth-invites = Create booking invite links with your permissions
@@ -140,6 +141,13 @@ sms-confirmed = Booking confirmed: { $event }, { $date } at { $time } ({ $tz }).
 sms-cancelled = Booking cancelled: { $event }, { $date } at { $time } ({ $tz }).
 sms-rescheduled = Booking moved: { $event } is now { $date } at { $time } ({ $tz }).
 sms-reminder = Reminder: { $event } starts { $date } at { $time } ({ $tz }).
+
+# Host SMS alerts. The dashboard link is appended when available.
+sms-host-request = New booking request. Review it in calrs.
+sms-host-confirmed = New booking confirmed in calrs.
+sms-host-reminder = A booking request still needs your decision.
+sms-host-cancelled = A booking was cancelled in calrs.
+sms-host-rescheduled = A booking changed. Check calrs for details.
 
 # Shared labels used across the cancel / decline / approve / reschedule / claim flows
 
@@ -529,6 +537,10 @@ overview-week-short = W{ $week }
 overview-time-range = { $from } to { $to }
 overview-until = to { $time }
 overview-expires = Expires { $when }
+overview-received = Received { $when }
+overview-until-start = Until meeting start
+overview-decision-time = Time to decide
+overview-urgent = Urgent
 overview-guest-and-more = { $name }, { $count } more
 overview-greeting-night = Hello, { $name }
 overview-greeting-morning = Good morning, { $name }
@@ -721,6 +733,10 @@ sources-subtitle = Calendars calrs reads to know when you are busy, and where it
 sources-never-synced = Never synced
 sources-calendars = Calendars
 sources-calendars-synced = Calendars synced: { $synced } of { $total }
+sources-no-calendar-synced = No calendar of this source is synced, so it does not block your availability. Use Calendars to pick the ones to sync.
+source-calendars-setup-help = The connection to { $name } works. Pick the calendars calrs syncs: nothing is fetched until you save, and unchecked calendars never block your availability.
+source-calendars-setup-save = Save and sync
+source-calendars-sync-new = Also sync calendars that appear on this source later
 source-calendars-page-title = Calendars to sync
 source-calendars-heading = Calendars to sync
 source-calendars-back = Back to calendar sources
@@ -777,6 +793,38 @@ editor-code = Inline code
 editor-link = Insert link (Ctrl+K)
 editor-toggle-preview = Toggle preview
 editor-preview = Preview
+
+# Host notification settings and phone verification
+host-settings-heading = Booking notifications
+host-settings-help = Choose how you want to hear about your bookings. These settings only affect your own notifications.
+host-settings-event = Booking activity
+host-settings-email = Email
+host-settings-sms = SMS
+host-settings-request = Approval requested
+host-settings-confirmed = Booking confirmed automatically
+host-settings-reminder = Pending request reminders
+host-settings-cancelled = Booking cancelled
+host-settings-rescheduled = Booking rescheduled
+host-settings-quiet = SMS reminders are skipped between 21:00 and 08:00 in your profile time zone. Other SMS alerts can arrive at any time.
+host-settings-unavailable = SMS is unavailable for your account.
+host-settings-phone = Mobile number
+host-settings-send = Send verification code
+host-settings-code = Six-digit code
+host-settings-verify = Verify number
+host-settings-verified-number = Verified number ending in { $digits }
+host-settings-remove = Remove number and turn off SMS
+host-settings-reset = Cancel verification
+host-settings-save = Save notification settings
+host-settings-saved = Notification settings saved.
+host-settings-sent = Code sent. It expires in 10 minutes.
+host-settings-verified = Number verified. Select your SMS alerts and save.
+host-settings-removed = Number removed. SMS alerts are off.
+host-settings-invalid = Enter a valid mobile number with its country code.
+host-settings-expired = The code is incorrect or has expired. Check your code or request a new one.
+host-settings-limited = Wait at least a minute between codes. You can request up to five per hour.
+host-settings-stale = Your mobile number has changed. Check your settings and try again.
+host-settings-failed = Could not send a code. Try again later.
+host-settings-text = Your calrs code is { $code }. Valid for 10 minutes. Do not share it.
 
 # Profile and settings (templates/settings.html)
 
@@ -1138,6 +1186,7 @@ etf-slug = Slug
 etf-slug-placeholder = auto-generated from title
 etf-description-placeholder = A quick introductory call to discuss...
 etf-description-help = Shown on the booking page. Supports **bold**, *italic*, and [links](url).
+etf-include-description-in-calendar = Include event type description in calendar invitations
 etf-location = Location
 etf-location-link = Video call (static URL)
 etf-location-jitsi = Jitsi (auto-generated room)
@@ -1467,7 +1516,7 @@ admin-send-test-email-btn = Send test email
 admin-smtp-clear-confirm = Delete the database SMTP configuration?
 admin-clear-db-config = Clear database config
 admin-sms = SMS settings
-admin-sms-help = Optional. SMS is only sent for bookings on event types where "SMS notifications" is turned on, and only when the guest left a phone number.
+admin-sms-help = Guests can receive texts when SMS is enabled for their event type and they provide a phone number. Hosts can choose their own alerts after verifying a mobile number.
 admin-sms-test-sent = Test message sent.
 admin-sms-test-checked = Credentials accepted.
 admin-sms-test-error = The SMS gateway refused the request.
@@ -1495,8 +1544,8 @@ admin-send-test-sms-hint-check = (leave empty to only check the credentials)
 admin-send-test-sms-hint-e164 = (E.164 format)
 admin-test-gateway = Test gateway
 admin-sms-clear-confirm = Delete the database SMS configuration?
-admin-sms-allow-all = Let any user enable SMS on their event types
-admin-sms-allow-all-help = Off by default: SMS spends credit on the account configured here, so only admins may switch an event type into an SMS mode.
+admin-sms-allow-all = Let all users enable SMS for guests and for themselves
+admin-sms-allow-all-help = Only admins can enable SMS by default. All messages use credit from the account configured here.
 admin-save-policy = Save policy
 admin-guest-footer = Guest email footer
 admin-guest-footer-help = A short text added at the end of every email sent to guests and attendees: confirmations, reminders, cancellations and so on. Emails to the host, and to a team member who claimed the booking, are not changed.
@@ -1831,7 +1880,7 @@ troubleshoot-detail-unsupported-recurrence = { $calendar } (a repeat rule calrs 
 etf-pending-blocks-slot = Pending requests block the time slot
 etf-pending-blocks-slot-help = While a request waits for your answer, nobody else can book that time, on this event type or any of your others.
 etf-pending-expiry = Request expiry
-etf-pending-expiry-help = Unanswered requests expire when the meeting starts, even without a time limit. If you set a limit, you get a reminder halfway through. The limit may be shorter if the slot closes to new bookings sooner. When a request expires, the guest is asked to pick another time.
+etf-pending-expiry-help = Unanswered requests expire when the meeting starts. You can set an earlier deadline, which may be shortened if bookings close sooner. In either case you can receive up to two reminders at least two hours apart. When a request expires, the guest is asked to pick another time.
 etf-pending-expiry-never = Until the meeting starts
 
 etf-pending-expiry-hours =

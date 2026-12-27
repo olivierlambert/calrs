@@ -132,6 +132,13 @@ sms-cancelled = Buchung storniert: { $event }, { $date } um { $time } ({ $tz }).
 sms-rescheduled = Buchung verschoben: { $event } findet jetzt am { $date } um { $time } statt ({ $tz }).
 sms-reminder = Erinnerung: { $event } beginnt am { $date } um { $time } ({ $tz }).
 
+# Host SMS alerts. The dashboard link is appended when available.
+sms-host-request = Neue Buchungsanfrage. Bitte in calrs prüfen.
+sms-host-confirmed = Neue Buchung in calrs bestätigt.
+sms-host-reminder = Eine Buchungsanfrage wartet auf deine Entscheidung.
+sms-host-cancelled = Eine Buchung wurde in calrs storniert.
+sms-host-rescheduled = Ein Termin wurde verschoben. Details in calrs.
+
 # Shared labels used across the cancel / decline / approve / reschedule / claim flows
 
 common-detail-guest = Gast:
@@ -504,6 +511,10 @@ overview-week-short = KW { $week }
 overview-time-range = { $from } bis { $to }
 overview-until = bis { $time }
 overview-expires = Läuft ab { $when }
+overview-received = Eingegangen am { $when }
+overview-until-start = Bis zum Terminbeginn
+overview-decision-time = Zeit für die Entscheidung
+overview-urgent = Dringend
 overview-guest-and-more = { $name } und { $count } weitere
 overview-greeting-night = Hallo, { $name }
 overview-greeting-morning = Guten Morgen, { $name }
@@ -696,6 +707,10 @@ sources-subtitle = Kalender, die calrs liest, um zu wissen, wann du beschäftigt
 sources-never-synced = Noch nie synchronisiert
 sources-calendars = Kalender
 sources-calendars-synced = Synchronisierte Kalender: { $synced } von { $total }
+sources-no-calendar-synced = Kein Kalender dieser Quelle wird synchronisiert, sie blockiert deine Verfügbarkeit also nicht. Wähle unter „Kalender“ die Kalender, die synchronisiert werden sollen.
+source-calendars-setup-help = Die Verbindung zu { $name } funktioniert. Wähle die Kalender, die calrs synchronisiert: Bis du speicherst, wird nichts abgerufen, und nicht ausgewählte Kalender blockieren deine Verfügbarkeit nie.
+source-calendars-setup-save = Speichern und synchronisieren
+source-calendars-sync-new = Kalender, die später in dieser Quelle dazukommen, ebenfalls synchronisieren
 source-calendars-page-title = Zu synchronisierende Kalender
 source-calendars-heading = Zu synchronisierende Kalender
 source-calendars-back = Zurück zu den Kalenderquellen
@@ -752,6 +767,38 @@ editor-code = Inline-Code
 editor-link = Link einfügen (Strg+K)
 editor-toggle-preview = Vorschau ein-/ausblenden
 editor-preview = Vorschau
+
+# Host notification settings and phone verification
+host-settings-heading = Benachrichtigungen zu Buchungen
+host-settings-help = Wähle, wie du über deine Buchungen informiert werden möchtest. Diese Einstellungen gelten nur für deine eigenen Benachrichtigungen.
+host-settings-event = Buchungsvorgang
+host-settings-email = E-Mail
+host-settings-sms = SMS
+host-settings-request = Anfrage zur Genehmigung
+host-settings-confirmed = Buchung automatisch bestätigt
+host-settings-reminder = Erinnerungen an offene Anfragen
+host-settings-cancelled = Buchung storniert
+host-settings-rescheduled = Buchung verschoben
+host-settings-quiet = Zwischen 21 und 8 Uhr in der Zeitzone deines Profils erhältst du keine SMS-Erinnerungen. Andere SMS-Benachrichtigungen können jederzeit eintreffen.
+host-settings-unavailable = SMS sind für dein Konto nicht verfügbar.
+host-settings-phone = Mobilnummer
+host-settings-send = Bestätigungscode senden
+host-settings-code = Sechsstelliger Code
+host-settings-verify = Nummer bestätigen
+host-settings-verified-number = Bestätigte Nummer mit den Endziffern { $digits }
+host-settings-remove = Nummer entfernen und SMS deaktivieren
+host-settings-reset = Bestätigung abbrechen
+host-settings-save = Benachrichtigungseinstellungen speichern
+host-settings-saved = Benachrichtigungseinstellungen gespeichert.
+host-settings-sent = Code gesendet. Er ist 10 Minuten gültig.
+host-settings-verified = Nummer bestätigt. Wähle deine SMS-Benachrichtigungen aus und speichere die Einstellungen.
+host-settings-removed = Nummer entfernt. SMS-Benachrichtigungen sind deaktiviert.
+host-settings-invalid = Gib eine gültige Mobilnummer mit Ländervorwahl ein.
+host-settings-expired = Der Code ist falsch oder abgelaufen. Prüfe ihn oder fordere einen neuen an.
+host-settings-limited = Warte mindestens eine Minute, bevor du einen neuen Code anforderst. Du kannst bis zu fünf Codes pro Stunde anfordern.
+host-settings-stale = Deine Mobilnummer hat sich geändert. Prüfe deine Einstellungen und versuche es erneut.
+host-settings-failed = Der Code konnte nicht gesendet werden. Versuche es später erneut.
+host-settings-text = Dein calrs-Code ist { $code }. 10 Minuten gültig. Nicht weitergeben.
 
 # Profile and settings (templates/settings.html)
 
@@ -1113,6 +1160,7 @@ etf-slug = Kürzel
 etf-slug-placeholder = wird aus dem Titel erzeugt
 etf-description-placeholder = Ein kurzes Kennenlerngespräch, um zu besprechen...
 etf-description-help = Wird auf der Buchungsseite angezeigt. Unterstützt **fett**, *kursiv* und [Links](url).
+etf-include-description-in-calendar = Beschreibung des Termintyps in Kalendereinladungen aufnehmen
 etf-location = Ort
 etf-location-link = Videoanruf (feste URL)
 etf-location-jitsi = Jitsi (automatisch erzeugter Raum)
@@ -1442,7 +1490,7 @@ admin-send-test-email-btn = Test-E-Mail senden
 admin-smtp-clear-confirm = Die in der Datenbank gespeicherte SMTP-Konfiguration löschen?
 admin-clear-db-config = Datenbankkonfiguration löschen
 admin-sms = SMS-Einstellungen
-admin-sms-help = Optional. SMS werden nur für Buchungen von Terminarten gesendet, bei denen „SMS-Benachrichtigungen“ aktiviert ist, und nur wenn der Gast eine Telefonnummer hinterlassen hat.
+admin-sms-help = Gäste können SMS erhalten, wenn SMS für die Terminart aktiviert sind und die Gäste ihre Telefonnummer angeben. Gastgeber können nach Bestätigung ihrer Mobilnummer eigene Benachrichtigungen auswählen.
 admin-sms-test-sent = Testnachricht gesendet.
 admin-sms-test-checked = Zugangsdaten akzeptiert.
 admin-sms-test-error = Das SMS-Gateway hat die Anfrage abgelehnt.
@@ -1470,8 +1518,8 @@ admin-send-test-sms-hint-check = (leer lassen, um nur die Zugangsdaten zu prüfe
 admin-send-test-sms-hint-e164 = (Format E.164)
 admin-test-gateway = Gateway testen
 admin-sms-clear-confirm = Die in der Datenbank gespeicherte SMS-Konfiguration löschen?
-admin-sms-allow-all = Allen Benutzern erlauben, SMS für ihre Terminarten zu aktivieren
-admin-sms-allow-all-help = Standardmäßig aus: SMS verbrauchen Guthaben des hier konfigurierten Kontos, daher dürfen nur Administratoren eine Terminart in einen SMS-Modus schalten.
+admin-sms-allow-all = Allen Benutzern erlauben, SMS für Gäste und für sich selbst zu aktivieren
+admin-sms-allow-all-help = Standardmäßig können nur Administratoren SMS aktivieren. Alle Nachrichten verbrauchen Guthaben des hier eingerichteten Kontos.
 admin-save-policy = Richtlinie speichern
 admin-guest-footer = Fußzeile der E-Mails an Gäste
 admin-guest-footer-help = Ein kurzer Text am Ende jeder E-Mail an Gäste und Teilnehmer: Bestätigungen, Erinnerungen, Absagen und so weiter. E-Mails an den Gastgeber und an das Teammitglied, das die Buchung übernommen hat, bleiben unverändert.
@@ -1806,7 +1854,7 @@ troubleshoot-detail-unsupported-recurrence = { $calendar } (Wiederholungsregel, 
 etf-pending-blocks-slot = Offene Anfragen blockieren den Termin
 etf-pending-blocks-slot-help = Solange eine Anfrage auf deine Antwort wartet, kann niemand sonst diese Zeit buchen, weder bei dieser noch bei deinen anderen Terminarten.
 etf-pending-expiry = Ablauf von Anfragen
-etf-pending-expiry-help = Auch ohne Frist laufen unbeantwortete Anfragen zu Beginn des Termins ab. Wenn du eine Frist setzt, endet sie früher, falls der Termin vorher nicht mehr buchbar ist. Nach der Hälfte der Frist erhältst du eine Erinnerung. Bei Ablauf wird der Gast gebeten, einen anderen Termin zu wählen.
+etf-pending-expiry-help = Unbeantwortete Anfragen laufen zu Beginn des Termins ab. Du kannst eine kürzere Frist festlegen. Diese kann sich weiter verkürzen, wenn der Termin früher nicht mehr buchbar ist. In beiden Fällen kannst du bis zu zwei Erinnerungen im Abstand von mindestens zwei Stunden erhalten. Bei Ablauf wird der Gast gebeten, einen anderen Termin zu wählen.
 etf-pending-expiry-never = Bis zum Beginn des Termins
 
 etf-pending-expiry-hours =
@@ -2204,6 +2252,7 @@ admin-figures-cached = Buchungszahlen vor { $seconds } s berechnet.
 # OAuth connection consent (templates/auth/consent.html)
 oauth-title = Eine Anwendung verbinden
 oauth-intro = Dieser Anwendung Zugriff auf calrs als { $email } erlauben? Der Name wird vom Entwickler angegeben. Prüfe die Rückrufadresse, bevor du zustimmst.
+oauth-profile-read = Deine Konto-ID, deine E-Mail-Adresse, den Bestätigungsstatus der Adresse und deine Zeitzone lesen
 oauth-events = Terminarten lesen, auf die du Zugriff hast
 oauth-blocks = Deine belegten Kalenderzeiten lesen
 oauth-invites = Einladungslinks mit deinen Berechtigungen erstellen

@@ -17,6 +17,8 @@ mod directory;
 mod event_types;
 mod ews_admin;
 mod format;
+pub(crate) mod host_alerts;
+mod host_settings;
 mod hosts;
 mod invites;
 mod landing;
@@ -1100,6 +1102,10 @@ pub async fn create_router(
             "/dashboard/settings",
             get(settings_page).post(settings_save),
         )
+        .route("/dashboard/settings/notifications", post(host_settings::save))
+        .route("/dashboard/settings/notifications/send", post(host_settings::send_code))
+        .route("/dashboard/settings/notifications/verify", post(host_settings::verify_code))
+        .route("/dashboard/settings/notifications/remove", post(host_settings::remove_phone))
         .route("/dashboard/settings/timezone", post(update_timezone))
         // Room for the multipart framing around a 2 MB avatar, as for the
         // logo below: Axum's default limit covers the whole body.
@@ -1358,11 +1364,15 @@ pub async fn create_router(
         .route("/booking/ics/{token}", get(booking_ics))
         .route(
             "/booking/reschedule/{token}",
-            get(guest_reschedule_slots).post(guest_reschedule_booking),
+            get(guest_reschedule_slots).post(guest_reschedule_booking).route_layer(axum::middleware::from_fn(finish_on_disconnect)),
         )
         .route(
             "/dashboard/bookings/{id}/reschedule",
             get(host_reschedule_slots).post(host_reschedule_booking),
+        )
+        .route(
+            "/dashboard/bookings/{id}/move",
+            get(host_move_slots).post(host_move_booking).route_layer(axum::middleware::from_fn(finish_on_disconnect)),
         )
         .route(
             "/dashboard/bookings/{id}/reschedule/resend",

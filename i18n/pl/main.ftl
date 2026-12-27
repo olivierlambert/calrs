@@ -132,6 +132,13 @@ sms-cancelled = Rezerwacja odwołana: { $event }, { $date } o { $time } ({ $tz }
 sms-rescheduled = Rezerwacja przeniesiona: { $event } odbędzie się { $date } o { $time } ({ $tz }).
 sms-reminder = Przypomnienie: { $event } zaczyna się { $date } o { $time } ({ $tz }).
 
+# Host SMS alerts. The dashboard link is appended when available.
+sms-host-request = Nowa prośba o rezerwację.
+sms-host-confirmed = Potwierdzono rezerwację.
+sms-host-reminder = Prośba czeka na decyzję.
+sms-host-cancelled = Anulowano rezerwację.
+sms-host-rescheduled = Zmieniono termin.
+
 # Shared labels used across the cancel / decline / approve / reschedule / claim flows
 
 common-detail-guest = Gość:
@@ -556,6 +563,10 @@ overview-week-short = T{ $week }
 overview-time-range = od { $from } do { $to }
 overview-until = do { $time }
 overview-expires = Wygasa { $when }
+overview-received = Otrzymano { $when }
+overview-until-start = Do rozpoczęcia spotkania
+overview-decision-time = Czas na decyzję
+overview-urgent = Pilne
 overview-guest-and-more = { $name } (+{ $count })
 overview-greeting-night = Cześć, { $name }
 overview-greeting-morning = Dzień dobry, { $name }
@@ -772,6 +783,10 @@ sources-subtitle = Kalendarze, które calrs czyta, by wiedzieć, kiedy jesteś z
 sources-never-synced = Nigdy nie synchronizowano
 sources-calendars = Kalendarze
 sources-calendars-synced = Synchronizowane kalendarze: { $synced } z { $total }
+sources-no-calendar-synced = Żaden kalendarz z tego źródła nie jest synchronizowany, więc nie blokuje ono Twojej dostępności. Użyj przycisku Kalendarze, aby wybrać, które synchronizować.
+source-calendars-setup-help = Połączenie ze źródłem { $name } działa. Wybierz kalendarze, które calrs synchronizuje: nic nie zostanie pobrane, dopóki nie zapiszesz, a niezaznaczone kalendarze nigdy nie blokują Twojej dostępności.
+source-calendars-setup-save = Zapisz i synchronizuj
+source-calendars-sync-new = Synchronizuj też kalendarze, które pojawią się w tym źródle później
 source-calendars-page-title = Kalendarze do synchronizacji
 source-calendars-heading = Kalendarze do synchronizacji
 source-calendars-back = Wróć do źródeł kalendarzy
@@ -828,6 +843,38 @@ editor-code = Kod w tekście
 editor-link = Wstaw link (Ctrl+K)
 editor-toggle-preview = Pokaż lub ukryj podgląd
 editor-preview = Podgląd
+
+# Host notification settings and phone verification
+host-settings-heading = Powiadomienia o rezerwacjach
+host-settings-help = Wybierz, jak chcesz otrzymywać informacje o rezerwacjach. Te ustawienia dotyczą tylko Twoich powiadomień.
+host-settings-event = Zmiany w rezerwacjach
+host-settings-email = E-mail
+host-settings-sms = SMS
+host-settings-request = Prośba o zatwierdzenie
+host-settings-confirmed = Rezerwacja potwierdzona automatycznie
+host-settings-reminder = Przypomnienia o oczekujących prośbach
+host-settings-cancelled = Rezerwacja anulowana
+host-settings-rescheduled = Termin rezerwacji zmieniony
+host-settings-quiet = Między 21:00 a 08:00 w strefie czasowej ustawionej w profilu nie otrzymasz przypomnień SMS. Pozostałe powiadomienia SMS mogą przychodzić o każdej porze.
+host-settings-unavailable = Wiadomości SMS są niedostępne dla tego konta.
+host-settings-phone = Numer telefonu komórkowego
+host-settings-send = Wyślij kod weryfikacyjny
+host-settings-code = Sześciocyfrowy kod
+host-settings-verify = Zweryfikuj numer
+host-settings-verified-number = Zweryfikowany numer z końcówką { $digits }
+host-settings-remove = Usuń numer i wyłącz SMS-y
+host-settings-reset = Anuluj weryfikację
+host-settings-save = Zapisz ustawienia powiadomień
+host-settings-saved = Zapisano ustawienia powiadomień.
+host-settings-sent = Kod wysłany. Jest ważny przez 10 minut.
+host-settings-verified = Numer zweryfikowany. Wybierz powiadomienia SMS i zapisz ustawienia.
+host-settings-removed = Numer usunięty. Powiadomienia SMS są wyłączone.
+host-settings-invalid = Podaj prawidłowy numer telefonu komórkowego z kodem kraju.
+host-settings-expired = Kod jest nieprawidłowy lub wygasł. Sprawdź go lub poproś o nowy.
+host-settings-limited = Przed kolejną prośbą o kod odczekaj co najmniej minutę. Możesz otrzymać do pięciu kodów na godzinę.
+host-settings-stale = Twój numer telefonu komórkowego się zmienił. Sprawdź ustawienia i spróbuj ponownie.
+host-settings-failed = Nie udało się wysłać kodu. Spróbuj ponownie później.
+host-settings-text = Twój kod calrs to { $code }. Ważny 10 minut. Nie udostępniaj go.
 
 # Profile and settings (templates/settings.html)
 
@@ -1199,6 +1246,7 @@ etf-slug = Identyfikator
 etf-slug-placeholder = tworzony automatycznie z tytułu
 etf-description-placeholder = Krótka rozmowa wstępna, żeby omówić...
 etf-description-help = Widoczny na stronie rezerwacji. Obsługuje **pogrubienie**, *kursywę* i [linki](url).
+etf-include-description-in-calendar = Dołącz opis typu wydarzenia do zaproszeń w kalendarzu
 etf-location = Miejsce
 etf-location-link = Rozmowa wideo (stały adres)
 etf-location-jitsi = Jitsi (pokój tworzony automatycznie)
@@ -1534,7 +1582,7 @@ admin-send-test-email-btn = Wyślij testowy e-mail
 admin-smtp-clear-confirm = Usunąć konfigurację SMTP zapisaną w bazie danych?
 admin-clear-db-config = Wyczyść konfigurację z bazy danych
 admin-sms = Ustawienia SMS
-admin-sms-help = Opcjonalne. SMS-y są wysyłane tylko przy rezerwacjach typów wydarzeń z włączonymi „Powiadomieniami SMS” i tylko wtedy, gdy gość podał numer telefonu.
+admin-sms-help = Goście mogą otrzymywać SMS-y, jeśli podadzą numer telefonu i dany typ wydarzenia ma włączone SMS-y. Organizatorzy mogą wybrać własne powiadomienia po zweryfikowaniu numeru telefonu.
 admin-sms-test-sent = Wysłano wiadomość testową.
 admin-sms-test-checked = Dane logowania zaakceptowane.
 admin-sms-test-error = Bramka SMS odrzuciła żądanie.
@@ -1562,8 +1610,8 @@ admin-send-test-sms-hint-check = (zostaw puste, aby tylko sprawdzić dane logowa
 admin-send-test-sms-hint-e164 = (format E.164)
 admin-test-gateway = Przetestuj bramkę
 admin-sms-clear-confirm = Usunąć konfigurację SMS zapisaną w bazie danych?
-admin-sms-allow-all = Pozwól każdemu użytkownikowi włączać SMS-y w swoich typach wydarzeń
-admin-sms-allow-all-help = Domyślnie wyłączone: SMS-y zużywają środki z konta skonfigurowanego tutaj, więc tylko administratorzy mogą przełączyć typ wydarzenia w tryb SMS.
+admin-sms-allow-all = Pozwól wszystkim użytkownikom włączać SMS-y dla gości i dla siebie
+admin-sms-allow-all-help = Domyślnie tylko administratorzy mogą włączać SMS-y. Wszystkie wiadomości zużywają środki z konta skonfigurowanego tutaj.
 admin-save-policy = Zapisz zasadę
 admin-guest-footer = Stopka wiadomości e-mail dla gości
 admin-guest-footer-help = Krótki tekst dodawany na końcu każdej wiadomości wysyłanej do gości i uczestników: potwierdzeń, przypomnień, anulowań itd. Wiadomości do gospodarza i do członka zespołu, który przejął rezerwację, się nie zmieniają.
@@ -1903,7 +1951,7 @@ troubleshoot-detail-unsupported-recurrence = { $calendar } (reguła powtarzania,
 etf-pending-blocks-slot = Oczekujące prośby blokują termin
 etf-pending-blocks-slot-help = Dopóki prośba czeka na twoją odpowiedź, nikt inny nie może zarezerwować tego czasu, ani w tym, ani w innych twoich typach wydarzeń.
 etf-pending-expiry = Wygasanie próśb
-etf-pending-expiry-help = Prośby bez odpowiedzi wygasają z chwilą rozpoczęcia spotkania, nawet bez limitu czasu. Jeśli ustawisz termin, zostanie on skrócony, gdy rezerwacja tego terminu przestanie być możliwa. Przypomnienie w połowie czasu na odpowiedź otrzymasz tylko wtedy, gdy ustawisz limit czasu. Po wygaśnięciu prośby gość zostanie poproszony o wybranie innej godziny.
+etf-pending-expiry-help = Prośby bez odpowiedzi wygasają z chwilą rozpoczęcia spotkania. Możesz ustawić krótszy czas na odpowiedź. Wcześniejsze zamknięcie rezerwacji może go dodatkowo skrócić. W obu przypadkach możesz otrzymać do dwóch przypomnień w odstępie co najmniej dwóch godzin. Po wygaśnięciu prośby gość zostanie poproszony o wybranie innej godziny.
 etf-pending-expiry-never = Do rozpoczęcia spotkania
 
 etf-pending-expiry-hours =
@@ -2303,6 +2351,7 @@ admin-figures-cached = Dane o rezerwacjach obliczone { $seconds } s temu.
 # OAuth connection consent (templates/auth/consent.html)
 oauth-title = Połącz aplikację
 oauth-intro = Zezwolić tej aplikacji na dostęp do calrs jako { $email }? Nazwę podaje jej twórca. Sprawdź adres powrotu przed zatwierdzeniem.
+oauth-profile-read = Odczytywanie identyfikatora twojego konta, adresu e-mail, stanu weryfikacji tego adresu i strefy czasowej
 oauth-events = Odczytywanie dostępnych dla ciebie typów wydarzeń
 oauth-blocks = Odczytywanie zajętych terminów w twoim kalendarzu
 oauth-invites = Tworzenie linków zaproszeń z twoimi uprawnieniami

@@ -70,10 +70,10 @@ Track the secret's expiry outside calrs. Before it expires, create a replacement
 1. Log into calrs as yourself. Microsoft connection and reconnection are not available while an administrator is impersonating a user.
 2. Open **Sources**, choose **Add source**, and use **Connect a Microsoft calendar** at the top of the page.
 3. Select the intended Microsoft account and grant the requested permissions. Keep the same calrs login session throughout the flow.
-4. calrs discovers the calendars and starts the initial sync in the background, so a large mailbox does not hold up the redirect. On a new connection without a selected write-back calendar, it opens the write-back selection page; busy times appear once the sync finishes. Reconnecting a disabled source renews its credentials but leaves it disabled and unsynced.
+4. On **Calendars**, check the calendars you want calrs to read and click **Save and sync**. A new connection lists available calendars before fetching events. Reconnecting a disabled source renews its credentials and leaves it disabled.
 5. Select a calendar you can write to and save. You can skip write-back if you only need busy-time checks, or change the destination later using **Write bookings to** on the source. Discovery alone does not prove write permission; verify a booking as described below.
 6. In each event type's conflict-calendar settings, select the Microsoft calendars that should contribute busy time. This selection is separate from the source's write-back destination.
-7. Optionally, use **Calendars** on the source to stop syncing calendars you never want calrs to read, such as a large shared calendar. A calendar turned off there is never fetched and never blocks, even when an event type selects it, but it can still receive bookings through write-back. It keeps its setting across syncs and reconnects for as long as Microsoft lists it.
+7. Use **Calendars** on the source to change your selection or opt in to syncing calendars discovered later. A calendar turned off there is never fetched and never blocks, even when an event type selects it, but it can still receive bookings through write-back. It keeps its setting across syncs and reconnects for as long as Microsoft lists it.
 
 Microsoft calendars are discovered through `/me/calendars`; the integration is not an organization-wide mailbox browser. The write-back destination receives booking appointments, while conflict-calendar selection controls which calendar events affect availability.
 
@@ -110,7 +110,7 @@ When a calendar is no longer listed, because it was deleted or its share was rem
 
 These are manual checks to perform against your own account. Use a disposable appointment and booking, and avoid notifying unintended guests.
 
-1. **Discovery:** after connecting, confirm that the expected calendar names appear and select a writable destination. Run the source's sync action and check its last-sync status and any error message.
+1. **Discovery:** after connecting, confirm that the expected calendar names appear, enable the ones to sync and select a writable destination. Run the source's sync action and check its last-sync status and any error message.
 2. **Busy blocking:** create a short appointment marked **Busy** in a selected conflict calendar during otherwise available hours within the next week. Sync the source, then open your public booking page and confirm that the overlapping slot is unavailable. The event type's **Troubleshoot** view helps distinguish calendar conflicts from buffers or availability rules.
 3. **Recurrence and all-day:** optionally repeat with a recurring appointment, move one occurrence, and cancel another. After syncing, check the resulting slots. Test a busy all-day event in your host timezone and confirm that it blocks the intended date, not an adjacent day.
 4. **Create:** make a test booking using an address you control. If the event type requires approval, confirm it. Check that exactly one appointment appears in the selected Microsoft write-back calendar with the expected time and details.
