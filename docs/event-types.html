@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-ec327538.js";
+            window.path_to_searchindex_js = "searchindex-d5e2798b.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-43543355.js"></script>
@@ -219,6 +219,8 @@
 <li><strong>Availability schedule</strong> — which days and hours you’re available</li>
 </ul>
 <p>Description fields support Markdown formatting (bold, italic, links) with a toolbar and live preview.</p>
+<p>To share an agenda, enter it in <strong>Description</strong> and check <strong>Include event type description in calendar invitations</strong>. This option is off by default for both personal and team event types. Everyone invited, including additional guests, can read the agenda in the calendar event. It also appears in downloaded ICS files and Google Calendar events created for Google Meet.</p>
+<p>Calendar descriptions use plain text and keep line breaks, paragraphs and link addresses. The agenda appears before guest notes. The setting does not change who can see phone numbers or answers to booking questions. Changing the description or the checkbox does not resend invitations. Future downloads, calendar writes and rescheduled invitations use the current setting and text.</p>
 <p><img src="images/event-type-form.png" alt="Event type edit form"></p>
 <h3 id="from-the-cli"><a class="header" href="#from-the-cli">From the CLI</a></h3>
 <pre><code class="language-bash">calrs event-type create \
@@ -243,6 +245,7 @@
 <h2 id="booking-reminders"><a class="header" href="#booking-reminders">Booking reminders</a></h2>
 <p>Under <strong>Access &amp; notifications</strong>, choose no reminder, 1 hour, 4 hours, 1 day or 2 days before the meeting. calrs emails the host and guest before confirmed bookings; <a href="./sms.html">SMS reminders</a> use the same lead time when enabled. Calendar invitations also include a reminder for calendar clients that support it.</p>
 <h2 id="sms-notifications"><a class="header" href="#sms-notifications">SMS notifications</a></h2>
+<p>This setting applies to guests. Hosts can independently enable <a href="./sms.html#host-notifications">alerts on their own phone</a>.</p>
 <p>Each event type decides whether the booking form asks the guest for a phone number, and whether it insists:</p>
 <div class="table-wrapper">
 <table>
@@ -250,7 +253,7 @@
 <tr><th>Mode</th><th>Booking form</th><th>Effect</th></tr>
 </thead>
 <tbody>
-<tr><td><strong>Off</strong> (default)</td><td>No phone field</td><td>No SMS, ever</td></tr>
+<tr><td><strong>Off</strong> (default)</td><td>No phone field</td><td>No guest SMS</td></tr>
 <tr><td><strong>Optional</strong></td><td>Field shown, may be left empty</td><td>Guests who leave a number are texted when the booking is confirmed, moved, cancelled, or about to start</td></tr>
 <tr><td><strong>Required</strong></td><td>Field shown and enforced</td><td>The booking cannot be submitted without a number</td></tr>
 </tbody>

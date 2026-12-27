@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-ec327538.js";
+            window.path_to_searchindex_js = "searchindex-d5e2798b.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-43543355.js"></script>
@@ -247,9 +247,8 @@ API as a second resource:</p>
 </ul>
 <p>Registration, consent, PKCE, token lifetimes (one-hour access tokens, rotating
 refresh tokens, 30-day grants) and revocation work as described for MCP. A
-grant is bound to its resource: an MCP token does not open the API, an API
-token does not open <code>/mcp</code>, and the scopes of one resource cannot be requested
-for the other. When the API is closed to a user, the consent page says so and
+grant is bound to its resource: each token works only for its intended resource,
+even for permission names such as <code>bookings:read</code> that both support. When the API is closed to a user, the consent page says so and
 offers no Allow button. API grants appear under <strong>Profile &amp; Settings → Connected apps</strong>
 with their permissions, and are revoked there.</p>
 <h3 id="the-rules-both-follow"><a class="header" href="#the-rules-both-follow">The rules both follow</a></h3>
@@ -577,11 +576,11 @@ the guest texted. Answers <code>{"booking": {...}}</code> with its new status. A
 already ended answers 409 <code>booking_not_active</code>.</p>
 <h3 id="post-apiv1bookingsidrequest-reschedule"><a class="header" href="#post-apiv1bookingsidrequest-reschedule"><code>POST /api/v1/bookings/{id}/request-reschedule</code></a></h3>
 <p>Body: none, or <code>{}</code>.</p>
-<p>What the dashboard’s reschedule button does: the guest gets a new link and the
-“pick a new time” email, and the booking keeps its time until they choose
-one. 409 <code>no_bookable_dates</code> when the event type has no bookable day left.
-This is the only reschedule v1 offers, as on the dashboard: moving a booking
-to a time you choose is not in v1. While the guest has not answered an
+<p>Like <strong>Send reschedule request</strong> on the dashboard, this sends the guest a
+new link to choose a time. The booking keeps its time until they choose
+one. The server returns 409 <code>no_bookable_dates</code> when the event type has no
+bookable day left. To choose the time yourself, use <strong>Reschedule</strong> on the
+dashboard. While the guest has not answered an
 earlier request, another one is refused (409 <code>reschedule_already_requested</code>),
 so no second link is made. To remind the guest, send <code>{"resend": true}</code>: the
 same request is emailed again, with the same link, at most once an hour (409

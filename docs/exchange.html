@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-ec327538.js";
+            window.path_to_searchindex_js = "searchindex-d5e2798b.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-43543355.js"></script>
@@ -188,7 +188,7 @@
 <li>In <strong>Calendar sources</strong>, add a source and choose the Exchange/EWS provider.</li>
 <li>Enter the EWS endpoint, for example <code>https://mail.example.com/EWS/Exchange.asmx</code>, and the mailbox credentials.</li>
 <li>Test the connection and save the source.</li>
-<li>Sync it, then choose which calendars should be synced and which writable calendar receives bookings.</li>
+<li>Check the calendars to read and click <strong>Save and sync</strong>. Then choose a writable calendar for confirmed bookings. <a href="./ews-impersonation.html">Managed Exchange sources</a> sync new folders automatically.</li>
 <li>Check an event type’s slots against a known busy event and make a test booking to verify write-back.</li>
 </ol>
 <p>The client uses HTTP Basic authentication over TLS. It does not negotiate NTLM or Kerberos. Your Exchange deployment must permit the supported authentication method or provide an appropriately configured authentication proxy. A Microsoft OAuth client configured for Graph does not authenticate this provider.</p>
@@ -201,8 +201,12 @@
 calrs source add --provider ews --email alice@example.com \
   --username alice@example.com --name Exchange
 
+# The first sync lists folders for the new source.
 calrs sync
 calrs source list
+calrs source calendars SOURCE_ID
+calrs source calendars SOURCE_ID --enable CALENDAR_ID
+calrs sync
 </code></pre>
 <p>The password is prompted without echo. For automation, use <code>--password-stdin</code>; see the <a href="./cli-reference.html#calrs-source">CLI reference</a>. Use the web dashboard to connect the correct user on a multi-user instance.</p>
 <h2 id="private-networks-and-failures"><a class="header" href="#private-networks-and-failures">Private networks and failures</a></h2>

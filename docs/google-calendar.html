@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-ec327538.js";
+            window.path_to_searchindex_js = "searchindex-d5e2798b.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-43543355.js"></script>
@@ -241,6 +241,8 @@
 <p>For an <strong>External</strong> application in <strong>Testing</strong>, add the intended accounts as test users. Because calrs requests Calendar access, refresh tokens issued in that mode expire after seven days; users then need to reconnect. See <a href="https://developers.google.com/identity/protocols/oauth2#expiration">Google’s refresh-token expiration rules</a>.</p>
 <p>For ongoing use, configure the application’s production audience and review Google’s verification requirements. Publishing and verification are separate steps: eligible personal-use and organization-internal apps can qualify for exceptions. An unverified external app can still show a warning and have a user cap; a Workspace administrator can also restrict consent. See <a href="https://support.google.com/cloud/answer/13464323">Google’s verification exceptions</a> and <a href="https://developers.google.com/identity/protocols/oauth2/production-readiness/sensitive-scope-verification">sensitive-scope verification</a>.</p>
 <p>After moving out of Testing, reconnect affected sources to obtain fresh authorization. Production tokens can still be revoked or expire for other reasons; check source errors rather than assuming a token lasts forever.</p>
+<h2 id="choose-calendars-to-sync"><a class="header" href="#choose-calendars-to-sync">Choose calendars to sync</a></h2>
+<p>After granting access, select the calendars you want calrs to read and click <strong>Save and sync</strong>. Select the primary calendar to include Google out-of-office events. You can then choose a calendar for booking write-back. Reconnecting the same account preserves these choices. See <a href="./caldav.html#choosing-which-calendars-are-synced">Choosing which calendars are synced</a> to change them later.</p>
 <h2 id="out-of-office-blocking"><a class="header" href="#out-of-office-blocking">Out-of-office blocking</a></h2>
 <p>calrs also reads Google Calendar’s <strong>Out of office</strong> events through the Calendar
 API using the existing OAuth connection. No additional scope or reconnect is

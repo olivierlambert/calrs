@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-ec327538.js";
+            window.path_to_searchindex_js = "searchindex-d5e2798b.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-43543355.js"></script>
@@ -206,6 +206,7 @@ Base URL setting. Deploy at the origin root, as with the web application.</p>
 browser JavaScript is not enabled: supplied <code>Origin</code> headers must match the calrs
 origin. Reverse proxies must forward <code>Authorization</code> and <code>MCP-Protocol-Version</code>.</p>
 <h2 id="tools"><a class="header" href="#tools">Tools</a></h2>
+<p>For a read-only assistant, start with <a href="#read-a-decision-queue">the decision queue</a>.</p>
 <h3 id="list_event_types"><a class="header" href="#list_event_types"><code>list_event_types</code></a></h3>
 <p>Arguments: <code>{}</code> initially, then <code>{"cursor":"&lt;next_cursor&gt;"}</code> for subsequent pages.</p>
 <p>Returns enabled event types the connected user can distribute:</p>
@@ -286,17 +287,116 @@ failure is reported as an error, not as a free calendar.</p>
 <p>These are busy intervals, not bookable slots: working hours, per-event-type
 buffers, notice periods, shared resources, and team scheduling rules still apply
 on the booking page.</p>
+<h2 id="read-a-decision-queue"><a class="header" href="#read-a-decision-queue">Read a decision queue</a></h2>
+<p>To connect an assistant that summarizes outstanding requests, request exactly
+<code>scope=profile:read bookings:read</code> with <code>resource=https://cal.example/mcp</code>
+using your own server origin. Limit the client to <code>whoami</code> and
+<code>list_pending_approvals</code> if that is all it needs. The bookings permission
+also permits reading other bookings the connected user hosts. No write scope
+is needed.</p>
+<h3 id="whoami"><a class="header" href="#whoami"><code>whoami</code></a></h3>
+<p>Call with <code>{}</code>. The response identifies the account that approved the grant.</p>
+<pre><code class="language-json">{"id":"u-12","email":"host@example.org","email_verified":true,"timezone":"Europe/Paris"}
+</code></pre>
+<p>The stable user ID belongs to this calrs instance. The email is the sign-in
+address. <code>email_verified</code> is true only for an address verified by the identity
+provider. A local account or an admin’s confirmation of a mailbox alone gives
+<code>false</code>. When matching a grant to an employee, require a verified match before
+reading bookings. Revoke a mismatched grant. Never take the account from tool
+arguments.</p>
+<h3 id="list_pending_approvals"><a class="header" href="#list_pending_approvals"><code>list_pending_approvals</code></a></h3>
+<p>Call with <code>{}</code> or <code>{"cursor":"&lt;next_cursor&gt;"}</code>. No date filter applies.
+The list matches the signed-in dashboard’s pending section, including
+meetings months away. It checks the current account’s decision rights and
+the earlier of meeting start and the request deadline, even between expiry
+sweeps. Team members who can see a request can have different decision rights.</p>
+<p>For one open request, <code>structuredContent</code> looks like this.</p>
+<pre><code class="language-json">{
+  "total": 1,
+  "timezone": "Europe/Paris",
+  "dashboard_url": "https://cal.example/dashboard/bookings#bk-pending",
+  "bookings": [{
+    "id": "b-123",
+    "uid": "9fb69f04-21f1-452d-aaef-c4be5e980f6b@calrs",
+    "event_type_id": "e-42",
+    "event_title": "Intro",
+    "guest_name": "Guest",
+    "status": "pending",
+    "start": "2027-01-15T09:00:00Z",
+    "end": "2027-01-15T09:30:00Z",
+    "duration_min": 30,
+    "requested_at": "2027-01-11T12:00:00Z",
+    "decision_deadline": "2027-01-12T12:00:00Z",
+    "can_decide": true
+  }],
+  "next_cursor": null
+}
+</code></pre>
+<p>Use the integer <code>total</code> for a count-only notification. It counts every
+actionable request in the same database snapshot as the page. A successful
+first page with zero total means an empty queue. An HTTP or tool error means
+the queue could not be read. Follow the signed-in dashboard link to decide.
+Read again before reporting a change. The queue is live and a request can
+move, expire or receive a decision between calls.</p>
+<h2 id="other-read-only-tools"><a class="header" href="#other-read-only-tools">Other read-only tools</a></h2>
+<h3 id="list_bookings"><a class="header" href="#list_bookings"><code>list_bookings</code></a></h3>
+<pre><code class="language-json">{"status":"confirmed","from":"2027-01-01T00:00:00Z","to":"2027-02-01T00:00:00Z"}
+</code></pre>
+<p>Supply one status (<code>pending</code>, <code>confirmed</code>, <code>cancelled</code> or <code>declined</code>) and
+two RFC3339 timestamps with offsets. The interval includes starts at <code>from</code>
+and excludes starts at <code>to</code>. It must be positive, at most 366 days and
+within years 1970–9998. Use a future interval to list upcoming meetings.
+Automatic expiries are excluded from both pending and manually declined lists.</p>
+<p>The response has the same <code>bookings</code>, <code>timezone</code> and <code>next_cursor</code> fields
+as the decision queue and a <code>dashboard_url</code> for the bookings page. It omits
+<code>total</code>. Visibility follows the REST host rules for owners, assigned
+members, eligible collective members and watchers who claimed the booking.
+Global admin status gives no extra access. Check <code>can_decide</code> before
+attributing any pending request to the connected person.</p>
+<p>Both lists return at most 50 entries per call, ordered by stored start and
+then booking ID. Use the opaque <code>next_cursor</code> with the same arguments until
+it is null. A range page can be short or empty after conversion of older
+local times to UTC. If you limit the number of pages, mark the list as
+partial while a cursor remains. Concurrent changes can move a booking
+between pages. Use <code>id</code> to identify a booking and the iCalendar <code>uid</code> to
+match confirmed meetings already in an external calendar.</p>
+<h3 id="get_booking"><a class="header" href="#get_booking"><code>get_booking</code></a></h3>
+<p>Call with <code>{"id":"b-123"}</code>. Returns <code>{"booking": ...}</code> with the same
+fields as one row above. This checks access again and reports <code>expired</code>
+for an elapsed pending request, including after the expiry worker runs.
+A missing booking and a booking outside the grant’s reach give the same
+error. Neither proves a cancellation.</p>
+<p>Booking identifiers, status, guest display name and meeting title are
+strings. Names and titles are limited to 255 characters each. Times are UTC RFC3339 strings. <code>requested_at</code> uses the latest
+request time when recorded, falling back to creation time, or null if
+unavailable. <code>decision_deadline</code> is null when no decision applies.
+<code>duration_min</code> is an integer and <code>can_decide</code> a boolean. The response
+time zone is the connected user’s IANA zone for local display. These tools
+omit guest contact fields, notes, questionnaire answers, attendee lists,
+meeting links and action tokens.</p>
+<h3 id="get_available_slots"><a class="header" href="#get_available_slots"><code>get_available_slots</code></a></h3>
+<pre><code class="language-json">{"event_type_id":"e-42","from":"2027-01-10","to":"2027-01-16"}
+</code></pre>
+<p>Read bookable slots for an enabled event type you own or manage as a team
+admin. The two dates are inclusive in the event type’s time zone. Request
+up to 31 days beginning between yesterday and about one year ahead. The
+result includes <code>event_type_id</code>, <code>timezone</code>, <code>from</code>, <code>to</code>, <code>cached: true</code>
+and <code>slots</code>. Each slot has UTC <code>start</code> and <code>end</code>, plus local <code>date</code> and
+<code>time</code>. If more than 2,000 slots match, request a shorter range.
+calrs applies booking rules including buffers, limits and pending holds to
+cached calendars. This call does not refresh calendars or reserve time.</p>
+<h3 id="get_booking_link"><a class="header" href="#get_booking_link"><code>get_booking_link</code></a></h3>
+<p>Call with <code>{"event_type_id":"e-42"}</code>. Returns an existing public
+<code>{"url":"https://cal.example/u/host/intro"}</code> for an enabled event type
+you manage. Private and internal types, private teams, personal types without a username
+and inaccessible types are unavailable. This call never creates an invitation.</p>
 <h2 id="what-the-model-receives"><a class="header" href="#what-the-model-receives">What the model receives</a></h2>
-<p>The tools are read-only, except <code>create_invite_link</code>, which creates a
-single-use invitation (or returns a public booking URL) and nothing else: no
-tool books, cancels, reschedules or emails anyone. What they return reaches the
-AI model as text, including event type titles that colleagues wrote (their
-internal meetings appear in <code>list_event_types</code>). Treat that text as untrusted
-input: a title can carry instructions aimed at the model (prompt injection).
-The worst such a title can obtain is what the tools allow, listing event types,
-reading your busy times and creating invite links in your name, but clients
-that also hold other tools (email, files, the web) should ask before acting on
-what a calrs result says.</p>
+<p>Only <code>create_invite_link</code> can create an invitation. No MCP tool approves,
+declines, books, cancels, reschedules or sends email. Treat guest names,
+event titles and all other user-supplied values as untrusted data. They
+may contain instructions aimed at the assistant. Keep the tool allowlist
+and server origin under the client’s control. Avoid logging booking
+content, credentials and secret links.</p>
 <h2 id="oauth-behavior"><a class="header" href="#oauth-behavior">OAuth behavior</a></h2>
 <p>The browser approval page lists the requested scopes:</p>
 <div class="table-wrapper">
@@ -305,13 +405,18 @@ what a calrs result says.</p>
 <tr><th>Scope</th><th>Tool</th></tr>
 </thead>
 <tbody>
-<tr><td><code>event-types:read</code></td><td><code>list_event_types</code></td></tr>
+<tr><td><code>event-types:read</code></td><td><code>list_event_types</code>, <code>get_booking_link</code></td></tr>
+<tr><td><code>profile:read</code></td><td><code>whoami</code></td></tr>
+<tr><td><code>bookings:read</code></td><td><code>list_pending_approvals</code>, <code>list_bookings</code>, <code>get_booking</code></td></tr>
+<tr><td><code>slots:read</code></td><td><code>get_available_slots</code></td></tr>
 <tr><td><code>calendar:read</code></td><td><code>get_calendar_blocks</code></td></tr>
 <tr><td><code>invites:write</code></td><td><code>create_invite_link</code></td></tr>
 </tbody>
 </table>
 </div>
-<p>Clients may request a subset; omitting scope requests all three. Authorization
+<p>Omitting scope keeps the original default of <code>event-types:read calendar:read invites:write</code>, which allows creating invitations. Read-only clients should
+always specify their scopes. Profile, booking and slot access require explicit
+consent. Existing grants need a new authorization for additional scopes. Authorization
 permits only the listed scopes. On refresh, scope order does not matter. A
 narrower request limits the new access token, while the grant and replacement
 refresh token retain their original permissions. Omitting scope on refresh uses

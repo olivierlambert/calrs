@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-ec327538.js";
+            window.path_to_searchindex_js = "searchindex-d5e2798b.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-43543355.js"></script>
@@ -181,8 +181,29 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="upgrading-to-v2"><a class="header" href="#upgrading-to-v2">Upgrading to v2</a></h1>
-<p><strong>Upgrading to 2.0.4 from an earlier 2.0 release</strong> requires one migration. Stop calrs and back up your full data directory and key before installing the matching binary and templates or replacing the container image. No configuration change is required.</p>
-<p>The migration runs automatically at startup. Pending requests whose meetings have already started are archived as expired without sending email, SMS or webhooks. For past reschedule requests, this leaves any existing invitation in the recipients’ calendars. Future requests keep any earlier deadline and otherwise expire at the meeting start. Existing declines stay unchanged. See <a href="./booking-flow.html#request-expiry">request expiry</a>.</p>
+<h2 id="from-20x-to-210"><a class="header" href="#from-20x-to-210">From 2.0.x to 2.1.0</a></h2>
+<p>Stop calrs and <a href="#back-up-and-test-the-upgrade">back up the entire data directory and key</a>.
+Use the matching binary and templates from the same tag, or replace the
+container image. Six migrations run automatically on startup from 2.0.4.
+No configuration change is required.</p>
+<ul>
+<li>Existing calendar selections stay in place. Newly discovered calendars
+start unchecked unless the source has automatic sync enabled. Admin-managed
+Exchange continues syncing new folders. Review <strong>Calendar sources</strong> if
+you add calendars regularly.</li>
+<li><a href="./booking-flow.html#request-expiry">Decision reminders</a> are on by email
+by default for open requests, including those without a timeout. The
+worker may send a due reminder after startup. A previous halfway reminder
+counts toward the limit of two. Older rescheduled requests may show
+the original booking date.</li>
+<li><a href="./sms.html#host-notifications">Host SMS</a> and sharing event descriptions
+in calendar invitations start off. Host verification codes and alerts
+use the instance SMS budget. Existing invitations are unchanged.</li>
+<li>MCP clients keep their existing permissions. Authorize the new
+<a href="./mcp.html#oauth-behavior">read scopes</a> explicitly for account identity,
+bookings or available slots.</li>
+</ul>
+<p><strong>From 2.0.0–2.0.3</strong>, the 2.0.4 migration also runs. Pending requests whose meetings have already started are archived as expired without sending email, SMS or webhooks. For past reschedule requests, this leaves any existing invitation in the recipients’ calendars. Future requests keep any earlier deadline and otherwise expire at the meeting start. Existing declines stay unchanged. See <a href="./booking-flow.html#request-expiry">request expiry</a>.</p>
 <p><strong>From 1.x or a 2.0 prerelease</strong>, review the changes below before upgrading. Choose a build from the <a href="https://github.com/olivierlambert/calrs/releases">release list</a> and read its release notes.</p>
 <h2 id="choose-a-container-channel"><a class="header" href="#choose-a-container-channel">Choose a container channel</a></h2>
 <div class="table-wrapper">
@@ -192,8 +213,8 @@
 </thead>
 <tbody>
 <tr><td><code>latest</code></td><td>Stable release tags only. Since 2.0.0 it is on the v2 line, so a 1.x installation that follows <code>latest</code> upgrades to v2 at its next pull</td></tr>
-<tr><td><code>2.0</code></td><td>The patch releases of 2.0</td></tr>
-<tr><td>Exact version, such as <code>2.0.4</code></td><td>That release; recommended when you need a repeatable deployment</td></tr>
+<tr><td><code>2.1</code> or <code>2.0</code></td><td>The patch releases of the selected minor version</td></tr>
+<tr><td>Exact version, such as <code>2.1.0</code></td><td>That release; recommended when you need a repeatable deployment</td></tr>
 <tr><td><code>next</code></td><td>Prerelease tags only (betas and release candidates). It stays on the last release candidate until the next prerelease, so an instance that followed <code>next</code> during the 2.0 candidates should move to <code>latest</code> or an exact tag</td></tr>
 <tr><td><code>main</code></td><td>Builds from the main branch, which can contain unreleased changes</td></tr>
 </tbody>

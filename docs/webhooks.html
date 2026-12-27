@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-ec327538.js";
+            window.path_to_searchindex_js = "searchindex-d5e2798b.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-43543355.js"></script>
@@ -242,13 +242,16 @@ receives events added in later versions of calrs.</p>
 </tbody>
 </table>
 </div>
+<p>When a host moves a pending request directly, calrs queues
+<code>booking.confirmed</code> followed by <code>booking.rescheduled</code> for the same booking.
+Moving an already confirmed booking queues only <code>booking.rescheduled</code>.</p>
 <p>Bookings and cancellations made with the CLI (<code>calrs booking create</code>,
 <code>calrs booking cancel</code>) are queued too and delivered by the running
 <code>calrs serve</code>.</p>
 <h2 id="the-request"><a class="header" href="#the-request">The request</a></h2>
 <pre><code>POST /your/endpoint HTTP/1.1
 Content-Type: application/json
-User-Agent: calrs-webhook/2.0.4
+User-Agent: calrs-webhook/2.1.0
 X-Calrs-Event: booking.created
 X-Calrs-Delivery: 5b0f2c1e-8d0e-4a8e-9a43-6a1d1c7f3e21
 X-Calrs-Signature: sha256=4f0c...e9

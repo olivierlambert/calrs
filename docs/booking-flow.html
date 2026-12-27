@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-ec327538.js";
+            window.path_to_searchindex_js = "searchindex-d5e2798b.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-43543355.js"></script>
@@ -194,7 +194,7 @@
 <li><strong>Confirmation page</strong> — shows the confirmed or pending state, booking summary and, for a confirmed booking, an <strong>Add to calendar</strong> download</li>
 <li><strong>Email</strong> — with SMTP configured, the guest receives the relevant confirmation or pending message; additional attendees receive their invitation when the booking is first confirmed</li>
 </ol>
-<p>Once calrs starts committing a new booking, it finishes processing the
+<p>Once calrs starts committing a new booking or a time change, it finishes processing the
 request even if the browser disconnects during a calendar write. This
 includes recording failed writes for retry and sending notifications.
 If you lose the connection after submitting, check for a confirmation
@@ -265,8 +265,14 @@ Host email text and calendar attachments use the exact UTC endpoints for new row
 <h3 id="request-expiry"><a class="header" href="#request-expiry">Request expiry</a></h3>
 <p>Every request expires by the start of the meeting. <strong>Until the meeting starts</strong> replaces the old <strong>Never</strong> setting, including for existing event types. You can set an earlier timeout of 4, 24, 48 or 72 hours. New event types default to 24 hours.</p>
 <p>The deadline is set when the request is made. With a timeout, it is capped at the last moment another guest can book the slot (start minus minimum notice). If that moment has already passed, the cap is the meeting start. A reschedule that requires a new decision starts a fresh window.</p>
+<p>Hosts can receive up to two reminders while a decision is still possible. In <strong>Profile &amp; Settings &gt; Booking notifications</strong>, email reminders start on and <a href="./sms.html#host-notifications">SMS reminders</a> start off. These choices are separate from reminders for confirmed meetings.</p>
 <ul>
-<li>With a timeout, the host receives one email reminder halfway to the deadline.</li>
+<li>With an explicit timeout, calrs keeps the halfway reminder if it falls at least 30 minutes after the request.</li>
+<li>It also considers 24 hours after receipt, 24 hours before the meeting and 2 hours before the meeting. These reminders must fall at least two hours after receipt and before the actual deadline. Nearby reminders are combined, with at least two hours between sends.</li>
+<li>After downtime, reminders 12 hours old or older are skipped. Approval, decline, cancellation and expiry end the schedule. A new time awaiting approval starts a new schedule.</li>
+</ul>
+<h3 id="when-the-deadline-passes"><a class="header" href="#when-the-deadline-passes">When the deadline passes</a></h3>
+<ul>
 <li>At the deadline the request leaves the decision queue. The dashboard and emailed decision links reject late decisions, including while the background worker is between runs.</li>
 <li>The worker checks once a minute. It records <strong>Expired — No response</strong>, sends the host a short notice and invites the guest to choose another time in their booking language. The guest receives an email and, when configured, an SMS. The email includes a link for public event types when available.</li>
 <li>History and statistics distinguish automatic expiry from a host refusal. The API keeps the status <code>declined</code> for both. The automatic expiry webhook is <code>booking.expired</code>.</li>
@@ -303,16 +309,18 @@ Host email text and calendar attachments use the exact UTC endpoints for new row
 </ol>
 <p>The old time is not retained as a second booking. Declining or expiring a reschedule that needs approval does not restore the original meeting.</p>
 <h3 id="host-reschedule"><a class="header" href="#host-reschedule">Host reschedule</a></h3>
-<p>The dashboard’s <strong>Reschedule</strong> action asks the <strong>guest to pick a new time</strong>:</p>
+<p>On <strong>Bookings</strong>, the event type owner can choose who picks the new time.</p>
+<p><strong>Reschedule</strong> opens the slot picker in the host’s profile time zone. Choose an available time and review the old and new times before confirming. The change takes effect immediately. Moving a pending request also approves it, so it must still be open. The guest’s reschedule notice window does not apply to the host. The new slot still has to meet the event type’s minimum booking notice, availability and resource requirements. The guest receives the updated invitation in their original time zone.</p>
+<p><strong>Send reschedule request</strong> asks the guest to choose.</p>
 <ol>
 <li>Open the action from <strong>Bookings</strong> and confirm that the guest should receive a rescheduling request.</li>
 <li>calrs sends the guest a new link. The booking stays at its current time until the guest chooses another.</li>
 <li>The guest picks and confirms an available slot. Because the host requested the change, it is confirmed without another host-approval step, even on an event type that normally requires confirmation.</li>
 <li>Calendar copies are updated and the guest receives the changed invitation. Google Meet keeps its existing conference link.</li>
 </ol>
-<p>A second request while one is already waiting is refused. The existing request can be resent, at most once an hour. A request is refused when the event type has no bookable dates left; extend its range first. The REST API exposes the same request-to-reschedule operation, not an arbitrary new-time edit.</p>
+<p>While waiting for the guest to choose, you can resend the same request once an hour. If the event type has no bookable dates left, extend its range first. The REST API supports <a href="./api.html#post-apiv1bookingsidrequest-reschedule">sending and resending a request</a>. Direct moves are available from the dashboard.</p>
 <h3 id="token-regeneration"><a class="header" href="#token-regeneration">Token regeneration</a></h3>
-<p>After each reschedule, the <code>reschedule_token</code>, <code>cancel_token</code>, and <code>confirm_token</code> are regenerated. This invalidates any previous email links, ensuring only the latest links work.</p>
+<p>Every move replaces the guest’s reschedule and cancellation links. A new approval link is issued only when the new time requires approval. Previous links stop working, including any outstanding request to choose a time.</p>
 <h3 id="edge-cases"><a class="header" href="#edge-cases">Edge cases</a></h3>
 <ul>
 <li><strong>Already cancelled/declined bookings</strong> cannot be rescheduled (error page shown)</li>

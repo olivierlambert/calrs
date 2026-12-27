@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-ec327538.js";
+            window.path_to_searchindex_js = "searchindex-d5e2798b.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-43543355.js"></script>
@@ -181,7 +181,7 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="sms-notifications"><a class="header" href="#sms-notifications">SMS Notifications</a></h1>
-<p>calrs can text the guest about their booking, in addition to email. The feature is opt-in twice over: an admin configures one SMS gateway for the instance, and each event type decides whether it asks guests for a phone number at all. With no gateway configured and every event type left alone, nothing changes anywhere in the booking flow.</p>
+<p>An admin configures a single gateway and spending limit for the instance. Hosts can then verify their own phone and choose which alerts to receive. Each event type separately controls whether guests can provide a phone number. Both features start off.</p>
 <p>Four gateways ship. Any other one can be reached through the generic webhook provider.</p>
 <div class="table-wrapper">
 <table>
@@ -196,8 +196,18 @@
 </tbody>
 </table>
 </div>
+<h2 id="host-notifications"><a class="header" href="#host-notifications">Host notifications</a></h2>
+<ol>
+<li>Open <strong>Profile &amp; Settings &gt; Booking notifications</strong>. Each row has separate email and SMS choices. Email starts on. You can receive SMS even without SMTP.</li>
+<li>Enter your own mobile number with its country code and select <strong>Send verification code</strong>. Enter the six-digit code within ten minutes. You have five attempts per code. Wait a minute between requests, with a limit of five codes per hour per account or number.</li>
+<li>Check <strong>Approval requested</strong> to get a text when someone requests a meeting. You can also choose automatic confirmations, <a href="./booking-flow.html#request-expiry">pending request reminders</a>, cancellations and reschedules. Select <strong>Save notification settings</strong>.</li>
+</ol>
+<p>A personal booking alerts its owner. A round-robin booking alerts the assigned host. Each eligible collective host uses their own preferences. Texts use the host’s language and omit guest details. Set the public base URL to include a link to the bookings dashboard. Opening it requires signing in.</p>
+<p>Reminder texts pause from 21:00 until 08:00 in the host’s profile time zone. Other alerts can arrive at any time. If email or another host can receive a reminder during quiet hours, calrs skips that text. Otherwise it can wait until morning while the reminder is still timely and the decision is open.</p>
+<p>calrs stores the host number encrypted and shows only its last four digits. <strong>Remove number and turn off SMS</strong> clears it and preserves your email choices. Verify any replacement number and select your alerts again.</p>
+<p>Codes and alerts count against the same daily segment cap as guest texts. A failed send leaves the booking intact. calrs does not replay a paid alert after an uncertain gateway response. Host SMS is unavailable in Twilio trial mode because the fixed trial template cannot deliver verification codes.</p>
 <h2 id="what-gets-sent"><a class="header" href="#what-gets-sent">What gets sent</a></h2>
-<p>Only to the guest, and only for four moments:</p>
+<p>Guest messages follow the event type settings.</p>
 <div class="table-wrapper">
 <table>
 <thead>
@@ -211,7 +221,7 @@
 </tbody>
 </table>
 </div>
-<p>Hosts are not texted; there is no phone number on a user account. Messages are short by design and are translated into the language the guest booked in.</p>
+<p>Guest texts use the language the guest booked in. An expired request can also prompt a guest to choose another time.</p>
 <p>Sending is best-effort: a gateway outage, an unconfigured gateway, or a number the gateway refuses are all logged and never block a booking or fail a page.</p>
 <h2 id="configuring-the-gateway"><a class="header" href="#configuring-the-gateway">Configuring the gateway</a></h2>
 <p>Go to <strong>Dashboard &gt; Admin &gt; Email and SMS &gt; SMS settings</strong>. Pick a gateway and the form relabels itself for it, because the fields are named differently by each vendor.</p>
@@ -281,7 +291,7 @@
 <tr><th>Mode</th><th>Booking form</th><th>Effect</th></tr>
 </thead>
 <tbody>
-<tr><td><strong>Off</strong> (default)</td><td>No phone field</td><td>No SMS, ever</td></tr>
+<tr><td><strong>Off</strong> (default)</td><td>No phone field</td><td>No guest SMS</td></tr>
 <tr><td><strong>Optional</strong></td><td>Field shown, may be left empty</td><td>Guests who leave a number get texted; guests who don’t simply get email</td></tr>
 <tr><td><strong>Required</strong></td><td>Field shown and enforced</td><td>The booking cannot be submitted without a number</td></tr>
 </tbody>
@@ -290,8 +300,8 @@
 <p>Use <strong>optional</strong> for ordinary meetings, where a text is a convenience. Use <strong>required</strong> when the message is the point of the event type: a phone call, an on-site visit, anything where you need to reach the guest on that number.</p>
 <p>The form tells guests in optional mode that leaving the field empty means no text messages, so nobody expects a reminder they will not get.</p>
 <h3 id="who-may-enable-it"><a class="header" href="#who-may-enable-it">Who may enable it</a></h3>
-<p>By default only global admins can put an event type into an SMS mode, because SMS spends credit on the gateway account the admin configured, and the booking form is public.</p>
-<p>To open it up, tick <strong>Let any user enable SMS on their event types</strong> in the admin SMS card. Until you do, the setting is hidden from other users and their event types keep whatever an admin set. A user who cannot change the setting also cannot turn it off, so a member editing a team event type will not silently disable an admin’s configuration.</p>
+<p>By default only global admins can enable guest or host SMS. Both use credit on the configured gateway account.</p>
+<p>To open it up, tick <strong>Let all users enable SMS for guests and for themselves</strong> in the admin SMS card. Until you do, the setting is hidden from other users and their event types keep whatever an admin set. A user who cannot change the setting also cannot turn it off, so a member editing a team event type will not silently disable an admin’s configuration.</p>
 <h2 id="phone-numbers"><a class="header" href="#phone-numbers">Phone numbers</a></h2>
 <p>Guests can type a number in whatever form is natural to them:</p>
 <div class="table-wrapper">
@@ -317,7 +327,7 @@
 </ol>
 <p>A bare language tag such as <code>fr</code>, <code>pt</code> or <code>sv</code> is deliberately ignored, because a language is not a country. Swedish would read as El Salvador, <code>pt</code> would send Brazilian guests to Portugal, and plenty of people run an English browser wherever they live. Guessing from that would quietly rewrite a local number into a valid number belonging to a stranger, at your expense.</p>
 <p>Because the flag is visible and the guest can change it, a preselection that does not suit them is a default they can see rather than a silent rewrite. No geo-IP lookup is made, and the widget is served from your own instance, so the page contacts nobody else.</p>
-<p>Stored numbers are shown to the host on the bookings dashboard and are never shown to other guests. They are kept on the booking, so deleting a booking deletes the number.</p>
+<p>Stored guest numbers are shown to the host on the bookings dashboard and are never shown to other guests. They are kept on the booking, so deleting a booking deletes the number.</p>
 <h2 id="keeping-the-bill-bounded"><a class="header" href="#keeping-the-bill-bounded">Keeping the bill bounded</a></h2>
 <p>Your booking page is public and the recipient number comes from whoever fills the form. That combination is the target of a known attack: <strong>SMS pumping</strong>, also called artificially inflated traffic, where someone submits bookings with numbers on expensive routes and takes a cut of the traffic charges. The same shape of abuse can be used to send unwanted messages to a third party’s phone.</p>
 <p>Four controls, and you want all of them:</p>

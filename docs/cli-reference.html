@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-ec327538.js";
+            window.path_to_searchindex_js = "searchindex-d5e2798b.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-43543355.js"></script>
@@ -203,7 +203,8 @@ calrs source update &lt;ID&gt; [--name &lt;NAME&gt;] [--url &lt;URL&gt;] [--user
 
 calrs source add-google [--name &lt;NAME&gt;]  Google OAuth browser flow
 
-calrs source calendars &lt;ID&gt; [--enable &lt;CALENDAR&gt;] [--disable &lt;CALENDAR&gt;]
+calrs source calendars &lt;ID&gt; [--discover] [--enable &lt;CALENDAR&gt;] [--disable &lt;CALENDAR&gt;]
+                            [--sync-new &lt;true|false&gt;]
     # Repeat enable/disable as needed; match ID prefix, href or display name
 
 calrs source list
@@ -213,6 +214,7 @@ calrs source test &lt;ID&gt;    Test a connection (ID prefix match)
 calrs source remove &lt;ID&gt;  Remove a source and all its data (ID prefix match)
 </code></pre>
 <p>An ID prefix that matches several sources is refused: give more of the ID.</p>
+<p>A new source lists calendars with sync off. Use <code>--discover</code> on CalDAV sources to refresh the list without fetching events, or run <code>calrs sync</code> to discover calendars for all sources. Enable the calendars you want, then run <code>calrs sync</code> to fetch their events. Use <code>--sync-new true</code> to automatically sync calendars discovered later. Existing calendars keep their settings. Managed Exchange sources always sync newly discovered folders.</p>
 <p>Passwords are read from the terminal with echo off. Scripts (Ansible, CI) pipe them on stdin with <code>--password-stdin</code> instead, the same flag <code>docker login</code> uses; one trailing newline is dropped. Without a terminal and without the flag the command fails rather than store an empty password.</p>
 <pre><code>printf '%s' "$CALDAV_PASSWORD" | calrs source add --url https://cal.example.com/dav/ \
   --username alice --name Work --password-stdin

@@ -6,7 +6,7 @@
   <title>Cal.rs — Fast, self-hostable scheduling</title>
   <meta name="description" content="Self-hosted scheduling in Rust. Explore v2: CalDAV, Google, Microsoft 365 and Exchange calendars, team scheduling, booking questions, REST API and MCP.">
   <meta property="og:title" content="Cal.rs — Self-hostable scheduling in Rust">
-  <meta property="og:description" content="Connect your calendars, schedule with your team, and share a booking link. calrs 2.0 is out.">
+  <meta property="og:description" content="Connect your calendars, schedule with your team, and share a booking link. calrs 2.1 is out.">
   <meta property="og:image" content="https://cal.rs/assets/screenshot.png">
   <meta property="og:url" content="https://cal.rs">
   <meta name="twitter:card" content="summary_large_image">
@@ -495,7 +495,7 @@
       <img src="assets/calrs.png" alt="Cal.rs" class="hero-logo">
       <div class="brand-name"><span class="brand-cal">Cal</span><span class="brand-dot">.</span><span class="brand-rs">rs</span></div>
     </div>
-    <div class="hero-badge"><span class="dot"></span>v2.0.4 &middot; Rust + SQLite &middot; Self-hosted &middot; Open source</div>
+    <div class="hero-badge"><span class="dot"></span>v2.1.0 &middot; Rust + SQLite &middot; Self-hosted &middot; Open source</div>
     <h1>
       Scheduling that<br><span class="gradient">respects your stack</span>
     </h1>
@@ -512,7 +512,7 @@
       </a>
     </div>
 
-    <p style="margin: 1.5rem auto 0; max-width: 680px; color: var(--text-secondary); line-height: 1.7;"><a href="https://github.com/olivierlambert/calrs/releases/tag/v2.0.4">calrs 2.0.4</a> is the current stable release. Back up your data and key before upgrading. See the <a href="docs/upgrading.html">upgrade guide</a> for the automatic migration. The <code>latest</code> image follows stable releases and <code>next</code> follows previews.</p>
+    <p style="margin: 1.5rem auto 0; max-width: 680px; color: var(--text-secondary); line-height: 1.7;"><a href="https://github.com/olivierlambert/calrs/releases/tag/v2.1.0">calrs 2.1.0</a> is the current stable release. Back up your data and key before upgrading. See the <a href="docs/upgrading.html">upgrade guide</a> for the automatic migrations. The <code>latest</code> image follows stable releases and <code>next</code> follows previews.</p>
 
     <figure class="hero-screenshot">
       <div class="theme-preview" role="img" aria-label="The calrs dashboard in the Default palette, with light mode on the left and dark mode on the right">
@@ -561,7 +561,7 @@
       <div class="feature-card">
         <div class="feature-icon" aria-hidden="true">&#128197;</div>
         <h3>Your calendars, connected</h3>
-        <p>Read busy time and write confirmed bookings through <strong>CalDAV, Google Calendar, Microsoft Graph or on-premises Exchange EWS</strong>. Choose which calendars to sync, which block each meeting, and where bookings land. <a href="docs/features.html#calendars">Calendar integrations</a>.</p>
+        <p>Read busy time and write confirmed bookings through <strong>CalDAV, Google Calendar, Microsoft Graph or on-premises Exchange EWS</strong>. Choose calendars before the first sync, decide which block each meeting and select where bookings land. <a href="docs/features.html#calendars">Calendar integrations</a>.</p>
       </div>
       <div class="feature-card">
         <div class="feature-icon" aria-hidden="true">&#9889;</div>
@@ -581,7 +581,7 @@
       <div class="feature-card">
         <div class="feature-icon" aria-hidden="true">&#9989;</div>
         <h3>Keep control of requests</h3>
-        <p>Confirm automatically or approve each request. Pending requests can hold their slot, expire and remind you to answer. Guests can cancel or request a new time within your notice rules; hosts can reschedule or ask guests to choose again. <a href="docs/booking-flow.html">Booking lifecycle</a>.</p>
+        <p>Track approval deadlines and get up to two reminders for unanswered requests. Move a meeting yourself or ask the guest to choose a new time. <a href="docs/booking-flow.html">Booking lifecycle</a>.</p>
       </div>
       <div class="feature-card">
         <div class="feature-icon" aria-hidden="true">&#128198;</div>
@@ -606,7 +606,7 @@
       <div class="feature-card">
         <div class="feature-icon" aria-hidden="true">&#128232;</div>
         <h3>Optional SMS</h3>
-        <p>Send guest confirmations, cancellations, reschedules and reminders through Twilio, GatewayAPI, seven.io or your own gateway. Set a daily limit in <strong>billed segments</strong>, including test sends, and inspect usage from the admin panel. <a href="docs/sms.html">SMS setup</a>.</p>
+        <p>Verify your number to get booking requests and reminders by text. Choose guest notifications separately. Set a shared daily limit in <strong>billed segments</strong> with Twilio, GatewayAPI, seven.io or your own gateway. <a href="docs/sms.html">SMS setup</a>.</p>
       </div>
       <div class="feature-card">
         <div class="feature-icon" aria-hidden="true">&#127909;</div>
@@ -626,7 +626,7 @@
       <div class="feature-card">
         <div class="feature-icon" aria-hidden="true">&#129302;</div>
         <h3>MCP with OAuth</h3>
-        <p>Connect an OAuth-capable MCP client over Streamable HTTP. Let it list your event types, create invitation links and read cached busy intervals after you approve access. Review and revoke clients from Connected apps. <a href="docs/mcp.html">MCP integration</a>.</p>
+        <p>Let AI agents check which requests need your decision, find upcoming bookings or look up available slots. Choose permissions with OAuth and revoke access in Connected apps. <a href="docs/mcp.html">MCP integration</a>.</p>
       </div>
       <div class="feature-card">
         <div class="feature-icon" aria-hidden="true">&#128260;</div>
@@ -641,7 +641,7 @@
       <div class="feature-card">
         <div class="feature-icon" aria-hidden="true">&#127912;</div>
         <h3>Make it yours</h3>
-        <p>A redesigned dashboard, profile pages and searchable lists. Nine languages plus formal German, translated notifications, light/dark themes, custom colors, separate company logos for each mode and a favicon. <a href="docs/admin.html#branding">Branding and administration</a>.</p>
+        <p>A redesigned dashboard, profile pages and searchable lists. Eleven languages including Arabic, plus formal German, translated notifications, light/dark themes, custom colors, separate company logos for each mode and a favicon. <a href="docs/admin.html#branding">Branding and administration</a>.</p>
       </div>
       <div class="feature-card">
         <div class="feature-icon" aria-hidden="true">&#128230;</div>

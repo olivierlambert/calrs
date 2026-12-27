@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-ec327538.js";
+            window.path_to_searchindex_js = "searchindex-d5e2798b.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-43543355.js"></script>
@@ -188,7 +188,8 @@
 <li>Go to <strong>Dashboard &gt; Calendar sources &gt; + Add</strong></li>
 <li>Select your provider (BlueMind, Nextcloud, Fastmail, Baikal, etc.) — the URL is auto-filled</li>
 <li>Enter your username and password</li>
-<li>Click <strong>Add source</strong></li>
+<li>Click <strong>Add source</strong>.</li>
+<li>Check the calendars you want to read and click <strong>Save and sync</strong>. Choose a write-back calendar if you want calrs to add confirmed bookings to it.</li>
 </ol>
 <p>The connection is tested automatically before saving. Use “Skip connection test” if your server doesn’t respond to OPTIONS requests (e.g., BlueMind).</p>
 <p><img src="images/source-form.png" alt="Add calendar source"></p>
@@ -242,14 +243,26 @@ calrs sync
 calrs sync --full
 </code></pre>
 <p>From the dashboard, click <strong>Sync</strong> on any source to trigger a sync.</p>
-<p>Sync pulls all VEVENT data from your calendars and stores it in the local SQLite database. Events are upserted by UID (and RECURRENCE-ID for modified instances), so re-syncing is safe.</p>
+<p>Sync pulls VEVENT data from your selected calendars and stores it in the local SQLite database. Events are upserted by UID (and RECURRENCE-ID for modified instances), so re-syncing is safe.</p>
 <h3 id="choosing-which-calendars-are-synced"><a class="header" href="#choosing-which-calendars-are-synced">Choosing which calendars are synced</a></h3>
-<p>Some servers (Kerio Connect, for instance) list every calendar the account subscribed to, colleagues’ calendars included. Click <strong>Calendars</strong> on a source to pick the ones calrs syncs. An unchecked calendar is still listed, but its events are never fetched, its cached events are dropped at once, and it never blocks availability. Newly discovered calendars are synced until you uncheck them. A calendar does not need to be synced to receive bookings through write-back.</p>
-<pre><code class="language-bash"># List a source's calendars
+<p>Some servers (Kerio Connect, for instance) list every calendar the account subscribed to, colleagues’ calendars included. Click <strong>Calendars</strong> on a source to pick the ones calrs syncs. An unchecked calendar is still listed, but its events are never fetched, its cached events are dropped at once, and it never blocks availability. A calendar does not need to be synced to receive bookings through write-back.</p>
+<p>For a new CalDAV, Google Calendar, personal Exchange or Microsoft 365 connection, calrs lists calendars before reading any events. The dashboard opens the selection on the edit page for password connections and on <strong>Calendars</strong> for Google or Microsoft. Check the calendars you want and click <strong>Save and sync</strong>. If you leave without saving, the source stays connected with all calendars unchecked.</p>
+<p>After an upgrade, each existing calendar keeps its setting. New calendars, including ones shared with you later, appear unchecked by default. To include them automatically, check <strong>Also sync calendars that appear on this source later</strong> and save. This applies only to calendars discovered after you save. Administrator-managed Exchange sources continue syncing new calendars automatically.</p>
+<p>Changing the account or server of a password source resets its calendar selection, cached events, write destination and automatic sync setting. A password rotation on the same connection keeps these settings.</p>
+<pre><code class="language-bash"># Add a source. Nothing is synced until you enable calendars.
+calrs source add --url https://dav.example.com/ --username me --name Work
+
+# List a source's calendars
 calrs source calendars &lt;id-prefix&gt;
+
+# Read the calendar list from the server, without fetching events (CalDAV)
+calrs source calendars &lt;id-prefix&gt; --discover
 
 # Stop syncing one, sync another (calendar ID prefix, href or display name)
 calrs source calendars &lt;id-prefix&gt; --disable "Colleague" --enable "Personal"
+
+# Sync calendars that appear later at once (false turns it off again)
+calrs source calendars &lt;id-prefix&gt; --sync-new true
 </code></pre>
 <p>The <strong>Conflict calendars</strong> section of an event type then picks, among the synced calendars, the ones that count for that event type. If none of the calendars it picked is synced any more, it falls back to every synced busy calendar, as when it picks none, so turning calendars off never leaves an event type with no conflicts at all.</p>
 <h3 id="multi-vevent-resources"><a class="header" href="#multi-vevent-resources">Multi-VEVENT resources</a></h3>

@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-ec327538.js";
+            window.path_to_searchindex_js = "searchindex-d5e2798b.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-43543355.js"></script>
@@ -202,7 +202,7 @@
 <p><img src="images/dashboard.png" alt="calrs v2 dashboard"></p>
 <h2 id="built-for-individuals-and-teams"><a class="header" href="#built-for-individuals-and-teams">Built for individuals and teams</a></h2>
 <p>Personal meetings, round-robin teams, collective meetings and ad-hoc groups use the same booking flow. Public, internal and private visibility control how meetings are found and shared. Shared resources can reserve a room or lab alongside the people attending.</p>
-<p>The interface and notifications support English, French, Spanish, Polish, German, Italian, Estonian, Brazilian Portuguese, Dutch and Russian, with a formal German option. Hosts set their own language and timezone; guests can view times in theirs.</p>
+<p>The interface and notifications support English, French, Spanish, Polish, German, Italian, Estonian, Brazilian Portuguese, Dutch, Russian and Arabic, with a formal German option. Hosts set their own language and timezone; guests can view times in theirs.</p>
 <p>Integrations include outgoing booking webhooks, a scoped REST API with an interactive OpenAPI reference, and an OAuth-protected MCP endpoint. See <a href="#features-in-v2">Features in v2</a> for the scope of each integration.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="features-in-v2"><a class="header" href="#features-in-v2">Features in v2</a></h1>
@@ -274,7 +274,7 @@
 <tr><td>Email</td><td>Send translated HTML/plain-text messages, reminders and calendar invitations; use the host’s display name and Reply-To, plus an optional guest footer. <a href="#email-notifications">Email notifications</a>, <a href="#smtp-configuration">SMTP</a></td></tr>
 <tr><td>SMS</td><td>Send guest confirmations, cancellations, reschedules and reminders through Twilio, GatewayAPI, seven.io or a webhook gateway, with a daily segment limit. <a href="#sms-notifications-1">SMS</a></td></tr>
 <tr><td>Meeting locations</td><td>Use static video links, phone, in-person or custom locations, generated Jitsi rooms, Google Meet or a meeting-provider webhook. <a href="#location">Locations</a></td></tr>
-<tr><td>Localization and appearance</td><td>Use ten languages plus formal German, light/dark modes, preset/custom themes, company logos for each mode and a favicon. <a href="#profile-and-settings">Profile settings</a>, <a href="#branding">branding</a></td></tr>
+<tr><td>Localization and appearance</td><td>Use eleven languages plus formal German, light/dark modes, preset/custom themes, company logos for each mode and a favicon. <a href="#profile-and-settings">Profile settings</a>, <a href="#branding">branding</a></td></tr>
 </tbody>
 </table>
 </div>
@@ -289,7 +289,7 @@
 <tr><td>Administration</td><td>Manage users, groups and instance policies, impersonate users for troubleshooting, inspect booking and calendar health. <a href="#admin-dashboard">Admin dashboard</a></td></tr>
 <tr><td>Webhooks</td><td>Deliver signed booking lifecycle events with retries and stable delivery IDs. <a href="#webhooks">Webhooks</a></td></tr>
 <tr><td>REST API and OpenAPI</td><td>Use scoped OAuth or personal access tokens for event types, slots and booking operations, including optional question answers; use <code>/api/docs</code> for the interactive reference. <a href="#rest-api">REST API</a></td></tr>
-<tr><td>MCP</td><td>Authorize an OAuth-capable Streamable HTTP client to list event types, create invites and read cached busy intervals. <a href="#mcp-integration">MCP</a></td></tr>
+<tr><td>MCP</td><td>Authorize an OAuth-capable Streamable HTTP client to read pending approvals, bookings, available slots, public links and busy intervals, or create invites. <a href="#mcp-integration">MCP</a></td></tr>
 <tr><td>Operator CLI</td><td>Manage sources, sync, event types, bookings, users, time off and configuration; import calendar OAuth credentials and export non-secret configuration. <a href="#cli-reference">CLI reference</a></td></tr>
 <tr><td>Self-hosting</td><td>Run a container or systemd service, keep SQLite and credential-key backups, configure trusted proxies and private calendar hosts. <a href="#deployment">Deployment</a>, <a href="#security">security</a></td></tr>
 </tbody>
@@ -317,7 +317,7 @@
 <li>Open <code>http://localhost:3000</code> and register. The first registered user becomes admin.</li>
 <li>In <strong>Profile &amp; Settings</strong>, check your username, timezone, language and default working hours.</li>
 <li>In <strong>Calendar sources</strong>, connect your provider. Use <a href="#caldav-integration">CalDAV</a>, <a href="#google-calendar-1">Google Calendar</a>, <a href="#microsoft-calendar">Microsoft 365 / Outlook</a>, or <a href="#microsoft-exchange-ews">Exchange EWS</a>. Google and Microsoft require an administrator to configure an OAuth application first. Your administrator may instead provision a managed Exchange source.</li>
-<li>Sync the source and check the result. Choose which calendars to sync and a writable calendar for confirmed bookings. These are separate choices: a calendar can receive bookings without being read for availability.</li>
+<li>Check the calendars to read and click <strong>Save and sync</strong>. Managed Exchange sources sync new calendars automatically. You can choose a separate writable calendar for confirmed bookings.</li>
 <li>Create an <strong>Event type</strong>. Set its title, slug, duration, timezone, weekly hours and location. Decide whether requests need approval, how far ahead guests can book, and whether to ask <a href="#booking-questions">booking questions</a>.</li>
 <li>Configure and test <a href="#smtp-configuration">SMTP</a> if you want emails. Without SMTP, bookings still work and confirmed bookings have an <code>.ics</code> download.</li>
 <li>Open your booking link in another browser or a private window. Make a test booking, check the dashboard and calendar, then cancel it to verify cleanup.</li>
@@ -330,6 +330,9 @@ calrs user create --email alice@example.com --name Alice --admin
 
 calrs source add --url https://nextcloud.example.com/remote.php/dav \
   --username alice --name 'My Calendar'
+# Replace SOURCE_ID and CALENDAR_ID with the IDs printed by the preceding commands.
+calrs source calendars SOURCE_ID --discover
+calrs source calendars SOURCE_ID --enable CALENDAR_ID
 calrs sync
 calrs event-type create --title '30-minute intro call' --slug intro --duration 30
 calrs event-type slots intro
@@ -354,7 +357,7 @@ calrs serve --port 3000
 <h2 id="bookings"><a class="header" href="#bookings">Bookings</a></h2>
 <p>Open <strong>Bookings</strong> for these sections:</p>
 <ul>
-<li><strong>Waiting for your decision</strong>: pending requests to confirm or decline.</li>
+<li><strong>Waiting for your decision</strong> lists requests in deadline order. Each row shows when the request arrived and how long you have to respond. Dates use your profile time zone. The timer counts down to the meeting start or an earlier deadline set by the event type. Deadlines within 24 hours are highlighted and those within two hours are marked <strong>Urgent</strong>. When the timer runs out, the request leaves the list. You can find it in booking history. For older requests moved before this update, the original booking date may be shown if the reschedule time was never recorded.</li>
 <li><strong>Available to claim</strong>: bookings offered to teams you watch with.</li>
 <li><strong>Upcoming</strong>: your coming meetings, including confirmed bookings you claimed.</li>
 <li><strong>Last 30 days</strong>: recent past bookings.</li>
@@ -374,11 +377,12 @@ calrs serve --port 3000
 <li>Where you are based and the languages you speak, shown on your public profile when set.</li>
 <li>Your timezone, language, public-page language policy and theme mode.</li>
 <li>Your booking email, used for booking communications when it differs from your account email.</li>
+<li><a href="#host-notifications">Booking notifications</a> by email or SMS, including reminders for unanswered requests.</li>
 <li>Default working hours and the first day of the week.</li>
 <li>Whether colleagues may include you in dynamic group links.</li>
 <li><a href="#two-factor-authentication-totp">Two-factor authentication</a>, <a href="#rest-api">API tokens</a> and <a href="#mcp-integration">connected apps</a>.</li>
 </ul>
-<p>Public pages normally follow the visitor’s browser language, even if the visitor is signed in. <strong>Always my language</strong> makes your own booking pages use your saved language instead. Host emails follow each host’s saved language; guest emails retain the language used to book. The ten languages are English, French, Spanish, Polish, German, Italian, Estonian, Brazilian Portuguese, Dutch and Russian. <strong>Deutsch (Sie)</strong> is also available for formal German.</p>
+<p>Public pages normally follow the visitor’s browser language, even if the visitor is signed in. <strong>Always my language</strong> makes your own booking pages use your saved language instead. Host emails follow each host’s saved language; guest emails retain the language used to book. The eleven languages are English, French, Spanish, Polish, German, Italian, Estonian, Brazilian Portuguese, Dutch, Russian and Arabic. <strong>Deutsch (Sie)</strong> is also available for formal German.</p>
 <p>Default availability supplies the initial schedule for a new event type and constrains your participation in team and dynamic-group scheduling. Changing it does not rewrite the weekly rules of existing event types. Use <a href="#time-off">Time off</a> to block an absence across meetings you host.</p>
 <h2 id="organize-your-public-page"><a class="header" href="#organize-your-public-page">Organize your public page</a></h2>
 <p>In the event type editor, give meetings a <strong>Section</strong> to group them on your profile. <strong>Change the order</strong> opens the ordering page. Team admins can arrange their team’s page separately. See <a href="#sections-and-order-on-your-page">Sections and order</a>.</p>
@@ -395,7 +399,8 @@ calrs serve --port 3000
 <li>Go to <strong>Dashboard &gt; Calendar sources &gt; + Add</strong></li>
 <li>Select your provider (BlueMind, Nextcloud, Fastmail, Baikal, etc.) — the URL is auto-filled</li>
 <li>Enter your username and password</li>
-<li>Click <strong>Add source</strong></li>
+<li>Click <strong>Add source</strong>.</li>
+<li>Check the calendars you want to read and click <strong>Save and sync</strong>. Choose a write-back calendar if you want calrs to add confirmed bookings to it.</li>
 </ol>
 <p>The connection is tested automatically before saving. Use “Skip connection test” if your server doesn’t respond to OPTIONS requests (e.g., BlueMind).</p>
 <p><img src="images/source-form.png" alt="Add calendar source"></p>
@@ -449,14 +454,26 @@ calrs sync
 calrs sync --full
 </code></pre>
 <p>From the dashboard, click <strong>Sync</strong> on any source to trigger a sync.</p>
-<p>Sync pulls all VEVENT data from your calendars and stores it in the local SQLite database. Events are upserted by UID (and RECURRENCE-ID for modified instances), so re-syncing is safe.</p>
+<p>Sync pulls VEVENT data from your selected calendars and stores it in the local SQLite database. Events are upserted by UID (and RECURRENCE-ID for modified instances), so re-syncing is safe.</p>
 <h3 id="choosing-which-calendars-are-synced"><a class="header" href="#choosing-which-calendars-are-synced">Choosing which calendars are synced</a></h3>
-<p>Some servers (Kerio Connect, for instance) list every calendar the account subscribed to, colleagues’ calendars included. Click <strong>Calendars</strong> on a source to pick the ones calrs syncs. An unchecked calendar is still listed, but its events are never fetched, its cached events are dropped at once, and it never blocks availability. Newly discovered calendars are synced until you uncheck them. A calendar does not need to be synced to receive bookings through write-back.</p>
-<pre><code class="language-bash"># List a source's calendars
+<p>Some servers (Kerio Connect, for instance) list every calendar the account subscribed to, colleagues’ calendars included. Click <strong>Calendars</strong> on a source to pick the ones calrs syncs. An unchecked calendar is still listed, but its events are never fetched, its cached events are dropped at once, and it never blocks availability. A calendar does not need to be synced to receive bookings through write-back.</p>
+<p>For a new CalDAV, Google Calendar, personal Exchange or Microsoft 365 connection, calrs lists calendars before reading any events. The dashboard opens the selection on the edit page for password connections and on <strong>Calendars</strong> for Google or Microsoft. Check the calendars you want and click <strong>Save and sync</strong>. If you leave without saving, the source stays connected with all calendars unchecked.</p>
+<p>After an upgrade, each existing calendar keeps its setting. New calendars, including ones shared with you later, appear unchecked by default. To include them automatically, check <strong>Also sync calendars that appear on this source later</strong> and save. This applies only to calendars discovered after you save. Administrator-managed Exchange sources continue syncing new calendars automatically.</p>
+<p>Changing the account or server of a password source resets its calendar selection, cached events, write destination and automatic sync setting. A password rotation on the same connection keeps these settings.</p>
+<pre><code class="language-bash"># Add a source. Nothing is synced until you enable calendars.
+calrs source add --url https://dav.example.com/ --username me --name Work
+
+# List a source's calendars
 calrs source calendars &lt;id-prefix&gt;
+
+# Read the calendar list from the server, without fetching events (CalDAV)
+calrs source calendars &lt;id-prefix&gt; --discover
 
 # Stop syncing one, sync another (calendar ID prefix, href or display name)
 calrs source calendars &lt;id-prefix&gt; --disable "Colleague" --enable "Personal"
+
+# Sync calendars that appear later at once (false turns it off again)
+calrs source calendars &lt;id-prefix&gt; --sync-new true
 </code></pre>
 <p>The <strong>Conflict calendars</strong> section of an event type then picks, among the synced calendars, the ones that count for that event type. If none of the calendars it picked is synced any more, it falls back to every synced busy calendar, as when it picks none, so turning calendars off never leaves an event type with no conflicts at all.</p>
 <h3 id="multi-vevent-resources"><a class="header" href="#multi-vevent-resources">Multi-VEVENT resources</a></h3>
@@ -598,6 +615,8 @@ calrs source remove &lt;id-prefix&gt;
 <p>For an <strong>External</strong> application in <strong>Testing</strong>, add the intended accounts as test users. Because calrs requests Calendar access, refresh tokens issued in that mode expire after seven days; users then need to reconnect. See <a href="https://developers.google.com/identity/protocols/oauth2#expiration">Google’s refresh-token expiration rules</a>.</p>
 <p>For ongoing use, configure the application’s production audience and review Google’s verification requirements. Publishing and verification are separate steps: eligible personal-use and organization-internal apps can qualify for exceptions. An unverified external app can still show a warning and have a user cap; a Workspace administrator can also restrict consent. See <a href="https://support.google.com/cloud/answer/13464323">Google’s verification exceptions</a> and <a href="https://developers.google.com/identity/protocols/oauth2/production-readiness/sensitive-scope-verification">sensitive-scope verification</a>.</p>
 <p>After moving out of Testing, reconnect affected sources to obtain fresh authorization. Production tokens can still be revoked or expire for other reasons; check source errors rather than assuming a token lasts forever.</p>
+<h2 id="choose-calendars-to-sync"><a class="header" href="#choose-calendars-to-sync">Choose calendars to sync</a></h2>
+<p>After granting access, select the calendars you want calrs to read and click <strong>Save and sync</strong>. Select the primary calendar to include Google out-of-office events. You can then choose a calendar for booking write-back. Reconnecting the same account preserves these choices. See <a href="#choosing-which-calendars-are-synced">Choosing which calendars are synced</a> to change them later.</p>
 <h2 id="out-of-office-blocking"><a class="header" href="#out-of-office-blocking">Out-of-office blocking</a></h2>
 <p>calrs also reads Google Calendar’s <strong>Out of office</strong> events through the Calendar
 API using the existing OAuth connection. No additional scope or reconnect is
@@ -724,10 +743,10 @@ events are not treated as absences.</p>
 <li>Log into calrs as yourself. Microsoft connection and reconnection are not available while an administrator is impersonating a user.</li>
 <li>Open <strong>Sources</strong>, choose <strong>Add source</strong>, and use <strong>Connect a Microsoft calendar</strong> at the top of the page.</li>
 <li>Select the intended Microsoft account and grant the requested permissions. Keep the same calrs login session throughout the flow.</li>
-<li>calrs discovers the calendars and starts the initial sync in the background, so a large mailbox does not hold up the redirect. On a new connection without a selected write-back calendar, it opens the write-back selection page; busy times appear once the sync finishes. Reconnecting a disabled source renews its credentials but leaves it disabled and unsynced.</li>
+<li>On <strong>Calendars</strong>, check the calendars you want calrs to read and click <strong>Save and sync</strong>. A new connection lists available calendars before fetching events. Reconnecting a disabled source renews its credentials and leaves it disabled.</li>
 <li>Select a calendar you can write to and save. You can skip write-back if you only need busy-time checks, or change the destination later using <strong>Write bookings to</strong> on the source. Discovery alone does not prove write permission; verify a booking as described below.</li>
 <li>In each event type’s conflict-calendar settings, select the Microsoft calendars that should contribute busy time. This selection is separate from the source’s write-back destination.</li>
-<li>Optionally, use <strong>Calendars</strong> on the source to stop syncing calendars you never want calrs to read, such as a large shared calendar. A calendar turned off there is never fetched and never blocks, even when an event type selects it, but it can still receive bookings through write-back. It keeps its setting across syncs and reconnects for as long as Microsoft lists it.</li>
+<li>Use <strong>Calendars</strong> on the source to change your selection or opt in to syncing calendars discovered later. A calendar turned off there is never fetched and never blocks, even when an event type selects it, but it can still receive bookings through write-back. It keeps its setting across syncs and reconnects for as long as Microsoft lists it.</li>
 </ol>
 <p>Microsoft calendars are discovered through <code>/me/calendars</code>; the integration is not an organization-wide mailbox browser. The write-back destination receives booking appointments, while conflict-calendar selection controls which calendar events affect availability.</p>
 <p>Use <strong>Reconnect</strong> on the existing source if consent or refresh access is lost. Choose the <strong>same Microsoft identity</strong> that originally connected it: calrs checks the stable Microsoft user ID rather than matching email strings. A successful reconnect updates credentials while preserving the source and its write-back selection. Selecting a different identity is rejected; add a new source to connect a different account instead.</p>
@@ -758,7 +777,7 @@ events are not treated as absences.</p>
 <h2 id="verify-your-connection"><a class="header" href="#verify-your-connection">Verify your connection</a></h2>
 <p>These are manual checks to perform against your own account. Use a disposable appointment and booking, and avoid notifying unintended guests.</p>
 <ol>
-<li><strong>Discovery:</strong> after connecting, confirm that the expected calendar names appear and select a writable destination. Run the source’s sync action and check its last-sync status and any error message.</li>
+<li><strong>Discovery:</strong> after connecting, confirm that the expected calendar names appear, enable the ones to sync and select a writable destination. Run the source’s sync action and check its last-sync status and any error message.</li>
 <li><strong>Busy blocking:</strong> create a short appointment marked <strong>Busy</strong> in a selected conflict calendar during otherwise available hours within the next week. Sync the source, then open your public booking page and confirm that the overlapping slot is unavailable. The event type’s <strong>Troubleshoot</strong> view helps distinguish calendar conflicts from buffers or availability rules.</li>
 <li><strong>Recurrence and all-day:</strong> optionally repeat with a recurring appointment, move one occurrence, and cancel another. After syncing, check the resulting slots. Test a busy all-day event in your host timezone and confirm that it blocks the intended date, not an adjacent day.</li>
 <li><strong>Create:</strong> make a test booking using an address you control. If the event type requires approval, confirm it. Check that exactly one appointment appears in the selected Microsoft write-back calendar with the expected time and details.</li>
@@ -799,7 +818,7 @@ events are not treated as absences.</p>
 <li>In <strong>Calendar sources</strong>, add a source and choose the Exchange/EWS provider.</li>
 <li>Enter the EWS endpoint, for example <code>https://mail.example.com/EWS/Exchange.asmx</code>, and the mailbox credentials.</li>
 <li>Test the connection and save the source.</li>
-<li>Sync it, then choose which calendars should be synced and which writable calendar receives bookings.</li>
+<li>Check the calendars to read and click <strong>Save and sync</strong>. Then choose a writable calendar for confirmed bookings. <a href="#ews-impersonation-exchange">Managed Exchange sources</a> sync new folders automatically.</li>
 <li>Check an event type’s slots against a known busy event and make a test booking to verify write-back.</li>
 </ol>
 <p>The client uses HTTP Basic authentication over TLS. It does not negotiate NTLM or Kerberos. Your Exchange deployment must permit the supported authentication method or provide an appropriately configured authentication proxy. A Microsoft OAuth client configured for Graph does not authenticate this provider.</p>
@@ -812,8 +831,12 @@ events are not treated as absences.</p>
 calrs source add --provider ews --email alice@example.com \
   --username alice@example.com --name Exchange
 
+# The first sync lists folders for the new source.
 calrs sync
 calrs source list
+calrs source calendars SOURCE_ID
+calrs source calendars SOURCE_ID --enable CALENDAR_ID
+calrs sync
 </code></pre>
 <p>The password is prompted without echo. For automation, use <code>--password-stdin</code>; see the <a href="#calrs-source">CLI reference</a>. Use the web dashboard to connect the correct user on a multi-user instance.</p>
 <h2 id="private-networks-and-failures"><a class="header" href="#private-networks-and-failures">Private networks and failures</a></h2>
@@ -859,6 +882,8 @@ calrs source list
 <li><strong>Availability schedule</strong> — which days and hours you’re available</li>
 </ul>
 <p>Description fields support Markdown formatting (bold, italic, links) with a toolbar and live preview.</p>
+<p>To share an agenda, enter it in <strong>Description</strong> and check <strong>Include event type description in calendar invitations</strong>. This option is off by default for both personal and team event types. Everyone invited, including additional guests, can read the agenda in the calendar event. It also appears in downloaded ICS files and Google Calendar events created for Google Meet.</p>
+<p>Calendar descriptions use plain text and keep line breaks, paragraphs and link addresses. The agenda appears before guest notes. The setting does not change who can see phone numbers or answers to booking questions. Changing the description or the checkbox does not resend invitations. Future downloads, calendar writes and rescheduled invitations use the current setting and text.</p>
 <p><img src="images/event-type-form.png" alt="Event type edit form"></p>
 <h3 id="from-the-cli-1"><a class="header" href="#from-the-cli-1">From the CLI</a></h3>
 <pre><code class="language-bash">calrs event-type create \
@@ -883,6 +908,7 @@ calrs source list
 <h2 id="booking-reminders"><a class="header" href="#booking-reminders">Booking reminders</a></h2>
 <p>Under <strong>Access &amp; notifications</strong>, choose no reminder, 1 hour, 4 hours, 1 day or 2 days before the meeting. calrs emails the host and guest before confirmed bookings; <a href="#sms-notifications-1">SMS reminders</a> use the same lead time when enabled. Calendar invitations also include a reminder for calendar clients that support it.</p>
 <h2 id="sms-notifications"><a class="header" href="#sms-notifications">SMS notifications</a></h2>
+<p>This setting applies to guests. Hosts can independently enable <a href="#host-notifications">alerts on their own phone</a>.</p>
 <p>Each event type decides whether the booking form asks the guest for a phone number, and whether it insists:</p>
 <div class="table-wrapper">
 <table>
@@ -890,7 +916,7 @@ calrs source list
 <tr><th>Mode</th><th>Booking form</th><th>Effect</th></tr>
 </thead>
 <tbody>
-<tr><td><strong>Off</strong> (default)</td><td>No phone field</td><td>No SMS, ever</td></tr>
+<tr><td><strong>Off</strong> (default)</td><td>No phone field</td><td>No guest SMS</td></tr>
 <tr><td><strong>Optional</strong></td><td>Field shown, may be left empty</td><td>Guests who leave a number are texted when the booking is confirmed, moved, cancelled, or about to start</td></tr>
 <tr><td><strong>Required</strong></td><td>Field shown and enforced</td><td>The booking cannot be submitted without a number</td></tr>
 </tbody>
@@ -1247,7 +1273,7 @@ additional booking or management permissions.</p>
 <li><strong>Confirmation page</strong> — shows the confirmed or pending state, booking summary and, for a confirmed booking, an <strong>Add to calendar</strong> download</li>
 <li><strong>Email</strong> — with SMTP configured, the guest receives the relevant confirmation or pending message; additional attendees receive their invitation when the booking is first confirmed</li>
 </ol>
-<p>Once calrs starts committing a new booking, it finishes processing the
+<p>Once calrs starts committing a new booking or a time change, it finishes processing the
 request even if the browser disconnects during a calendar write. This
 includes recording failed writes for retry and sending notifications.
 If you lose the connection after submitting, check for a confirmation
@@ -1318,8 +1344,14 @@ Host email text and calendar attachments use the exact UTC endpoints for new row
 <h3 id="request-expiry"><a class="header" href="#request-expiry">Request expiry</a></h3>
 <p>Every request expires by the start of the meeting. <strong>Until the meeting starts</strong> replaces the old <strong>Never</strong> setting, including for existing event types. You can set an earlier timeout of 4, 24, 48 or 72 hours. New event types default to 24 hours.</p>
 <p>The deadline is set when the request is made. With a timeout, it is capped at the last moment another guest can book the slot (start minus minimum notice). If that moment has already passed, the cap is the meeting start. A reschedule that requires a new decision starts a fresh window.</p>
+<p>Hosts can receive up to two reminders while a decision is still possible. In <strong>Profile &amp; Settings &gt; Booking notifications</strong>, email reminders start on and <a href="#host-notifications">SMS reminders</a> start off. These choices are separate from reminders for confirmed meetings.</p>
 <ul>
-<li>With a timeout, the host receives one email reminder halfway to the deadline.</li>
+<li>With an explicit timeout, calrs keeps the halfway reminder if it falls at least 30 minutes after the request.</li>
+<li>It also considers 24 hours after receipt, 24 hours before the meeting and 2 hours before the meeting. These reminders must fall at least two hours after receipt and before the actual deadline. Nearby reminders are combined, with at least two hours between sends.</li>
+<li>After downtime, reminders 12 hours old or older are skipped. Approval, decline, cancellation and expiry end the schedule. A new time awaiting approval starts a new schedule.</li>
+</ul>
+<h3 id="when-the-deadline-passes"><a class="header" href="#when-the-deadline-passes">When the deadline passes</a></h3>
+<ul>
 <li>At the deadline the request leaves the decision queue. The dashboard and emailed decision links reject late decisions, including while the background worker is between runs.</li>
 <li>The worker checks once a minute. It records <strong>Expired — No response</strong>, sends the host a short notice and invites the guest to choose another time in their booking language. The guest receives an email and, when configured, an SMS. The email includes a link for public event types when available.</li>
 <li>History and statistics distinguish automatic expiry from a host refusal. The API keeps the status <code>declined</code> for both. The automatic expiry webhook is <code>booking.expired</code>.</li>
@@ -1356,16 +1388,18 @@ Host email text and calendar attachments use the exact UTC endpoints for new row
 </ol>
 <p>The old time is not retained as a second booking. Declining or expiring a reschedule that needs approval does not restore the original meeting.</p>
 <h3 id="host-reschedule"><a class="header" href="#host-reschedule">Host reschedule</a></h3>
-<p>The dashboard’s <strong>Reschedule</strong> action asks the <strong>guest to pick a new time</strong>:</p>
+<p>On <strong>Bookings</strong>, the event type owner can choose who picks the new time.</p>
+<p><strong>Reschedule</strong> opens the slot picker in the host’s profile time zone. Choose an available time and review the old and new times before confirming. The change takes effect immediately. Moving a pending request also approves it, so it must still be open. The guest’s reschedule notice window does not apply to the host. The new slot still has to meet the event type’s minimum booking notice, availability and resource requirements. The guest receives the updated invitation in their original time zone.</p>
+<p><strong>Send reschedule request</strong> asks the guest to choose.</p>
 <ol>
 <li>Open the action from <strong>Bookings</strong> and confirm that the guest should receive a rescheduling request.</li>
 <li>calrs sends the guest a new link. The booking stays at its current time until the guest chooses another.</li>
 <li>The guest picks and confirms an available slot. Because the host requested the change, it is confirmed without another host-approval step, even on an event type that normally requires confirmation.</li>
 <li>Calendar copies are updated and the guest receives the changed invitation. Google Meet keeps its existing conference link.</li>
 </ol>
-<p>A second request while one is already waiting is refused. The existing request can be resent, at most once an hour. A request is refused when the event type has no bookable dates left; extend its range first. The REST API exposes the same request-to-reschedule operation, not an arbitrary new-time edit.</p>
+<p>While waiting for the guest to choose, you can resend the same request once an hour. If the event type has no bookable dates left, extend its range first. The REST API supports <a href="#post-apiv1bookingsidrequest-reschedule">sending and resending a request</a>. Direct moves are available from the dashboard.</p>
 <h3 id="token-regeneration"><a class="header" href="#token-regeneration">Token regeneration</a></h3>
-<p>After each reschedule, the <code>reschedule_token</code>, <code>cancel_token</code>, and <code>confirm_token</code> are regenerated. This invalidates any previous email links, ensuring only the latest links work.</p>
+<p>Every move replaces the guest’s reschedule and cancellation links. A new approval link is issued only when the new time requires approval. Previous links stop working, including any outstanding request to choose a time.</p>
 <h3 id="edge-cases"><a class="header" href="#edge-cases">Edge cases</a></h3>
 <ul>
 <li><strong>Already cancelled/declined bookings</strong> cannot be rescheduled (error page shown)</li>
@@ -1879,7 +1913,7 @@ calrs resource probe --url https://... --username svc-resources --write-test
 <p><code>calrs event-type slots</code> consults attached resources, so the printed slots match the web booking page. <code>calrs booking cancel</code> releases the booking’s resource reservation on cancellation. See the <a href="#cli-reference">CLI Reference</a> for details.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="sms-notifications-1"><a class="header" href="#sms-notifications-1">SMS Notifications</a></h1>
-<p>calrs can text the guest about their booking, in addition to email. The feature is opt-in twice over: an admin configures one SMS gateway for the instance, and each event type decides whether it asks guests for a phone number at all. With no gateway configured and every event type left alone, nothing changes anywhere in the booking flow.</p>
+<p>An admin configures a single gateway and spending limit for the instance. Hosts can then verify their own phone and choose which alerts to receive. Each event type separately controls whether guests can provide a phone number. Both features start off.</p>
 <p>Four gateways ship. Any other one can be reached through the generic webhook provider.</p>
 <div class="table-wrapper">
 <table>
@@ -1894,8 +1928,18 @@ calrs resource probe --url https://... --username svc-resources --write-test
 </tbody>
 </table>
 </div>
+<h2 id="host-notifications"><a class="header" href="#host-notifications">Host notifications</a></h2>
+<ol>
+<li>Open <strong>Profile &amp; Settings &gt; Booking notifications</strong>. Each row has separate email and SMS choices. Email starts on. You can receive SMS even without SMTP.</li>
+<li>Enter your own mobile number with its country code and select <strong>Send verification code</strong>. Enter the six-digit code within ten minutes. You have five attempts per code. Wait a minute between requests, with a limit of five codes per hour per account or number.</li>
+<li>Check <strong>Approval requested</strong> to get a text when someone requests a meeting. You can also choose automatic confirmations, <a href="#request-expiry">pending request reminders</a>, cancellations and reschedules. Select <strong>Save notification settings</strong>.</li>
+</ol>
+<p>A personal booking alerts its owner. A round-robin booking alerts the assigned host. Each eligible collective host uses their own preferences. Texts use the host’s language and omit guest details. Set the public base URL to include a link to the bookings dashboard. Opening it requires signing in.</p>
+<p>Reminder texts pause from 21:00 until 08:00 in the host’s profile time zone. Other alerts can arrive at any time. If email or another host can receive a reminder during quiet hours, calrs skips that text. Otherwise it can wait until morning while the reminder is still timely and the decision is open.</p>
+<p>calrs stores the host number encrypted and shows only its last four digits. <strong>Remove number and turn off SMS</strong> clears it and preserves your email choices. Verify any replacement number and select your alerts again.</p>
+<p>Codes and alerts count against the same daily segment cap as guest texts. A failed send leaves the booking intact. calrs does not replay a paid alert after an uncertain gateway response. Host SMS is unavailable in Twilio trial mode because the fixed trial template cannot deliver verification codes.</p>
 <h2 id="what-gets-sent"><a class="header" href="#what-gets-sent">What gets sent</a></h2>
-<p>Only to the guest, and only for four moments:</p>
+<p>Guest messages follow the event type settings.</p>
 <div class="table-wrapper">
 <table>
 <thead>
@@ -1909,7 +1953,7 @@ calrs resource probe --url https://... --username svc-resources --write-test
 </tbody>
 </table>
 </div>
-<p>Hosts are not texted; there is no phone number on a user account. Messages are short by design and are translated into the language the guest booked in.</p>
+<p>Guest texts use the language the guest booked in. An expired request can also prompt a guest to choose another time.</p>
 <p>Sending is best-effort: a gateway outage, an unconfigured gateway, or a number the gateway refuses are all logged and never block a booking or fail a page.</p>
 <h2 id="configuring-the-gateway"><a class="header" href="#configuring-the-gateway">Configuring the gateway</a></h2>
 <p>Go to <strong>Dashboard &gt; Admin &gt; Email and SMS &gt; SMS settings</strong>. Pick a gateway and the form relabels itself for it, because the fields are named differently by each vendor.</p>
@@ -1979,7 +2023,7 @@ calrs resource probe --url https://... --username svc-resources --write-test
 <tr><th>Mode</th><th>Booking form</th><th>Effect</th></tr>
 </thead>
 <tbody>
-<tr><td><strong>Off</strong> (default)</td><td>No phone field</td><td>No SMS, ever</td></tr>
+<tr><td><strong>Off</strong> (default)</td><td>No phone field</td><td>No guest SMS</td></tr>
 <tr><td><strong>Optional</strong></td><td>Field shown, may be left empty</td><td>Guests who leave a number get texted; guests who don’t simply get email</td></tr>
 <tr><td><strong>Required</strong></td><td>Field shown and enforced</td><td>The booking cannot be submitted without a number</td></tr>
 </tbody>
@@ -1988,8 +2032,8 @@ calrs resource probe --url https://... --username svc-resources --write-test
 <p>Use <strong>optional</strong> for ordinary meetings, where a text is a convenience. Use <strong>required</strong> when the message is the point of the event type: a phone call, an on-site visit, anything where you need to reach the guest on that number.</p>
 <p>The form tells guests in optional mode that leaving the field empty means no text messages, so nobody expects a reminder they will not get.</p>
 <h3 id="who-may-enable-it"><a class="header" href="#who-may-enable-it">Who may enable it</a></h3>
-<p>By default only global admins can put an event type into an SMS mode, because SMS spends credit on the gateway account the admin configured, and the booking form is public.</p>
-<p>To open it up, tick <strong>Let any user enable SMS on their event types</strong> in the admin SMS card. Until you do, the setting is hidden from other users and their event types keep whatever an admin set. A user who cannot change the setting also cannot turn it off, so a member editing a team event type will not silently disable an admin’s configuration.</p>
+<p>By default only global admins can enable guest or host SMS. Both use credit on the configured gateway account.</p>
+<p>To open it up, tick <strong>Let all users enable SMS for guests and for themselves</strong> in the admin SMS card. Until you do, the setting is hidden from other users and their event types keep whatever an admin set. A user who cannot change the setting also cannot turn it off, so a member editing a team event type will not silently disable an admin’s configuration.</p>
 <h2 id="phone-numbers"><a class="header" href="#phone-numbers">Phone numbers</a></h2>
 <p>Guests can type a number in whatever form is natural to them:</p>
 <div class="table-wrapper">
@@ -2015,7 +2059,7 @@ calrs resource probe --url https://... --username svc-resources --write-test
 </ol>
 <p>A bare language tag such as <code>fr</code>, <code>pt</code> or <code>sv</code> is deliberately ignored, because a language is not a country. Swedish would read as El Salvador, <code>pt</code> would send Brazilian guests to Portugal, and plenty of people run an English browser wherever they live. Guessing from that would quietly rewrite a local number into a valid number belonging to a stranger, at your expense.</p>
 <p>Because the flag is visible and the guest can change it, a preselection that does not suit them is a default they can see rather than a silent rewrite. No geo-IP lookup is made, and the widget is served from your own instance, so the page contacts nobody else.</p>
-<p>Stored numbers are shown to the host on the bookings dashboard and are never shown to other guests. They are kept on the booking, so deleting a booking deletes the number.</p>
+<p>Stored guest numbers are shown to the host on the bookings dashboard and are never shown to other guests. They are kept on the booking, so deleting a booking deletes the number.</p>
 <h2 id="keeping-the-bill-bounded"><a class="header" href="#keeping-the-bill-bounded">Keeping the bill bounded</a></h2>
 <p>Your booking page is public and the recipient number comes from whoever fills the form. That combination is the target of a known attack: <strong>SMS pumping</strong>, also called artificially inflated traffic, where someone submits bookings with numbers on expensive routes and takes a cut of the traffic charges. The same shape of abuse can be used to send unwanted messages to a third party’s phone.</p>
 <p>Four controls, and you want all of them:</p>
@@ -2108,13 +2152,16 @@ receives events added in later versions of calrs.</p>
 </tbody>
 </table>
 </div>
+<p>When a host moves a pending request directly, calrs queues
+<code>booking.confirmed</code> followed by <code>booking.rescheduled</code> for the same booking.
+Moving an already confirmed booking queues only <code>booking.rescheduled</code>.</p>
 <p>Bookings and cancellations made with the CLI (<code>calrs booking create</code>,
 <code>calrs booking cancel</code>) are queued too and delivered by the running
 <code>calrs serve</code>.</p>
 <h2 id="the-request"><a class="header" href="#the-request">The request</a></h2>
 <pre><code>POST /your/endpoint HTTP/1.1
 Content-Type: application/json
-User-Agent: calrs-webhook/2.0.4
+User-Agent: calrs-webhook/2.1.0
 X-Calrs-Event: booking.created
 X-Calrs-Delivery: 5b0f2c1e-8d0e-4a8e-9a43-6a1d1c7f3e21
 X-Calrs-Signature: sha256=4f0c...e9
@@ -2499,6 +2546,7 @@ Base URL setting. Deploy at the origin root, as with the web application.</p>
 browser JavaScript is not enabled: supplied <code>Origin</code> headers must match the calrs
 origin. Reverse proxies must forward <code>Authorization</code> and <code>MCP-Protocol-Version</code>.</p>
 <h2 id="tools"><a class="header" href="#tools">Tools</a></h2>
+<p>For a read-only assistant, start with <a href="#read-a-decision-queue">the decision queue</a>.</p>
 <h3 id="list_event_types"><a class="header" href="#list_event_types"><code>list_event_types</code></a></h3>
 <p>Arguments: <code>{}</code> initially, then <code>{"cursor":"&lt;next_cursor&gt;"}</code> for subsequent pages.</p>
 <p>Returns enabled event types the connected user can distribute:</p>
@@ -2579,17 +2627,116 @@ failure is reported as an error, not as a free calendar.</p>
 <p>These are busy intervals, not bookable slots: working hours, per-event-type
 buffers, notice periods, shared resources, and team scheduling rules still apply
 on the booking page.</p>
+<h2 id="read-a-decision-queue"><a class="header" href="#read-a-decision-queue">Read a decision queue</a></h2>
+<p>To connect an assistant that summarizes outstanding requests, request exactly
+<code>scope=profile:read bookings:read</code> with <code>resource=https://cal.example/mcp</code>
+using your own server origin. Limit the client to <code>whoami</code> and
+<code>list_pending_approvals</code> if that is all it needs. The bookings permission
+also permits reading other bookings the connected user hosts. No write scope
+is needed.</p>
+<h3 id="whoami"><a class="header" href="#whoami"><code>whoami</code></a></h3>
+<p>Call with <code>{}</code>. The response identifies the account that approved the grant.</p>
+<pre><code class="language-json">{"id":"u-12","email":"host@example.org","email_verified":true,"timezone":"Europe/Paris"}
+</code></pre>
+<p>The stable user ID belongs to this calrs instance. The email is the sign-in
+address. <code>email_verified</code> is true only for an address verified by the identity
+provider. A local account or an admin’s confirmation of a mailbox alone gives
+<code>false</code>. When matching a grant to an employee, require a verified match before
+reading bookings. Revoke a mismatched grant. Never take the account from tool
+arguments.</p>
+<h3 id="list_pending_approvals"><a class="header" href="#list_pending_approvals"><code>list_pending_approvals</code></a></h3>
+<p>Call with <code>{}</code> or <code>{"cursor":"&lt;next_cursor&gt;"}</code>. No date filter applies.
+The list matches the signed-in dashboard’s pending section, including
+meetings months away. It checks the current account’s decision rights and
+the earlier of meeting start and the request deadline, even between expiry
+sweeps. Team members who can see a request can have different decision rights.</p>
+<p>For one open request, <code>structuredContent</code> looks like this.</p>
+<pre><code class="language-json">{
+  "total": 1,
+  "timezone": "Europe/Paris",
+  "dashboard_url": "https://cal.example/dashboard/bookings#bk-pending",
+  "bookings": [{
+    "id": "b-123",
+    "uid": "9fb69f04-21f1-452d-aaef-c4be5e980f6b@calrs",
+    "event_type_id": "e-42",
+    "event_title": "Intro",
+    "guest_name": "Guest",
+    "status": "pending",
+    "start": "2027-01-15T09:00:00Z",
+    "end": "2027-01-15T09:30:00Z",
+    "duration_min": 30,
+    "requested_at": "2027-01-11T12:00:00Z",
+    "decision_deadline": "2027-01-12T12:00:00Z",
+    "can_decide": true
+  }],
+  "next_cursor": null
+}
+</code></pre>
+<p>Use the integer <code>total</code> for a count-only notification. It counts every
+actionable request in the same database snapshot as the page. A successful
+first page with zero total means an empty queue. An HTTP or tool error means
+the queue could not be read. Follow the signed-in dashboard link to decide.
+Read again before reporting a change. The queue is live and a request can
+move, expire or receive a decision between calls.</p>
+<h2 id="other-read-only-tools"><a class="header" href="#other-read-only-tools">Other read-only tools</a></h2>
+<h3 id="list_bookings"><a class="header" href="#list_bookings"><code>list_bookings</code></a></h3>
+<pre><code class="language-json">{"status":"confirmed","from":"2027-01-01T00:00:00Z","to":"2027-02-01T00:00:00Z"}
+</code></pre>
+<p>Supply one status (<code>pending</code>, <code>confirmed</code>, <code>cancelled</code> or <code>declined</code>) and
+two RFC3339 timestamps with offsets. The interval includes starts at <code>from</code>
+and excludes starts at <code>to</code>. It must be positive, at most 366 days and
+within years 1970–9998. Use a future interval to list upcoming meetings.
+Automatic expiries are excluded from both pending and manually declined lists.</p>
+<p>The response has the same <code>bookings</code>, <code>timezone</code> and <code>next_cursor</code> fields
+as the decision queue and a <code>dashboard_url</code> for the bookings page. It omits
+<code>total</code>. Visibility follows the REST host rules for owners, assigned
+members, eligible collective members and watchers who claimed the booking.
+Global admin status gives no extra access. Check <code>can_decide</code> before
+attributing any pending request to the connected person.</p>
+<p>Both lists return at most 50 entries per call, ordered by stored start and
+then booking ID. Use the opaque <code>next_cursor</code> with the same arguments until
+it is null. A range page can be short or empty after conversion of older
+local times to UTC. If you limit the number of pages, mark the list as
+partial while a cursor remains. Concurrent changes can move a booking
+between pages. Use <code>id</code> to identify a booking and the iCalendar <code>uid</code> to
+match confirmed meetings already in an external calendar.</p>
+<h3 id="get_booking"><a class="header" href="#get_booking"><code>get_booking</code></a></h3>
+<p>Call with <code>{"id":"b-123"}</code>. Returns <code>{"booking": ...}</code> with the same
+fields as one row above. This checks access again and reports <code>expired</code>
+for an elapsed pending request, including after the expiry worker runs.
+A missing booking and a booking outside the grant’s reach give the same
+error. Neither proves a cancellation.</p>
+<p>Booking identifiers, status, guest display name and meeting title are
+strings. Names and titles are limited to 255 characters each. Times are UTC RFC3339 strings. <code>requested_at</code> uses the latest
+request time when recorded, falling back to creation time, or null if
+unavailable. <code>decision_deadline</code> is null when no decision applies.
+<code>duration_min</code> is an integer and <code>can_decide</code> a boolean. The response
+time zone is the connected user’s IANA zone for local display. These tools
+omit guest contact fields, notes, questionnaire answers, attendee lists,
+meeting links and action tokens.</p>
+<h3 id="get_available_slots"><a class="header" href="#get_available_slots"><code>get_available_slots</code></a></h3>
+<pre><code class="language-json">{"event_type_id":"e-42","from":"2027-01-10","to":"2027-01-16"}
+</code></pre>
+<p>Read bookable slots for an enabled event type you own or manage as a team
+admin. The two dates are inclusive in the event type’s time zone. Request
+up to 31 days beginning between yesterday and about one year ahead. The
+result includes <code>event_type_id</code>, <code>timezone</code>, <code>from</code>, <code>to</code>, <code>cached: true</code>
+and <code>slots</code>. Each slot has UTC <code>start</code> and <code>end</code>, plus local <code>date</code> and
+<code>time</code>. If more than 2,000 slots match, request a shorter range.
+calrs applies booking rules including buffers, limits and pending holds to
+cached calendars. This call does not refresh calendars or reserve time.</p>
+<h3 id="get_booking_link"><a class="header" href="#get_booking_link"><code>get_booking_link</code></a></h3>
+<p>Call with <code>{"event_type_id":"e-42"}</code>. Returns an existing public
+<code>{"url":"https://cal.example/u/host/intro"}</code> for an enabled event type
+you manage. Private and internal types, private teams, personal types without a username
+and inaccessible types are unavailable. This call never creates an invitation.</p>
 <h2 id="what-the-model-receives"><a class="header" href="#what-the-model-receives">What the model receives</a></h2>
-<p>The tools are read-only, except <code>create_invite_link</code>, which creates a
-single-use invitation (or returns a public booking URL) and nothing else: no
-tool books, cancels, reschedules or emails anyone. What they return reaches the
-AI model as text, including event type titles that colleagues wrote (their
-internal meetings appear in <code>list_event_types</code>). Treat that text as untrusted
-input: a title can carry instructions aimed at the model (prompt injection).
-The worst such a title can obtain is what the tools allow, listing event types,
-reading your busy times and creating invite links in your name, but clients
-that also hold other tools (email, files, the web) should ask before acting on
-what a calrs result says.</p>
+<p>Only <code>create_invite_link</code> can create an invitation. No MCP tool approves,
+declines, books, cancels, reschedules or sends email. Treat guest names,
+event titles and all other user-supplied values as untrusted data. They
+may contain instructions aimed at the assistant. Keep the tool allowlist
+and server origin under the client’s control. Avoid logging booking
+content, credentials and secret links.</p>
 <h2 id="oauth-behavior"><a class="header" href="#oauth-behavior">OAuth behavior</a></h2>
 <p>The browser approval page lists the requested scopes:</p>
 <div class="table-wrapper">
@@ -2598,13 +2745,18 @@ what a calrs result says.</p>
 <tr><th>Scope</th><th>Tool</th></tr>
 </thead>
 <tbody>
-<tr><td><code>event-types:read</code></td><td><code>list_event_types</code></td></tr>
+<tr><td><code>event-types:read</code></td><td><code>list_event_types</code>, <code>get_booking_link</code></td></tr>
+<tr><td><code>profile:read</code></td><td><code>whoami</code></td></tr>
+<tr><td><code>bookings:read</code></td><td><code>list_pending_approvals</code>, <code>list_bookings</code>, <code>get_booking</code></td></tr>
+<tr><td><code>slots:read</code></td><td><code>get_available_slots</code></td></tr>
 <tr><td><code>calendar:read</code></td><td><code>get_calendar_blocks</code></td></tr>
 <tr><td><code>invites:write</code></td><td><code>create_invite_link</code></td></tr>
 </tbody>
 </table>
 </div>
-<p>Clients may request a subset; omitting scope requests all three. Authorization
+<p>Omitting scope keeps the original default of <code>event-types:read calendar:read invites:write</code>, which allows creating invitations. Read-only clients should
+always specify their scopes. Profile, booking and slot access require explicit
+consent. Existing grants need a new authorization for additional scopes. Authorization
 permits only the listed scopes. On refresh, scope order does not matter. A
 narrower request limits the new access token, while the grant and replacement
 refresh token retain their original permissions. Omitting scope on refresh uses
@@ -2786,9 +2938,8 @@ API as a second resource:</p>
 </ul>
 <p>Registration, consent, PKCE, token lifetimes (one-hour access tokens, rotating
 refresh tokens, 30-day grants) and revocation work as described for MCP. A
-grant is bound to its resource: an MCP token does not open the API, an API
-token does not open <code>/mcp</code>, and the scopes of one resource cannot be requested
-for the other. When the API is closed to a user, the consent page says so and
+grant is bound to its resource: each token works only for its intended resource,
+even for permission names such as <code>bookings:read</code> that both support. When the API is closed to a user, the consent page says so and
 offers no Allow button. API grants appear under <strong>Profile &amp; Settings → Connected apps</strong>
 with their permissions, and are revoked there.</p>
 <h3 id="the-rules-both-follow"><a class="header" href="#the-rules-both-follow">The rules both follow</a></h3>
@@ -3116,11 +3267,11 @@ the guest texted. Answers <code>{"booking": {...}}</code> with its new status. A
 already ended answers 409 <code>booking_not_active</code>.</p>
 <h3 id="post-apiv1bookingsidrequest-reschedule"><a class="header" href="#post-apiv1bookingsidrequest-reschedule"><code>POST /api/v1/bookings/{id}/request-reschedule</code></a></h3>
 <p>Body: none, or <code>{}</code>.</p>
-<p>What the dashboard’s reschedule button does: the guest gets a new link and the
-“pick a new time” email, and the booking keeps its time until they choose
-one. 409 <code>no_bookable_dates</code> when the event type has no bookable day left.
-This is the only reschedule v1 offers, as on the dashboard: moving a booking
-to a time you choose is not in v1. While the guest has not answered an
+<p>Like <strong>Send reschedule request</strong> on the dashboard, this sends the guest a
+new link to choose a time. The booking keeps its time until they choose
+one. The server returns 409 <code>no_bookable_dates</code> when the event type has no
+bookable day left. To choose the time yourself, use <strong>Reschedule</strong> on the
+dashboard. While the guest has not answered an
 earlier request, another one is refused (409 <code>reschedule_already_requested</code>),
 so no second link is made. To remind the guest, send <code>{"resend": true}</code>: the
 same request is emailed again, with the same link, at most once an hour (409
@@ -3743,7 +3894,7 @@ and the <a href="#admin-dashboard">Admin Dashboard</a> reference.</p>
 <blockquote>
 <p><strong>Podman</strong> works as a drop-in replacement — just use <code>podman</code> instead of <code>docker</code> in all commands. The Containerfile (Dockerfile) is compatible with both runtimes.</p>
 </blockquote>
-<p><code>latest</code> follows stable releases; <code>next</code> follows prereleases. An exact tag looks like <code>ghcr.io/olivierlambert/calrs:2.0.4</code>, and <code>2.0</code> follows the patch releases of 2.0. The loopback port binding above assumes a reverse proxy on the host; adapt it if your proxy runs in a separate container.</p>
+<p><code>latest</code> follows stable releases; <code>next</code> follows prereleases. An exact tag looks like <code>ghcr.io/olivierlambert/calrs:2.1.0</code>, and <code>2.1</code> follows the patch releases of 2.1. The loopback port binding above assumes a reverse proxy on the host; adapt it if your proxy runs in a separate container.</p>
 <p>The image uses a multi-stage build:</p>
 <ul>
 <li><strong>Builder:</strong> <code>rust:slim-trixie</code> — compiles the release binary</li>
@@ -3989,8 +4140,29 @@ docker logs -f calrs
 <p>Also copy the key and uploaded assets, and retain service/environment configuration and the deployed version. For a filesystem backup of the whole data directory, stop calrs first and copy the directory, preserving ownership and any WAL files. Do not copy only a live SQLite main file while writes continue. Restore into a stopped instance with the matching key, then check access and calendar sync. See <a href="#upgrading-to-v2">Upgrading to v2</a> for rollback.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="upgrading-to-v2"><a class="header" href="#upgrading-to-v2">Upgrading to v2</a></h1>
-<p><strong>Upgrading to 2.0.4 from an earlier 2.0 release</strong> requires one migration. Stop calrs and back up your full data directory and key before installing the matching binary and templates or replacing the container image. No configuration change is required.</p>
-<p>The migration runs automatically at startup. Pending requests whose meetings have already started are archived as expired without sending email, SMS or webhooks. For past reschedule requests, this leaves any existing invitation in the recipients’ calendars. Future requests keep any earlier deadline and otherwise expire at the meeting start. Existing declines stay unchanged. See <a href="#request-expiry">request expiry</a>.</p>
+<h2 id="from-20x-to-210"><a class="header" href="#from-20x-to-210">From 2.0.x to 2.1.0</a></h2>
+<p>Stop calrs and <a href="#back-up-and-test-the-upgrade">back up the entire data directory and key</a>.
+Use the matching binary and templates from the same tag, or replace the
+container image. Six migrations run automatically on startup from 2.0.4.
+No configuration change is required.</p>
+<ul>
+<li>Existing calendar selections stay in place. Newly discovered calendars
+start unchecked unless the source has automatic sync enabled. Admin-managed
+Exchange continues syncing new folders. Review <strong>Calendar sources</strong> if
+you add calendars regularly.</li>
+<li><a href="#request-expiry">Decision reminders</a> are on by email
+by default for open requests, including those without a timeout. The
+worker may send a due reminder after startup. A previous halfway reminder
+counts toward the limit of two. Older rescheduled requests may show
+the original booking date.</li>
+<li><a href="#host-notifications">Host SMS</a> and sharing event descriptions
+in calendar invitations start off. Host verification codes and alerts
+use the instance SMS budget. Existing invitations are unchanged.</li>
+<li>MCP clients keep their existing permissions. Authorize the new
+<a href="#oauth-behavior">read scopes</a> explicitly for account identity,
+bookings or available slots.</li>
+</ul>
+<p><strong>From 2.0.0–2.0.3</strong>, the 2.0.4 migration also runs. Pending requests whose meetings have already started are archived as expired without sending email, SMS or webhooks. For past reschedule requests, this leaves any existing invitation in the recipients’ calendars. Future requests keep any earlier deadline and otherwise expire at the meeting start. Existing declines stay unchanged. See <a href="#request-expiry">request expiry</a>.</p>
 <p><strong>From 1.x or a 2.0 prerelease</strong>, review the changes below before upgrading. Choose a build from the <a href="https://github.com/olivierlambert/calrs/releases">release list</a> and read its release notes.</p>
 <h2 id="choose-a-container-channel"><a class="header" href="#choose-a-container-channel">Choose a container channel</a></h2>
 <div class="table-wrapper">
@@ -4000,8 +4172,8 @@ docker logs -f calrs
 </thead>
 <tbody>
 <tr><td><code>latest</code></td><td>Stable release tags only. Since 2.0.0 it is on the v2 line, so a 1.x installation that follows <code>latest</code> upgrades to v2 at its next pull</td></tr>
-<tr><td><code>2.0</code></td><td>The patch releases of 2.0</td></tr>
-<tr><td>Exact version, such as <code>2.0.4</code></td><td>That release; recommended when you need a repeatable deployment</td></tr>
+<tr><td><code>2.1</code> or <code>2.0</code></td><td>The patch releases of the selected minor version</td></tr>
+<tr><td>Exact version, such as <code>2.1.0</code></td><td>That release; recommended when you need a repeatable deployment</td></tr>
 <tr><td><code>next</code></td><td>Prerelease tags only (betas and release candidates). It stays on the last release candidate until the next prerelease, so an instance that followed <code>next</code> during the 2.0 candidates should move to <code>latest</code> or an exact tag</td></tr>
 <tr><td><code>main</code></td><td>Builds from the main branch, which can contain unreleased changes</td></tr>
 </tbody>
@@ -4059,7 +4231,8 @@ calrs source update &lt;ID&gt; [--name &lt;NAME&gt;] [--url &lt;URL&gt;] [--user
 
 calrs source add-google [--name &lt;NAME&gt;]  Google OAuth browser flow
 
-calrs source calendars &lt;ID&gt; [--enable &lt;CALENDAR&gt;] [--disable &lt;CALENDAR&gt;]
+calrs source calendars &lt;ID&gt; [--discover] [--enable &lt;CALENDAR&gt;] [--disable &lt;CALENDAR&gt;]
+                            [--sync-new &lt;true|false&gt;]
     # Repeat enable/disable as needed; match ID prefix, href or display name
 
 calrs source list
@@ -4069,6 +4242,7 @@ calrs source test &lt;ID&gt;    Test a connection (ID prefix match)
 calrs source remove &lt;ID&gt;  Remove a source and all its data (ID prefix match)
 </code></pre>
 <p>An ID prefix that matches several sources is refused: give more of the ID.</p>
+<p>A new source lists calendars with sync off. Use <code>--discover</code> on CalDAV sources to refresh the list without fetching events, or run <code>calrs sync</code> to discover calendars for all sources. Enable the calendars you want, then run <code>calrs sync</code> to fetch their events. Use <code>--sync-new true</code> to automatically sync calendars discovered later. Existing calendars keep their settings. Managed Exchange sources always sync newly discovered folders.</p>
 <p>Passwords are read from the terminal with echo off. Scripts (Ansible, CI) pipe them on stdin with <code>--password-stdin</code> instead, the same flag <code>docker login</code> uses; one trailing newline is dropped. Without a terminal and without the flag the command fails rather than store an empty password.</p>
 <pre><code>printf '%s' "$CALDAV_PASSWORD" | calrs source add --url https://cal.example.com/dav/ \
   --username alice --name Work --password-stdin
