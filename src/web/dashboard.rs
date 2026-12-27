@@ -2563,6 +2563,7 @@ pub(super) async fn confirm_booking(
         guest_timezone,
         host_name,
         host_email,
+        invitation_description: crate::email::invitation_description(&state.pool, &uid).await,
         uid: uid.clone(),
         notes: guest_notes,
         guest_phone: guest_phone_shown,

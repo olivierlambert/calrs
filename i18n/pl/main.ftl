@@ -1199,6 +1199,7 @@ etf-slug = Identyfikator
 etf-slug-placeholder = tworzony automatycznie z tytułu
 etf-description-placeholder = Krótka rozmowa wstępna, żeby omówić...
 etf-description-help = Widoczny na stronie rezerwacji. Obsługuje **pogrubienie**, *kursywę* i [linki](url).
+etf-include-description-in-calendar = Dołącz opis typu wydarzenia do zaproszeń w kalendarzu
 etf-location = Miejsce
 etf-location-link = Rozmowa wideo (stały adres)
 etf-location-jitsi = Jitsi (pokój tworzony automatycznie)

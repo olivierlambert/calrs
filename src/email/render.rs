@@ -511,7 +511,19 @@ fn generate_ics_impl(
     } else {
         Vec::new()
     };
-    let description: Vec<String> = phone.into_iter().chain(notes).chain(answers).collect();
+    // Everyone invited gets the agenda when the host opted in. Escape each
+    // line before joining it, so no heading can become an ICS property.
+    let mut description = Vec::new();
+    if let Some(md) = details.invitation_description.as_deref() {
+        let agenda = super::footer::invitation_plain(md);
+        if !agenda.trim().is_empty() {
+            description.extend(agenda.lines().map(sanitize_ics));
+            if phone.is_some() || notes.is_some() || !answers.is_empty() {
+                description.push(String::new());
+            }
+        }
+    }
+    description.extend(phone.into_iter().chain(notes).chain(answers));
     let description_line = if description.is_empty() {
         String::new()
     } else {

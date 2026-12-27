@@ -1224,6 +1224,7 @@ etf-slug = Короткий адрес
 etf-slug-placeholder = создаётся автоматически из названия
 etf-description-placeholder = Короткий звонок, чтобы познакомиться и обсудить…
 etf-description-help = Показывается на странице записи. Можно использовать **жирный**, *курсив* и [ссылки](url).
+etf-include-description-in-calendar = Включать описание типа события в приглашения календаря
 etf-location = Место
 etf-location-link = Видеозвонок (постоянная ссылка)
 etf-location-jitsi = Jitsi (комната создаётся автоматически)

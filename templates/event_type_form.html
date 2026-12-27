@@ -99,6 +99,10 @@
       <div id="description-preview" style="display: none; padding: 0.5rem 0.75rem; min-height: 4rem; font-size: 0.9rem; color: var(--text); background: var(--surface);"></div>
     </div>
     <span class="hint" style="font-size: 0.8rem; color: var(--text-muted); display: block; margin-top: 0.25rem;">{{ t("etf-description-help") }}</span>
+    <label style="display: flex; align-items: baseline; gap: 0.5rem; margin-top: 0.625rem;">
+      <input type="checkbox" name="include_description_in_calendar" {% if form_include_description_in_calendar %}checked{% endif %}>
+      {{ t("etf-include-description-in-calendar") }}
+    </label>
   </div>
 
   {% if section_suggestions is defined %}

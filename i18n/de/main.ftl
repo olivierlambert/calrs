@@ -1113,6 +1113,7 @@ etf-slug = Kürzel
 etf-slug-placeholder = wird aus dem Titel erzeugt
 etf-description-placeholder = Ein kurzes Kennenlerngespräch, um zu besprechen...
 etf-description-help = Wird auf der Buchungsseite angezeigt. Unterstützt **fett**, *kursiv* und [Links](url).
+etf-include-description-in-calendar = Beschreibung des Termintyps in Kalendereinladungen aufnehmen
 etf-location = Ort
 etf-location-link = Videoanruf (feste URL)
 etf-location-jitsi = Jitsi (automatisch erzeugter Raum)

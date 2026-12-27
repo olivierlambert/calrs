@@ -1294,6 +1294,7 @@ async fn booking_details_for_meet(
         guest_timezone: host_tz.to_string(),
         host_name,
         host_email,
+        invitation_description: crate::email::invitation_description(pool, &uid).await,
         uid,
         notes,
         // The phone goes into the host's calendar copy like every other
@@ -2315,11 +2316,15 @@ mod tests {
         let (bid, _) = insert_booking(&pool, &et, None, None).await;
         // A phone the event type collects: Google would share it with the
         // attendees, so the Meet event leaves it out.
-        sqlx::query("UPDATE event_types SET sms_phone_mode = 'optional' WHERE id = ?")
-            .bind(&et)
-            .execute(&pool)
-            .await
-            .unwrap();
+        sqlx::query(
+            "UPDATE event_types SET sms_phone_mode = 'optional', description = ?,
+             include_description_in_calendar = 1 WHERE id = ?",
+        )
+        .bind("**Agenda**\n\n[Brief](https://example.com/brief)")
+        .bind(&et)
+        .execute(&pool)
+        .await
+        .unwrap();
         sqlx::query("UPDATE bookings SET guest_phone = '+33612345678' WHERE id = ?")
             .bind(&bid)
             .execute(&pool)
@@ -2370,6 +2375,10 @@ mod tests {
         // Calendar API with `sendUpdates=none` (google_calendar tests).
         assert!(ics.contains("\r\nATTENDEE"), "{ics}");
         let unfolded = crate::utils::unfold_ical(ics);
+        assert!(
+            unfolded.contains(r"DESCRIPTION:Agenda\n\nBrief (https://example.com/brief)"),
+            "{ics}"
+        );
         assert!(!unfolded.contains("612345678"), "{ics}");
         assert!(!unfolded.contains("Eviction"), "{ics}");
     }

@@ -1113,6 +1113,7 @@ etf-slug = Identifiant
 etf-slug-placeholder = généré à partir du titre
 etf-description-placeholder = Un court appel de découverte pour parler de...
 etf-description-help = Affichée sur la page de réservation. Prend en charge **gras**, *italique* et [liens](url).
+etf-include-description-in-calendar = Inclure la description du type d’événement dans les invitations de calendrier
 etf-location = Lieu
 etf-location-link = Visioconférence (URL fixe)
 etf-location-jitsi = Jitsi (salon généré automatiquement)

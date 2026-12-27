@@ -1018,6 +1018,7 @@ pub(super) async fn resource_push_booking(
     // A resource calendar is shared, often published as a public feed: the
     // reservation carries the slot, never what the guest typed.
     let ics = crate::email::generate_ics_caldav(&crate::email::BookingDetails {
+        invitation_description: None,
         notes: None,
         guest_phone: None,
         answers: Vec::new(),

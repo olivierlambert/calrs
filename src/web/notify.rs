@@ -445,6 +445,7 @@ pub(super) async fn send_due_reminders(pool: SqlitePool, secret_key: &[u8; 32]) 
             answers: guest_answers,
         } = booking_guest_input(&pool, uid).await;
         let details = crate::email::BookingDetails {
+            invitation_description: None, // Reminders carry no invitation.
             utc_times: crate::booking_time::ics_times(start_at, end_at),
             event_title: event_title.clone(),
             date,
