@@ -333,7 +333,7 @@ guests-too-many =
 sms-expired = Anfrage abgelaufen: { $event }, { $date } um { $time } ({ $tz }). Keine Antwort erhalten, bitte wählen Sie einen anderen Termin.
 email-pending-expired-headline = Ihre Buchungsanfrage ist abgelaufen: Der Gastgeber hat nicht rechtzeitig geantwortet. Bitte wählen Sie einen anderen Termin.
 etf-pending-blocks-slot-help = Solange eine Anfrage auf Ihre Antwort wartet, kann niemand sonst diese Zeit buchen, weder bei dieser noch bei Ihren anderen Terminarten.
-etf-pending-expiry-help = Eine Anfrage, die Sie bis dahin nicht beantwortet haben, wird automatisch abgelehnt und der Gast wird gebeten, einen anderen Termin zu wählen. Sie endet früher, wenn der Termin zu nah ist, als dass jemand anderes ihn noch buchen könnte. Zur Halbzeit bekommen Sie eine Erinnerung.
+etf-pending-expiry-help = Auch ohne Frist laufen unbeantwortete Anfragen zu Beginn des Termins ab. Wenn Sie eine Frist setzen, endet sie früher, falls der Termin vorher nicht mehr buchbar ist. Nach der Hälfte der Frist erhalten Sie eine Erinnerung. Bei Ablauf wird der Gast gebeten, einen anderen Termin zu wählen.
 
 # Host, watcher and remaining guest emails (src/email.rs, #209)
 

@@ -606,7 +606,7 @@ bookings-empty = Aucune réservation à venir pour le moment.<br>Partagez vos { 
 bookings-empty-link-label = liens de types d'événement
 bookings-search-placeholder = Rechercher un invité, un e-mail ou un rendez-vous
 bookings-recent = 30 derniers jours
-bookings-cancelled = Annulées et refusées
+bookings-cancelled = Annulées, refusées et expirées
 
 # Host notes on a booking (templates/booking_notes.html, bookings page, overview, host emails)
 
@@ -1517,7 +1517,7 @@ admin-sev-stale = En retard
 admin-fig-title = Chiffres clés
 admin-chart-week-short = S{ $week }
 admin-chart-now = en cours
-admin-chart-ended-key = Annulées ou refusées, comptées sous chaque semaine
+admin-chart-ended-key = Annulées, refusées ou expirées, comptées sous chaque semaine
 admin-pct = { $value } %
 admin-att-review = Examiner
 admin-att-smtp-error = La configuration SMTP fournie par l'environnement est invalide : aucun e-mail n'est envoyé.
@@ -1554,6 +1554,7 @@ admin-status-title = Réservations par statut
 admin-status-empty = Aucune réservation pour l'instant.
 admin-st-cancelled = Annulées
 admin-st-declined = Refusées
+admin-st-expired = Expirée — Sans réponse
 admin-svc-title = Services
 admin-svc-email = E-mail (SMTP)
 admin-svc-sms = SMS
@@ -1805,8 +1806,8 @@ troubleshoot-detail-unsupported-recurrence = { $calendar } (règle de répétiti
 etf-pending-blocks-slot = Les demandes en attente bloquent le créneau
 etf-pending-blocks-slot-help = Tant qu'une demande attend votre réponse, personne d'autre ne peut réserver ce créneau, sur ce type d'événement comme sur les autres.
 etf-pending-expiry = Expiration des demandes
-etf-pending-expiry-help = Une demande restée sans réponse à cette échéance est refusée automatiquement et l'invité est prié de choisir un autre créneau. Elle arrive plus tôt si la réunion devient trop proche pour qu'un autre invité puisse réserver le créneau. Vous recevez un rappel à mi-parcours.
-etf-pending-expiry-never = Jamais
+etf-pending-expiry-help = Même sans délai, une demande sans réponse expire au début de la réunion. Si vous fixez un délai, vous recevez un rappel à mi-parcours. La fermeture des réservations peut raccourcir ce délai. À l’expiration de la demande, l’invité reçoit un message lui proposant de choisir un autre créneau.
+etf-pending-expiry-never = Jusqu’au début de la réunion
 
 etf-pending-expiry-hours =
     { $hours ->

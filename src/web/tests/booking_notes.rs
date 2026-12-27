@@ -1186,8 +1186,8 @@ async fn the_write_rechecks_access() {
 }
 
 /// Past bookings stay reachable for post-call notes: the "Last 30 days"
-/// section lists the meetings held over that time, and "Cancelled and
-/// declined" the bookings that ended from 30 days ago on, for every host of
+/// section lists the meetings held over that time, and the history
+/// lists bookings that ended from 30 days ago on, for every host of
 /// them, each with its title link.
 #[tokio::test]
 async fn recent_bookings_lead_to_their_notes() {
@@ -1243,7 +1243,7 @@ async fn recent_bookings_lead_to_their_notes() {
         "older than 30 days"
     );
     assert!(body.contains(SECRET), "the past booking's notes show");
-    assert!(body.contains("Cancelled and declined"));
+    assert!(body.contains("Cancelled, declined and expired"));
 
     // An assigned member, whose bookings page lists none of the owner's
     // bookings, reaches their own past booking there.
@@ -1306,7 +1306,7 @@ fn bookings_section<'a>(body: &'a str, id: &str) -> &'a str {
     }
 }
 
-/// "Cancelled and declined" lists the bookings that ended, future ones
+/// The history lists the bookings that ended, future ones
 /// included and back to 30 days, each with its title link to the notes;
 /// the notes of a meeting cancelled for a later date open from there.
 /// Nothing still on, and nothing older, is in it, and the meetings held in
@@ -1331,7 +1331,10 @@ async fn cancelled_bookings_lead_to_their_notes() {
     )
     .await;
     let cancelled = bookings_section(&body, "bk-cancelled");
-    assert!(cancelled.contains("Cancelled and declined"), "{body}");
+    assert!(
+        cancelled.contains("Cancelled, declined and expired"),
+        "{body}"
+    );
     for id in [&later, &declined, &gone] {
         assert!(
             cancelled.contains(&format!(

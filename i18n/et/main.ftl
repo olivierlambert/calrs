@@ -606,7 +606,7 @@ bookings-empty = Tulevasi broneeringuid veel pole.<br>Jaga oma { $link }, et tei
 bookings-empty-link-label = sündmuse tüüpide linke
 bookings-search-placeholder = Otsi külalisi, e-posti või kohtumisi
 bookings-recent = Viimased 30 päeva
-bookings-cancelled = Tühistatud ja tagasi lükatud
+bookings-cancelled = Tühistatud, tagasi lükatud ja aegunud
 
 # Host notes on a booking (templates/booking_notes.html, bookings page, overview, host emails)
 
@@ -1517,7 +1517,7 @@ admin-sev-stale = Vananenud
 admin-fig-title = Põhinäitajad
 admin-chart-week-short = Näd { $week }
 admin-chart-now = praegu
-admin-chart-ended-key = Tühistatud või tagasi lükatud, loetud iga nädala all
+admin-chart-ended-key = Tühistatud, tagasi lükatud või aegunud, loetud iga nädala all
 admin-pct = { $value }%
 admin-att-review = Vaata üle
 admin-att-smtp-error = Keskkonnast tulev SMTP seadistus on vigane: ühtegi e-kirja ei saadeta.
@@ -1554,6 +1554,7 @@ admin-status-title = Broneeringud oleku järgi
 admin-status-empty = Broneeringuid veel pole.
 admin-st-cancelled = Tühistatud
 admin-st-declined = Tagasi lükatud
+admin-st-expired = Aegunud — Vastuseta
 admin-svc-title = Teenused
 admin-svc-email = E-post (SMTP)
 admin-svc-sms = SMS
@@ -1805,8 +1806,8 @@ troubleshoot-detail-unsupported-recurrence = { $calendar } (kordusreegel, mida c
 etf-pending-blocks-slot = Ootel taotlused blokeerivad aja
 etf-pending-blocks-slot-help = Kuni taotlus ootab sinu vastust, ei saa keegi teine seda aega broneerida, ei selles ega sinu teistes sündmuse tüüpides.
 etf-pending-expiry = Taotluste aegumine
-etf-pending-expiry-help = Taotlus, millele sa selleks ajaks vastanud pole, lükatakse automaatselt tagasi ja külalisel palutakse valida muu aeg. Tähtaeg saabub varem, kui kohtumine on liiga lähedal, et keegi teine saaks seda aega veel broneerida. Poole aja peal saad ühe meeldetuletuse.
-etf-pending-expiry-never = Mitte kunagi
+etf-pending-expiry-help = Vastuseta taotlus aegub kohtumise alguses ka siis, kui tähtaega pole määratud. Kui määrad tähtaja, lõpeb see varem, kui aega ei saa enam broneerida. Meeldetuletuse saad poole aja peal ainult siis, kui oled määranud tähtaja. Taotluse aegumisel palutakse külalisel valida muu aeg.
+etf-pending-expiry-never = Kohtumise alguseni
 
 etf-pending-expiry-hours =
     { $hours ->

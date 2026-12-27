@@ -606,7 +606,7 @@ bookings-empty = Ancora nessuna prenotazione in arrivo.<br>Condividi i tuoi { $l
 bookings-empty-link-label = link ai tipi di evento
 bookings-search-placeholder = Cerca ospiti, email o incontri
 bookings-recent = Ultimi 30 giorni
-bookings-cancelled = Annullate e rifiutate
+bookings-cancelled = Annullate, rifiutate e scadute
 
 # Host notes on a booking (templates/booking_notes.html, bookings page, overview, host emails)
 
@@ -1517,7 +1517,7 @@ admin-sev-stale = In ritardo
 admin-fig-title = Cifre chiave
 admin-chart-week-short = Sett. { $week }
 admin-chart-now = ora
-admin-chart-ended-key = Annullate o rifiutate, contate sotto ogni settimana
+admin-chart-ended-key = Annullate, rifiutate o scadute, contate sotto ogni settimana
 admin-pct = { $value }%
 admin-att-review = Controlla
 admin-att-smtp-error = La configurazione SMTP dall'ambiente non è valida: nessuna email viene inviata.
@@ -1554,6 +1554,7 @@ admin-status-title = Prenotazioni per stato
 admin-status-empty = Ancora nessuna prenotazione.
 admin-st-cancelled = Annullate
 admin-st-declined = Rifiutate
+admin-st-expired = Scaduta — Nessuna risposta
 admin-svc-title = Servizi
 admin-svc-email = Email (SMTP)
 admin-svc-sms = SMS
@@ -1805,8 +1806,8 @@ troubleshoot-detail-unsupported-recurrence = { $calendar } (regola di ripetizion
 etf-pending-blocks-slot = Le richieste in attesa bloccano lo slot
 etf-pending-blocks-slot-help = Finché una richiesta attende la tua risposta, nessun altro può prenotare quell'orario, né in questo né negli altri tuoi tipi di evento.
 etf-pending-expiry = Scadenza delle richieste
-etf-pending-expiry-help = Una richiesta a cui non hai risposto entro quel momento viene rifiutata automaticamente e all'ospite viene chiesto di scegliere un altro orario. Scade prima se la riunione è troppo vicina perché qualcun altro possa ancora prenotare lo slot. A metà tempo ricevi un promemoria.
-etf-pending-expiry-never = Mai
+etf-pending-expiry-help = Le richieste senza risposta scadono all’inizio della riunione anche senza un limite di tempo. Se imposti un termine, viene anticipato se la fascia oraria non è più prenotabile. Solo se imposti un termine ricevi un promemoria a metà del tempo disponibile. Alla scadenza, all’ospite viene chiesto di scegliere un altro orario.
+etf-pending-expiry-never = Fino all’inizio della riunione
 
 etf-pending-expiry-hours =
     { $hours ->
