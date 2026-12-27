@@ -208,6 +208,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 - **Calendar selection before the first sync** (#448, by @bonzani). When you connect CalDAV, Google Calendar, personal Exchange or Microsoft 365, choose which calendars to sync before calrs fetches their events. Existing calendars keep their settings. Calendars discovered later start unchecked unless you opt in to automatic sync. Admin-managed Exchange keeps syncing new folders automatically.
 - **Calendar discovery from the CLI** (#448). Use `calrs source calendars <source> --discover` to list CalDAV calendars without fetching events. Use `--sync-new true` or `--sync-new false` to control automatic sync for calendars discovered later.
+- **Host rescheduling** (#479, by @yak14). On Bookings, choose a new time yourself or send the guest a link. Moving a pending request confirms it. A stale form cannot move the same booking twice.
+- **Agenda in calendar invitations** (#474). Enable the option on a personal or team event type to share its description with everyone invited. The option starts off. Existing invitations are not resent.
+- **Decision timers** (#498). The dashboard shows when a request arrived and counts down to the meeting or its earlier approval deadline. Requests with two hours or less left are marked urgent and expired requests leave the list even in an open tab.
+- **Arabic and right-to-left layouts** (#489, #487 and #488, by @mohannad-mamo). Arabic is available for booking pages, the dashboard and emails. Native-speaker review is welcome.
+
+### Upgrading from 2.0.x
+
+Three migrations add the calendar discovery preference, the invitation description option and the receipt time for rescheduled requests. Existing calendar selections stay in place. Older requests without a recorded reschedule time show their original booking date.
 
 ## [2.0.4] - 2026-12-27
 

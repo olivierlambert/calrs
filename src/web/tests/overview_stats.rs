@@ -740,7 +740,7 @@ fn greeting_follows_the_users_clock() {
 fn day_sentence_tells_the_next_meeting_and_the_requests() {
     let today = NaiveDate::from_ymd_opt(2026, 11, 7).unwrap();
     let sentence = |next: Option<&minijinja::Value>, more: i64, pending: i64| {
-        ov::day_sentence("en", today, next, more, pending)
+        ov::day_sentence("en", today, next, more, pending).join(" ")
     };
     // Tomorrow, one request.
     let tomorrow = next_meeting("2026-11-08", false, 0);
@@ -781,7 +781,7 @@ fn day_sentence_tells_the_next_meeting_and_the_requests() {
         "Nothing is booked in the next 14 days. 3 requests are waiting for your answer."
     );
     // Polish needs few and many.
-    let pl = |pending| ov::day_sentence("pl", today, None, 0, pending);
+    let pl = |pending| ov::day_sentence("pl", today, None, 0, pending).join(" ");
     assert!(
         pl(2).ends_with("2 prośby czekają na twoją odpowiedź."),
         "{}",
@@ -794,7 +794,7 @@ fn day_sentence_tells_the_next_meeting_and_the_requests() {
     );
     // Formal German addresses the reader with Sie.
     assert_eq!(
-        ov::day_sentence("de-formal", today, Some(&tomorrow), 0, 1),
+        ov::day_sentence("de-formal", today, Some(&tomorrow), 0, 1).join(" "),
         "Morgen treffen Sie Jonas Weber um 10:00. Eine Anfrage wartet auf Ihre Antwort."
     );
 }

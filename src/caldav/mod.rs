@@ -39,7 +39,7 @@ pub struct CaldavClient {
 /// See `CaldavClient::treat_as_google`.
 #[cfg(test)]
 static TEST_GOOGLE_ORIGINS: std::sync::LazyLock<
-    std::sync::Mutex<std::collections::HashMap<String, String>>,
+    std::sync::Mutex<std::collections::HashMap<String, std::sync::Weak<String>>>,
 > = std::sync::LazyLock::new(Default::default);
 
 /// A calendar answered the sync-collection REPORT (RFC 6578) with "this
@@ -315,17 +315,15 @@ impl CaldavClient {
             .map(|token| (crate::google_meet::CALENDAR_API_BASE, token))
     }
 
-    /// Tests only: every client built from now on for `origin` (scheme, host
-    /// and port, as `build` computes it) is a Google one whose Calendar API
-    /// lives at `api_base`. Lets a fake Google stand behind clients the code
-    /// under test builds itself (`build_client_for_source`). Each fake listens
-    /// on its own port, so parallel tests do not see each other's entries.
+    /// Tie the override to the fake server task. Once its listener is
+    /// gone the OS can give the same port to a plain CalDAV test.
     #[cfg(test)]
-    pub(crate) fn treat_as_google(origin: &str, api_base: &str) {
-        TEST_GOOGLE_ORIGINS.lock().unwrap().insert(
-            origin.trim_end_matches('/').to_string(),
-            api_base.trim_end_matches('/').to_string(),
-        );
+    pub(crate) fn treat_as_google(origin: &str, api_base: String) -> std::sync::Arc<String> {
+        let api = std::sync::Arc::new(api_base);
+        let mut origins = TEST_GOOGLE_ORIGINS.lock().unwrap();
+        origins.retain(|_, entry| entry.strong_count() > 0);
+        origins.insert(origin.to_string(), std::sync::Arc::downgrade(&api));
+        api
     }
 
     pub fn new(base_url: &str, username: &str, password: &str) -> Self {
@@ -376,7 +374,12 @@ impl CaldavClient {
             base_url: base,
             auth,
             #[cfg(test)]
-            google_api_base: TEST_GOOGLE_ORIGINS.lock().unwrap().get(&origin).cloned(),
+            google_api_base: TEST_GOOGLE_ORIGINS
+                .lock()
+                .unwrap()
+                .get(&origin)
+                .and_then(std::sync::Weak::upgrade)
+                .map(|api| api.as_ref().clone()),
             origin,
         }
     }

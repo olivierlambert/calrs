@@ -1334,7 +1334,7 @@ pub(super) fn day_sentence(
     next: Option<&minijinja::Value>,
     more_today: i64,
     pending: i64,
-) -> String {
+) -> Vec<String> {
     let mut parts = Vec::new();
     match next {
         None => parts.push(t(lang, "overview-sum-none")),
@@ -1377,7 +1377,7 @@ pub(super) fn day_sentence(
     if pending > 0 {
         parts.push(tr1(lang, "overview-sum-pending", "count", pending));
     }
-    parts.join(" ")
+    parts
 }
 
 /// The greeting, today's date with its week number, the sentence, and the
@@ -1400,10 +1400,14 @@ pub(super) fn masthead_context(
         "week",
         crate::i18n::number(f64::from(today.iso_week().week())),
     );
+    let mut parts = day_sentence(lang, today, next, more_today, pending);
+    // The pending sentence changes independently as requests expire.
+    let waiting = if pending > 0 { parts.pop() } else { None };
     context! {
         greeting => greeting(lang, now.hour(), name),
         date_line => crate::i18n::translate(lang, "overview-mast-date", Some(&args)),
-        sentence => day_sentence(lang, today, next, more_today, pending),
+        sentence => parts.join(" "),
+        waiting => waiting,
         hue => face_hue(name),
     }
 }

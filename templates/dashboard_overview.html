@@ -79,8 +79,8 @@
   .person-row { display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto; gap: 0.35rem 0.85rem; align-items: center; padding: 0.7rem 0; border-bottom: 1px solid var(--rule); }
   .person-row .face { align-self: start; margin-top: 0.1rem; }
   .person-main { min-width: 0; }
-  .person-who { color: var(--ink); font-weight: 600; }
-  .person-who a { font-weight: 400; font-size: 13px; color: var(--text-secondary); text-decoration: none; margin-inline-start: 0.35rem; }
+  .person-who { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.35rem; overflow-wrap: anywhere; color: var(--ink); font-weight: 600; }
+  .person-who a { font-weight: 400; font-size: 13px; color: var(--text-secondary); text-decoration: none; }
   .person-who a:hover { color: var(--ink); text-decoration: underline; }
   .person-what { display: flex; align-items: center; gap: 0.45rem; color: var(--text-secondary); font-size: 13.5px; margin-top: 0.1rem; flex-wrap: wrap; }
   .person-what a { color: inherit; text-decoration: none; }
@@ -252,7 +252,7 @@
     <h1>{{ mast.greeting }}</h1>
     <p class="hello-date">{{ mast.date_line }}</p>
   </div>
-  <p class="hello-sum">{{ mast.sentence }}</p>
+  <p class="hello-sum">{{ mast.sentence }}{% if pending_count %} <span id="pending-sum">{{ mast.waiting }}</span>{% endif %}</p>
   <div class="actions">
     {% if username %}<button type="button" class="ui-btn" data-copy-path="/u/{{ username }}">{{ t("overview-copy-link") }}</button>{% endif %}
     <a class="ui-btn ui-btn--primary" href="/dashboard/event-types/new" data-shortcut="new">{{ t("overview-new-meeting-type") }}</a>
@@ -311,7 +311,7 @@
     <li class="person-row">
       {{ face(b.initials, b.hue) }}
       <div class="person-main">
-        <div class="person-who">{{ b.guest_name }}<a href="mailto:{{ b.guest_email }}">{{ b.guest_email }}</a>{% if b.guest_phone %}<a href="tel:{{ b.guest_phone }}">{{ b.guest_phone }}</a>{% endif %}</div>
+        <div class="person-who"><bdi>{{ b.guest_name }}</bdi><a dir="ltr" href="mailto:{{ b.guest_email }}">{{ b.guest_email }}</a>{% if b.guest_phone %}<a dir="ltr" href="tel:{{ b.guest_phone }}">{{ b.guest_phone }}</a>{% endif %}</div>
         <div class="person-what"><i class="g p" role="img" aria-label="{{ t('overview-ruler-pending') }}"></i><time>{{ b.when.day_time }}</time><span>{{ b.when.until }}</span><a href="/dashboard/bookings/{{ b.id }}/notes?back=overview">{{ b.event_title }}<span class="sr-only">, {{ t("host-notes-title") }}</span></a></div>
         <div class="tt-due">{% if b.when.received %}{{ t("overview-received", when=b.when.received) }}{% endif %}{% if b.when.earlier %}{% if b.when.received %} · {% endif %}{{ t("overview-expires", when=b.when.deadline) }}{% endif %}</div>
         <div class="tt-due decision-time{% if b.when.remaining_ms <= 86400000 %} is-soon{% endif %}" data-remaining-ms="{{ b.when.remaining_ms }}">
@@ -507,6 +507,12 @@
   var hour = {{ t("duration-short-h", hours="HOURS") | tojson }};
   var minute = {{ t("duration-short-m", minutes="MINS") | tojson }};
   var both = {{ t("duration-short-hm", hours="HOURS", minutes="MINS") | tojson }};
+  // Keep the translated plural forms when one or more requests expire.
+  var decisionCounts = [['', ''],
+    {% for b in pending_bookings %}
+    [{{ t("overview-sum-pending", count=loop.index) | tojson }}, {{ t("dash-hint-to-decide", count=loop.index) | tojson }}],
+    {% endfor %}
+  ];
   var tick;
   function refreshDecisions() {
     clearTimeout(tick);
@@ -517,7 +523,12 @@
       if (left <= 0) {
         due.closest('li').remove();
         var count = document.querySelector('#ov-pending .num');
-        count.textContent = Number(count.textContent) - 1;
+        var remaining = Number(count.textContent) - 1;
+        count.textContent = remaining;
+        var labels = decisionCounts[remaining] || decisionCounts[0];
+        document.getElementById('pending-sum').textContent = labels[0];
+        var hint = document.querySelector('.sidebar [data-hint="bookings"]');
+        if (hint) hint.textContent = labels[1];
         if (!document.querySelector('.wait li')) count.closest('section').remove();
         return;
       }
@@ -574,7 +585,10 @@
   var scroller = document.querySelector('.wk-scroll');
   var todayCol = document.querySelector('.wk-day.is-today');
   if (scroller && todayCol && scroller.scrollWidth > scroller.clientWidth) {
-    scroller.scrollLeft = Math.max(0, todayCol.offsetLeft - scroller.clientWidth / 2);
+    // Physical positions also work when RTL scrollLeft is negative.
+    var todayRect = todayCol.getBoundingClientRect();
+    var weekRect = scroller.getBoundingClientRect();
+    scroller.scrollLeft += todayRect.left + todayRect.width / 2 - weekRect.left - weekRect.width / 2;
   }
 
   // Today's now line moves once a minute, without animation, in the
