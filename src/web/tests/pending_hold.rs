@@ -326,7 +326,9 @@ async fn sweep_declines_expired_requests_once_and_emails_the_guest_in_their_lang
     assert_eq!(booking_status(&pool, &confirmed).await, "confirmed");
 
     let guest = mail_to(&mails, "expired@test.com").await;
-    assert!(guest.contains("Bonjour Guest,"), "{guest}");
+    assert_eq!(mail_header(&guest, "To"), Some("expired@test.com"));
+    assert!(guest.contains("Bonjour,"), "{guest}");
+    assert!(!guest.contains("Bonjour Guest,"), "{guest}");
     assert!(
         guest.contains("Votre demande de réservation a expiré"),
         "{guest}"

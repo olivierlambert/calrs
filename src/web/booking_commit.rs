@@ -3,15 +3,14 @@
 //! notifications. On the API it also owns the idempotency lease and response.
 //! Resume that same future on disconnect, without repeating any of its work.
 
-use super::notify::spawn_booking_task;
+use super::notify::{TrackedTask, BOOKING_TASKS};
 use axum::{extract::Request, middleware::Next, response::Response};
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 #[derive(Clone, Default)]
-pub(super) struct BookingCommit(Arc<AtomicBool>);
+pub(super) struct BookingCommit(Arc<OnceLock<TrackedTask>>);
 
 impl BookingCommit {
     pub(super) async fn run(
@@ -20,7 +19,9 @@ impl BookingCommit {
     ) -> Result<(), sqlx::Error> {
         // SQLite can finish a queued COMMIT even if the caller stops awaiting
         // it. Arm the continuation before handing the transaction to SQLx.
-        self.0.store(true, Ordering::Release);
+        // Start tracking here, before Axum can report the connection closed
+        // to graceful shutdown. The same guard follows a detached request.
+        self.0.get_or_init(|| BOOKING_TASKS.track());
         tx.commit().await
     }
 }
@@ -34,9 +35,11 @@ impl Drop for PendingBooking {
     fn drop(&mut self) {
         // Before COMMIT, ordinary cancellation rolls the transaction back.
         // Never poll a future again after a panic or a completed response.
-        if self.commit.0.load(Ordering::Acquire) && !std::thread::panicking() {
+        if self.commit.0.get().is_some() && !std::thread::panicking() {
             if let Some(request) = self.request.take() {
-                spawn_booking_task(async move {
+                let guard = self.commit.clone();
+                tokio::spawn(async move {
+                    let _guard = guard;
                     let _ = request.await;
                 });
             }

@@ -62,26 +62,33 @@ pub(crate) fn spawn_emails<F>(task: F)
 where
     F: std::future::Future<Output = ()> + Send + 'static,
 {
-    spawn_booking_task(task);
-}
-
-/// A disconnected request can still queue mail while it completes. Count
-/// both with the same tracker so shutdown cannot observe a gap between them.
-pub(super) fn spawn_booking_task<F>(task: F)
-where
-    F: std::future::Future<Output = ()> + Send + 'static,
-{
     BOOKING_TASKS.spawn(task);
 }
 
 /// Graceful shutdown waits for in-flight bookings and email sends before
 /// stopping the runtime (see `drain_emails`).
-static BOOKING_TASKS: TaskTracker = TaskTracker::new();
+pub(super) static BOOKING_TASKS: TaskTracker = TaskTracker::new();
 
 /// Counts spawned tasks and wakes waiters when the count drops to zero.
 pub(super) struct TaskTracker {
     pub(super) pending: std::sync::atomic::AtomicUsize,
     drained: tokio::sync::Notify,
+}
+
+/// Count a task until its last operation finishes, including an unwind.
+pub(super) struct TrackedTask(&'static TaskTracker);
+
+impl Drop for TrackedTask {
+    fn drop(&mut self) {
+        if self
+            .0
+            .pending
+            .fetch_sub(1, std::sync::atomic::Ordering::AcqRel)
+            == 1
+        {
+            self.0.drained.notify_waiters();
+        }
+    }
 }
 
 impl TaskTracker {
@@ -92,22 +99,17 @@ impl TaskTracker {
         }
     }
 
+    pub(super) fn track(&'static self) -> TrackedTask {
+        self.pending
+            .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+        TrackedTask(self)
+    }
+
     pub(super) fn spawn<F>(&'static self, task: F)
     where
         F: std::future::Future<Output = ()> + Send + 'static,
     {
-        use std::sync::atomic::Ordering;
-        // Decrement on drop, so a task that panics still counts as done.
-        struct Done(&'static TaskTracker);
-        impl Drop for Done {
-            fn drop(&mut self) {
-                if self.0.pending.fetch_sub(1, Ordering::AcqRel) == 1 {
-                    self.0.drained.notify_waiters();
-                }
-            }
-        }
-        self.pending.fetch_add(1, Ordering::AcqRel);
-        let done = Done(self);
+        let done = self.track();
         tokio::spawn(async move {
             let _done = done;
             task.await;
