@@ -204,7 +204,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
-## [2.0.4] - Unreleased
+## [2.0.4] - 2026-12-27
 
 This patch closes unanswered booking requests when the meeting starts, even on older event types that previously allowed requests to wait indefinitely.
 
