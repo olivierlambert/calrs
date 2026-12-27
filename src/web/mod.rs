@@ -1364,7 +1364,7 @@ pub async fn create_router(
         .route("/booking/ics/{token}", get(booking_ics))
         .route(
             "/booking/reschedule/{token}",
-            get(guest_reschedule_slots).post(guest_reschedule_booking),
+            get(guest_reschedule_slots).post(guest_reschedule_booking).route_layer(axum::middleware::from_fn(finish_on_disconnect)),
         )
         .route(
             "/dashboard/bookings/{id}/reschedule",
@@ -1372,7 +1372,7 @@ pub async fn create_router(
         )
         .route(
             "/dashboard/bookings/{id}/move",
-            get(host_move_slots).post(host_move_booking),
+            get(host_move_slots).post(host_move_booking).route_layer(axum::middleware::from_fn(finish_on_disconnect)),
         )
         .route(
             "/dashboard/bookings/{id}/reschedule/resend",

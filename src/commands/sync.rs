@@ -1433,8 +1433,18 @@ async fn sync_provider_calendars(
         since_dt + chrono::Duration::days(crate::ews::SYNC_WINDOW_DAYS)
     };
 
-    for (cal_info, cal_id, sync_enabled) in listed {
-        let generation = calendar_generation(pool, &cal_id).await;
+    for (cal_info, cal_id, listed_enabled) in listed {
+        // A selection may have changed during listing, before we captured
+        // source_generations. Read Graph's choice with its generation so we
+        // cannot mark a newly enabled calendar fresh without fetching it.
+        let (generation, sync_enabled): (i64, bool) = if strict {
+            sqlx::query_as("SELECT sync_generation, sync_enabled FROM calendars WHERE id = ?")
+                .bind(&cal_id)
+                .fetch_one(pool)
+                .await?
+        } else {
+            (calendar_generation(pool, &cal_id).await, listed_enabled)
+        };
         let cal_label = cal_info.display_name.as_deref().unwrap_or(&cal_info.id);
         if !sync_enabled {
             tracing::debug!(calendar = %cal_label, "calendar not synced, skipping");
@@ -3002,7 +3012,17 @@ pub(crate) async fn save_calendar_selection(
     choices: &[(String, bool)],
     sync_new: Option<bool>,
 ) -> Result<bool> {
-    let mut tx = pool.begin().await?;
+    save_calendar_selection_tx(pool.begin().await?, source_id, choices, sync_new).await
+}
+
+/// The web picker checks its revision in this same transaction. The CLI
+/// submits only explicit changes, so it can start a fresh transaction above.
+pub(crate) async fn save_calendar_selection_tx(
+    mut tx: sqlx::Transaction<'_, sqlx::Sqlite>,
+    source_id: &str,
+    choices: &[(String, bool)],
+    sync_new: Option<bool>,
+) -> Result<bool> {
     let mut changed = Vec::new();
     for (id, enabled) in choices {
         let current: Option<bool> =
@@ -4730,6 +4750,52 @@ END:VCALENDAR
         }
         async fn event_exists(&self, _: &str, _: &str) -> Result<bool> {
             self.inner.event_exists("", "").await
+        }
+    }
+
+    #[tokio::test]
+    async fn graph_rechecks_selection_changed_during_listing_before_marking_fresh() {
+        for enable in [true, false] {
+            let pool = setup_test_db().await;
+            let (source, _, _, calendar) = provider_fixture(&pool, kinds::MICROSOFT).await;
+            set_calendar_sync_enabled(&pool, &source, &calendar, !enable)
+                .await
+                .unwrap();
+            let mut provider = snapshot_with_other_event("write");
+            provider.others.push(remote_calendar("second"));
+
+            // Toggle the first calendar as the second is discovered, before
+            // the source generation is sampled. This avoids timing a race.
+            sqlx::raw_sql(
+                "CREATE TRIGGER change_selection AFTER INSERT ON calendars
+                 WHEN NEW.href = 'second' BEGIN
+                    UPDATE calendars SET sync_enabled = NOT sync_enabled,
+                        sync_generation = sync_generation + 1
+                    WHERE source_id = NEW.source_id AND href = 'write';
+                 END;",
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+            sync_provider_calendars(&pool, &[0; 32], &provider, &source)
+                .await
+                .unwrap();
+
+            let (synced, full) = source_stamps(&pool, &source).await;
+            assert!(synced.is_some() && full.is_some());
+            assert_eq!(
+                provider
+                    .fetched
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .any(|id| id == "write"),
+                enable
+            );
+            assert_eq!(
+                cached_uids(&pool, &calendar).await.len(),
+                usize::from(enable)
+            );
         }
     }
 

@@ -266,7 +266,65 @@ async fn gateway_disconnect_keeps_one_charge_and_never_replays_an_alert() {
 }
 
 #[tokio::test]
+async fn orphan_cancellation_honors_assigned_hosts_channels_without_account_owner() {
+    let _env = crate::test_support::ENV_LOCK.lock().await;
+    let pool = setup_test_db().await;
+    let (member, _, _) = seed_test_data(&pool).await;
+    let (_, et) = insert_team_with_et(&pool, "team", "meeting", &[(&member, "member")]).await;
+    let (base, _dav) = writeback_failures::spawn_mock_dav(writeback_failures::DavMode::Ok).await;
+    let source = seed_write_source(&pool, &member, &base).await;
+    let messages = gateway(&pool).await;
+    let (port, mails) = spawn_capturing_mta().await;
+    use_capturing_mta(&pool, port).await;
+    opt_in(&pool, "test@example.com", PHONE).await;
+    sqlx::query("UPDATE host_notification_preferences SET email_cancelled = 0 WHERE user_id = ?")
+        .bind(&member)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let id = insert_v1_booking(
+        &pool,
+        &et,
+        "guest@example.test",
+        Utc::now() + Duration::days(5),
+        30,
+        "confirmed",
+        &[
+            ("assigned_user_id", Some(member)),
+            ("caldav_source_id", Some(source.clone())),
+            ("caldav_calendar_href", Some("/dav/cal/".into())),
+        ],
+    )
+    .await;
+    let uid = format!("uid-{id}");
+    assert!(crate::commands::sync::cancel_orphan_unverified(&pool, &[0; 32], &source, &uid).await);
+    assert!(!crate::commands::sync::cancel_orphan_unverified(&pool, &[0; 32], &source, &uid).await);
+    assert_eq!(
+        settled_mails_to(&mails, "guest@example.test").await.len(),
+        1
+    );
+    assert!(settled_mails_to(&mails, "test@example.com")
+        .await
+        .is_empty());
+    let sent = texts(&messages);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].0, PHONE);
+    assert!(sent[0]
+        .1
+        .starts_with(&crate::i18n::translate("en", "sms-host-cancelled", None)));
+}
+
+#[tokio::test]
 async fn guest_cancellation_honors_assigned_hosts_opt_out_without_account_owner() {
+    check_guest_cancellation_recipient(false).await;
+}
+
+#[tokio::test]
+async fn guest_cancellation_skips_a_host_removed_before_notification() {
+    check_guest_cancellation_recipient(true).await;
+}
+
+async fn check_guest_cancellation_recipient(remove_host: bool) {
     let _env = crate::test_support::ENV_LOCK.lock().await;
     let (app, pool, _, _) = setup_test_app().await;
     let (port, mails) = spawn_capturing_mta().await;
@@ -298,6 +356,18 @@ async fn guest_cancellation_honors_assigned_hosts_opt_out_without_account_owner(
         .execute(&pool)
         .await
         .unwrap();
+    if remove_host {
+        // Force the host lookup to fail after the booking changes state.
+        sqlx::query(
+            "CREATE TRIGGER remove_host AFTER UPDATE OF status ON bookings
+             WHEN NEW.status = 'cancelled' BEGIN
+               DELETE FROM users WHERE id = OLD.assigned_user_id;
+             END",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
     let response = app
         .oneshot(post_form_unauthed(
             "/booking/cancel/cancel-assigned",
@@ -308,6 +378,12 @@ async fn guest_cancellation_honors_assigned_hosts_opt_out_without_account_owner(
         .unwrap();
     assert!(response.status().is_success() || response.status().is_redirection());
     mail_to(&mails, "guest@example.test").await;
+    let remaining: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE email = 'assigned@example.test'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(remaining, i64::from(!remove_host));
     assert!(settled_mails_to(&mails, "assigned@example.test")
         .await
         .is_empty());

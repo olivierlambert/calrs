@@ -609,11 +609,13 @@ async fn render_source_edit_form(
 ) -> Html<String> {
     // The card below the connection: the calendars the source lists, as
     // cached by its last sync or listing.
-    let write_href = owned_source(&state.pool, source_id, &auth_user.user.id)
-        .await
-        .and_then(|(_, write)| write);
-    let calendars = source_calendar_values(&state.pool, source_id, write_href.as_deref()).await;
-    let sync_new = source_syncs_new_calendars(&state.pool, source_id).await;
+    let picker = match load_calendar_picker(&state.pool, source_id, &auth_user.user.id).await {
+        Ok(Some(picker)) => picker,
+        Ok(None) => {
+            return internal_error_html("load calendar selection", &sqlx::Error::RowNotFound)
+        }
+        Err(e) => return internal_error_html("load calendar selection", &e),
+    };
 
     let tmpl = match state.templates.get_template("source_form.html") {
         Ok(t) => t,
@@ -650,8 +652,9 @@ async fn render_source_edit_form(
             form_url => fields.url,
             form_username => fields.username,
             error => error,
-            calendars => calendars,
-            sync_new => sync_new,
+            calendars => picker.values(),
+            calendar_revision => picker.revision,
+            sync_new => picker.sync_new,
             calendars_saved => card == CalendarsCard::Saved,
             setup => card == CalendarsCard::Setup,
             return_to => "edit",
@@ -1884,50 +1887,118 @@ async fn owned_source(
     .unwrap_or(None)
 }
 
-/// The calendars of `source_id` as the picker shows them (the picker page
-/// and the card on the edit page).
-async fn source_calendar_values(
-    pool: &SqlitePool,
-    source_id: &str,
-    write_href: Option<&str>,
-) -> Vec<minijinja::Value> {
-    #[allow(clippy::type_complexity)]
-    let calendars: Vec<(String, String, Option<String>, Option<String>, bool, i64)> =
-        sqlx::query_as(
-            "SELECT c.id, c.href, c.display_name, c.color, c.sync_enabled,
-                    (SELECT COUNT(*) FROM events e WHERE e.calendar_id = c.id)
-             FROM calendars c WHERE c.source_id = ?
-             ORDER BY c.display_name, c.href",
-        )
-        .bind(source_id)
-        .fetch_all(pool)
-        .await
-        .unwrap_or_default();
-
-    calendars
-        .iter()
-        .map(|(id, href, name, color, sync_enabled, event_count)| {
-            context! {
-                id => id,
-                name => name.as_deref().unwrap_or(href),
-                // The color lands in a style attribute: only a hex color.
-                color => color.as_deref().filter(|c| is_css_hex_color(c)),
-                sync_enabled => sync_enabled,
-                event_count => event_count,
-                is_write => write_href == Some(href.as_str()),
-            }
-        })
-        .collect()
+#[derive(sqlx::FromRow)]
+struct PickerCalendar {
+    id: String,
+    href: String,
+    display_name: Option<String>,
+    color: Option<String>,
+    sync_enabled: bool,
+    sync_generation: i64,
+    event_count: i64,
 }
 
-/// Whether `source_id` syncs the calendars it finds later (the picker's
-/// checkbox). Off until its owner turns it on.
-async fn source_syncs_new_calendars(pool: &SqlitePool, source_id: &str) -> bool {
-    sqlx::query_scalar("SELECT sync_new_calendars FROM caldav_sources WHERE id = ?")
+struct CalendarPicker {
+    source_name: String,
+    write_href: Option<String>,
+    managed: bool,
+    sync_new: bool,
+    revision: String,
+    calendars: Vec<PickerCalendar>,
+}
+
+impl CalendarPicker {
+    /// Read the source and its choices from a single snapshot, both when
+    /// drawing the picker and when verifying the submitted revision.
+    async fn read(
+        conn: &mut sqlx::SqliteConnection,
+        source_id: &str,
+        user_id: &str,
+    ) -> Result<Option<Self>, sqlx::Error> {
+        use sha2::{Digest, Sha256};
+
+        let source = sqlx::query_as::<
+            _,
+            (
+                String,
+                Option<String>,
+                bool,
+                bool,
+                String,
+                String,
+                Option<String>,
+            ),
+        >(
+            "SELECT cs.name, cs.write_calendar_href, cs.managed, cs.sync_new_calendars,
+                    cs.url, cs.username, cs.impersonate_email
+             FROM caldav_sources cs JOIN accounts a ON a.id = cs.account_id
+             WHERE cs.id = ? AND a.user_id = ?",
+        )
         .bind(source_id)
-        .fetch_one(pool)
-        .await
-        .unwrap_or(false)
+        .bind(user_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+        let Some((source_name, write_href, managed, sync_new, url, username, mailbox)) = source
+        else {
+            return Ok(None);
+        };
+        let calendars = sqlx::query_as::<_, PickerCalendar>(
+            "SELECT c.id, c.href, c.display_name, c.color, c.sync_enabled, c.sync_generation,
+                    (SELECT COUNT(*) FROM events e WHERE e.calendar_id = c.id) AS event_count
+             FROM calendars c WHERE c.source_id = ?
+             ORDER BY c.display_name, c.href, c.id",
+        )
+        .bind(source_id)
+        .fetch_all(conn)
+        .await?;
+
+        // A source can move to another account, even while the list is
+        // empty. Include the connection identity without exposing it in the
+        // form. Ordinary syncs changing only event counts must not invalidate it.
+        let selection: Vec<_> = calendars
+            .iter()
+            .map(|c| (&c.id, c.sync_enabled, c.sync_generation))
+            .collect();
+        let snapshot =
+            serde_json::json!([source_id, url, username, mailbox, managed, sync_new, selection]);
+        let revision = hex::encode(Sha256::digest(snapshot.to_string()));
+        Ok(Some(Self {
+            source_name,
+            write_href,
+            managed,
+            sync_new,
+            revision,
+            calendars,
+        }))
+    }
+
+    fn values(&self) -> Vec<minijinja::Value> {
+        self.calendars
+            .iter()
+            .map(|cal| {
+                context! {
+                    id => cal.id,
+                    name => cal.display_name.as_deref().unwrap_or(&cal.href),
+                    // The color lands in a style attribute: only a hex color.
+                    color => cal.color.as_deref().filter(|c| is_css_hex_color(c)),
+                    sync_enabled => cal.sync_enabled,
+                    event_count => cal.event_count,
+                    is_write => self.write_href.as_deref() == Some(cal.href.as_str()),
+                }
+            })
+            .collect()
+    }
+}
+
+async fn load_calendar_picker(
+    pool: &SqlitePool,
+    source_id: &str,
+    user_id: &str,
+) -> Result<Option<CalendarPicker>, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    let picker = CalendarPicker::read(&mut tx, source_id, user_id).await?;
+    tx.commit().await?;
+    Ok(picker)
 }
 
 #[derive(Deserialize)]
@@ -1944,16 +2015,11 @@ pub(super) async fn source_calendars_form(
     Path(source_id): Path<String>,
     Query(query): Query<SourceCalendarsQuery>,
 ) -> impl IntoResponse {
-    let Some((source_name, write_href)) =
-        owned_source(&state.pool, &source_id, &auth_user.user.id).await
-    else {
-        return Redirect::to("/dashboard/sources").into_response();
+    let picker = match load_calendar_picker(&state.pool, &source_id, &auth_user.user.id).await {
+        Ok(Some(picker)) => picker,
+        Ok(None) => return Redirect::to("/dashboard/sources").into_response(),
+        Err(e) => return internal_error_response("load calendar selection", &e),
     };
-
-    let cal_values = source_calendar_values(&state.pool, &source_id, write_href.as_deref()).await;
-    // A managed source syncs the calendars it finds later on its own.
-    let managed = crate::ews::global::is_managed(&state.pool, &source_id).await;
-    let sync_new = source_syncs_new_calendars(&state.pool, &source_id).await;
 
     let tmpl = match state.templates.get_template("source_calendars.html") {
         Ok(t) => t,
@@ -1965,10 +2031,11 @@ pub(super) async fn source_calendars_form(
             sidebar => sidebar_context(&auth_user, "sources"),
             lang => auth_user.lang,
             source_id => source_id,
-            source_name => source_name,
-            calendars => cal_values,
-            managed => managed,
-            sync_new => sync_new,
+            source_name => picker.source_name,
+            calendars => picker.values(),
+            calendar_revision => picker.revision,
+            managed => picker.managed,
+            sync_new => picker.sync_new,
             saved => query.saved.is_some(),
             setup => query.setup.is_some(),
             impersonating => impersonating,
@@ -1989,6 +2056,7 @@ fn is_css_hex_color(value: &str) -> bool {
 #[derive(Deserialize)]
 pub(super) struct SourceCalendarsForm {
     _csrf: Option<String>,
+    calendar_revision: Option<String>,
     /// Ids of the calendars to sync, one repeated field per checked box.
     /// Every other calendar of the source is turned off.
     #[serde(default)]
@@ -2011,31 +2079,34 @@ pub(super) async fn update_source_calendars(
     if let Err(resp) = verify_csrf_token(&headers, &form._csrf) {
         return resp;
     }
-    if owned_source(&state.pool, &source_id, &auth_user.user.id)
-        .await
-        .is_none()
-    {
-        return Redirect::to("/dashboard/sources").into_response();
+    let mut tx = match state.pool.begin().await {
+        Ok(tx) => tx,
+        Err(e) => return internal_error_response("begin calendar selection", &e),
+    };
+    let picker = match CalendarPicker::read(&mut tx, &source_id, &auth_user.user.id).await {
+        Ok(Some(picker)) => picker,
+        Ok(None) => return Redirect::to("/dashboard/sources").into_response(),
+        Err(e) => return internal_error_response("read calendar selection", &e),
+    };
+    // Missing checkboxes mean "disable", but only for the exact selection
+    // displayed to this user. A stale page cannot opt a new mailbox in.
+    if form.calendar_revision.as_deref() != Some(picker.revision.as_str()) {
+        return (
+            axum::http::StatusCode::CONFLICT,
+            crate::i18n::translate(auth_user.lang, "directory-error", None),
+        )
+            .into_response();
     }
-
-    let calendar_ids: Vec<String> =
-        match sqlx::query_scalar("SELECT id FROM calendars WHERE source_id = ?")
-            .bind(&source_id)
-            .fetch_all(&state.pool)
-            .await
-        {
-            Ok(ids) => ids,
-            Err(e) => return internal_error_response("read calendar selection", &e),
-        };
-    let choices: Vec<_> = calendar_ids
+    let choices: Vec<_> = picker
+        .calendars
         .into_iter()
-        .map(|id| {
-            let enabled = form.sync.contains(&id);
-            (id, enabled)
+        .map(|cal| {
+            let enabled = form.sync.contains(&cal.id);
+            (cal.id, enabled)
         })
         .collect();
-    match crate::commands::sync::save_calendar_selection(
-        &state.pool,
+    match crate::commands::sync::save_calendar_selection_tx(
+        tx,
         &source_id,
         &choices,
         Some(form.sync_new.is_some()),

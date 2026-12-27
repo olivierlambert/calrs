@@ -976,6 +976,146 @@ async fn host_cancel_unaffected_by_notice() {
 
 // --- Host reschedule ---
 
+/// Both POST routes must keep the original request alive after COMMIT.
+/// Drop the HTTP future before notification work and wait for its one invite.
+#[tokio::test]
+async fn reschedule_finishes_after_host_or_guest_disconnects_at_commit() {
+    let _env = crate::test_support::ENV_LOCK.lock().await;
+    assert!(!crate::email::smtp_env_active());
+    for host in [true, false] {
+        let (app, pool, session, et_id) = setup_test_app().await;
+        sqlx::query("UPDATE event_types SET timezone = 'UTC' WHERE id = ?")
+            .bind(&et_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let (port, messages) = spawn_capturing_mta().await;
+        use_capturing_mta(&pool, port).await;
+        let id = insert_v1_booking(
+            &pool,
+            &et_id,
+            "move@test.com",
+            Utc::now() + Duration::days(7),
+            30,
+            "confirmed",
+            &[],
+        )
+        .await;
+        let token: String =
+            sqlx::query_scalar("SELECT reschedule_token FROM bookings WHERE id = ?")
+                .bind(&id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        let date = far_future_monday();
+        let fields = format!("_csrf=move&date={date}&time=10%3A00&tz=UTC");
+        let request = if host {
+            post_form(
+                &format!("/dashboard/bookings/{id}/move"),
+                &session,
+                "move",
+                &format!("{fields}&host_revision=confirmed-0"),
+            )
+        } else {
+            post_form_unauthed(&format!("/booking/reschedule/{token}"), "move", &fields)
+        };
+        let committed = crate::test_support::arm(&format!("reschedule-committed:{token}"));
+        tokio::select! {
+            biased;
+            _ = committed.notify.notified() => {}
+            response = app.oneshot(request) => panic!("reschedule did not pause after commit: {response:?}"),
+        }
+        let invite = mail_to(&messages, "move@test.com").await;
+        assert!(invite.contains("SEQUENCE:1"));
+        assert!(invite.contains(&format!("DTSTART:{}T100000Z", date.replace('-', ""))));
+        let state: (String, i64) =
+            sqlx::query_as("SELECT start_at, ics_sequence FROM bookings WHERE id = ?")
+                .bind(&id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(state, (format!("{date}T10:00:00Z"), 1));
+    }
+}
+
+#[tokio::test]
+async fn host_move_uses_profile_zone_unless_the_host_selects_another() {
+    let (app, pool, session, et_id) = setup_test_app().await;
+    sqlx::query("UPDATE users SET timezone = 'Asia/Tokyo'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE event_types SET timezone = 'UTC' WHERE id = ?")
+        .bind(&et_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let id = insert_v1_booking(
+        &pool,
+        &et_id,
+        "zone@test.com",
+        Utc::now() + Duration::days(5),
+        30,
+        "confirmed",
+        &[],
+    )
+    .await;
+    let uri = format!("/dashboard/bookings/{id}/move");
+    let picker = body_string(
+        app.clone()
+            .oneshot(get_authed(&uri, &session))
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(selected_options(&picker, "tz-select"), ["Asia/Tokyo"]);
+    assert!(!picker.contains("if (!params.has('tz'))"));
+    let date = far_future_monday();
+    let preview = body_string(
+        app.clone()
+            .oneshot(get_authed(
+                &format!("{uri}?date={date}&time=19%3A00"),
+                &session,
+            ))
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(preview.matches(" Asia&#x2f;Tokyo</bdi>").count(), 2);
+    // Paris jumps from 01:59 to 03:00. Preview the actual end of a
+    // 30-minute meeting across that gap, in the explicitly selected zone.
+    let other = body_string(
+        app.clone()
+            .oneshot(get_authed(
+                &format!("{uri}?date=2030-03-31&time=01%3A45&tz=Europe%2FParis"),
+                &session,
+            ))
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert!(other.contains("03:15</span> Europe&#x2f;Paris</bdi>"));
+    let moved = body_string(
+        app.oneshot(post_form(
+            &uri,
+            &session,
+            "move",
+            &format!("_csrf=move&date={date}&time=19%3A00&host_revision=confirmed-0"),
+        ))
+        .await
+        .unwrap(),
+    )
+    .await;
+    assert!(moved.contains(r#"<bdi dir="ltr">Asia&#x2f;Tokyo</bdi>"#));
+    let stored: (String, String) =
+        sqlx::query_as("SELECT start_at, guest_timezone FROM bookings WHERE id = ?")
+            .bind(&id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(stored, (format!("{date}T10:00:00Z"), "UTC".into()));
+}
+
 #[tokio::test]
 async fn host_direct_move_requires_owner_and_csrf_and_keeps_confirmation() {
     let (app, pool, session, et_id) = setup_test_app().await;
@@ -1558,6 +1698,7 @@ async fn guest_reschedule_picker_offers_every_timezone() {
     assert_eq!(response.status(), 200);
     let body = body_string(response).await;
     assert_eq!(selected_options(&body, "tz-select"), ["Europe/Bucharest"]);
+    assert!(body.contains("if (!params.has('tz'))"));
     assert!(body.contains(r#"<optgroup label="Pacific Ocean">"#));
     assert!(body.contains(r#"id="slot-offset-note" hidden"#));
 }

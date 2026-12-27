@@ -1251,6 +1251,7 @@
   var select = document.getElementById('tz-select');
   if (select) {
     var params = new URLSearchParams(window.location.search);
+    {% if not host_move %}
     if (!params.has('tz')) {
       var detected = Intl.DateTimeFormat().resolvedOptions().timeZone;
       if (detected && detected !== guestTz) {
@@ -1260,6 +1261,7 @@
         return;
       }
     }
+    {% endif %}
     select.addEventListener('change', function() {
       params.set('tz', select.value);
       calrsLoader.show();

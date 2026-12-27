@@ -14,7 +14,7 @@ A host's page (`/u/{username}`) and a team's page (`/team/{slug}`) list their pu
 8. **Confirmation page** — shows the confirmed or pending state, booking summary and, for a confirmed booking, an **Add to calendar** download
 9. **Email** — with SMTP configured, the guest receives the relevant confirmation or pending message; additional attendees receive their invitation when the booking is first confirmed
 
-Once calrs starts committing a new booking, it finishes processing the
+Once calrs starts committing a new booking or a time change, it finishes processing the
 request even if the browser disconnects during a calendar write. This
 includes recording failed writes for retry and sending notifications.
 If you lose the connection after submitting, check for a confirmation
@@ -148,7 +148,7 @@ The old time is not retained as a second booking. Declining or expiring a resche
 
 On **Bookings**, the event type owner can choose who picks the new time.
 
-**Reschedule** opens the slot picker for the host. Choose an available time and review the old and new times before confirming. The change takes effect immediately. Moving a pending request also approves it, so it must still be open. The guest's reschedule notice window does not apply to the host. The new slot still has to meet the event type's minimum booking notice, availability and resource requirements. The guest receives the updated invitation in their original time zone.
+**Reschedule** opens the slot picker in the host’s profile time zone. Choose an available time and review the old and new times before confirming. The change takes effect immediately. Moving a pending request also approves it, so it must still be open. The guest's reschedule notice window does not apply to the host. The new slot still has to meet the event type's minimum booking notice, availability and resource requirements. The guest receives the updated invitation in their original time zone.
 
 **Send reschedule request** asks the guest to choose.
 

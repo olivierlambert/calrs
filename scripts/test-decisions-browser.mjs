@@ -65,6 +65,11 @@ await withBrowser('decisions', async ({ base, call, evaluate, go, navigation, sc
       await advance(7 * 1440)
       assert.equal(await evaluate('document.querySelector("#pending-sum").textContent'), '')
       assert.equal(await evaluate('document.querySelector(".wait")'), null)
+      assert(await evaluate(`(() => {
+        const top = document.querySelector('.ov-top')
+        return !top.classList.contains('has-wait') &&
+          Math.abs(top.querySelector('.hero').getBoundingClientRect().width - top.getBoundingClientRect().width) <= 1
+      })()`), lang + ' full width after the last decision expires')
     }
   }
 
@@ -77,9 +82,17 @@ await withBrowser('decisions', async ({ base, call, evaluate, go, navigation, sc
   while (monday.getUTCDay() !== 1) monday.setUTCDate(monday.getUTCDate() + 1)
   await go('/dashboard/bookings')
   assert(await evaluate('document.querySelector(\'a[href="/dashboard/bookings/Earlier/move"]\') !== null'))
+  // A travelling host keeps the profile zone until they change the picker.
+  await call('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Tokyo' })
+  await go('/dashboard/bookings/Earlier/move')
+  assert.equal(await evaluate('document.getElementById("tz-select").value'), 'UTC')
   await go('/dashboard/bookings/Earlier/move?date=' + monday.toISOString().slice(0, 10) + '&time=10%3A00&tz=UTC')
   assert.equal(await evaluate('document.querySelector("[name=host_revision]").value'), 'pending-0')
+  assert.equal(await evaluate('document.querySelectorAll(".detail bdi").length'), 2)
+  assert(await evaluate('Array.from(document.querySelectorAll(".detail bdi")).every(el => el.innerText.includes("UTC"))'))
   await navigation(() => evaluate('document.querySelector("[name=host_revision]").form.requestSubmit()'))
+  assert.equal(await evaluate('document.querySelector(".detail bdi").innerText'), 'UTC')
+  await call('Emulation.setTimezoneOverride', { timezoneId: '' })
   assert(!await evaluate('document.body.innerHTML.includes("/booking/ics/")'))
   // Use a known test token only after confirming the old one rotated.
   sql(`UPDATE bookings SET cancel_token='test-download'

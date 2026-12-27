@@ -529,7 +529,10 @@
         document.getElementById('pending-sum').textContent = labels[0];
         var hint = document.querySelector('.sidebar [data-hint="bookings"]');
         if (hint) hint.textContent = labels[1];
-        if (!document.querySelector('.wait li')) count.closest('section').remove();
+        if (!document.querySelector('.wait li')) {
+          count.closest('.ov-top').classList.remove('has-wait');
+          count.closest('section').remove();
+        }
         return;
       }
       var minutes = Math.ceil(left / 60000);

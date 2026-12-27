@@ -154,12 +154,13 @@ async fn disabling_two_calendars_rolls_back_if_the_second_cleanup_fails() {
         REFUSALS[0],
     )
     .await;
+    let revision = get_picker_revision(&app, &session, &sid).await;
     let response = app
         .oneshot(post_form(
             &format!("/dashboard/sources/{sid}/calendars"),
             &session,
             "test",
-            "_csrf=test",
+            &format!("_csrf=test&calendar_revision={revision}"),
         ))
         .await
         .unwrap();
@@ -226,12 +227,13 @@ async fn refused_auto_sync_setting_rolls_back_selection_and_cached_events() {
             refusal,
         )
         .await;
+        let revision = get_picker_revision(&app, &session, &sid).await;
         let response = app
             .oneshot(post_form(
                 &format!("/dashboard/sources/{sid}/calendars"),
                 &session,
                 "test",
-                "_csrf=test&sync_new=on&setup=1",
+                &format!("_csrf=test&sync_new=on&setup=1&calendar_revision={revision}"),
             ))
             .await
             .unwrap();
@@ -283,4 +285,90 @@ async fn caldav_password_rotation_keeps_choices_but_a_new_account_starts_uncheck
             assert_eq!(row, (false, None, 0));
         }
     }
+}
+
+#[tokio::test]
+async fn stale_picker_cannot_clear_a_new_mailbox_or_reenable_automatic_sync() {
+    let (app, pool, session, _) = setup_test_app_with(1).await;
+    let sid = seed_source(&pool, "Work", "pw").await;
+    let empty = get_picker_revision(&app, &session, &sid).await;
+    let (mine, _) = seed_two_calendars(&pool, &sid).await;
+    let listed = get_picker_revision(&app, &session, &sid).await;
+
+    // Another tab reconnects the same source to a different account.
+    assert!(crate::commands::source::save_source_edit(
+        &pool,
+        &sid,
+        "Work",
+        "https://example.com/dav/old/",
+        "newuser",
+        None,
+    )
+    .await
+    .unwrap());
+
+    let submit = |revision: &str, checked: &str| {
+        let request = post_form(
+            &format!("/dashboard/sources/{sid}/calendars"),
+            &session,
+            "test",
+            &format!("_csrf=test&calendar_revision={revision}&sync_new=on{checked}"),
+        );
+        app.clone().oneshot(request)
+    };
+    // Empty before and after the move: calendar IDs alone are insufficient.
+    assert_eq!(submit(&empty, "").await.unwrap().status(), 409);
+    seed_two_calendars(&pool, &sid).await;
+    assert_eq!(
+        submit(&listed, &format!("&sync={mine}"))
+            .await
+            .unwrap()
+            .status(),
+        409
+    );
+    assert_original_calendars(&pool, &sid).await;
+    let automatic: bool =
+        sqlx::query_scalar("SELECT sync_new_calendars FROM caldav_sources WHERE id=?")
+            .bind(&sid)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(!automatic);
+}
+
+#[tokio::test]
+async fn stale_picker_preserves_calendars_discovered_while_the_page_was_open() {
+    let (app, pool, session, _) = setup_test_app_with(1).await;
+    let sid = seed_source(&pool, "Work", "pw").await;
+    sqlx::query("UPDATE caldav_sources SET sync_new_calendars = 1 WHERE id = ?")
+        .bind(&sid)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let revision = get_picker_revision(&app, &session, &sid).await;
+    seed_two_calendars(&pool, &sid).await;
+    for body in [
+        "_csrf=test".to_owned(),
+        format!("_csrf=test&calendar_revision={revision}"),
+    ] {
+        let response = app
+            .clone()
+            .oneshot(post_form(
+                &format!("/dashboard/sources/{sid}/calendars"),
+                &session,
+                "test",
+                &body,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 409);
+        assert_original_calendars(&pool, &sid).await;
+    }
+    let automatic: bool =
+        sqlx::query_scalar("SELECT sync_new_calendars FROM caldav_sources WHERE id=?")
+            .bind(&sid)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(automatic);
 }

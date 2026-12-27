@@ -784,8 +784,14 @@ async fn sign_in_limit_keys_on_xff_when_present() {
 
 // --- internal_error_* sanitization helpers ---
 
+// tracing caches callsite interest process-wide. The response-only tests
+// can register the same event with no subscriber while another thread is
+// rebuilding the cache for a capture. Serialize both sides of that race.
+static ERROR_TRACING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[test]
 fn internal_error_response_returns_500_with_generic_body() {
+    let _guard = ERROR_TRACING.lock().unwrap();
     // Whatever the underlying error says, the response body must not
     // contain it. The detail goes to logs only.
     let resp = internal_error_response("test ctx", &"sensitive: /var/lib/calrs/calrs.db error");
@@ -794,6 +800,7 @@ fn internal_error_response_returns_500_with_generic_body() {
 
 #[test]
 fn internal_error_html_body_is_generic() {
+    let _guard = ERROR_TRACING.lock().unwrap();
     let html = internal_error_html("test", &"users.password_hash leaks here");
     let Html(body) = html;
     assert!(
@@ -807,12 +814,14 @@ fn internal_error_html_body_is_generic() {
 
 #[test]
 fn internal_error_body_is_generic() {
+    let _guard = ERROR_TRACING.lock().unwrap();
     let body = internal_error_body("test", &"some/private/path: nope");
     assert!(!body.contains("/private/path"), "body leaked: {body}");
 }
 
 #[test]
 fn oidc_error_response_returns_500_without_detail() {
+    let _guard = ERROR_TRACING.lock().unwrap();
     // openidconnect errors can carry IdP URLs and token content; the
     // response body must not pass them through.
     let resp = oidc_error_response(
@@ -837,6 +846,8 @@ fn capture_tracing<F: FnOnce()>(f: F) -> String {
     use std::sync::{Arc, Mutex};
     use tracing::field::{Field, Visit};
     use tracing::{Event, Metadata, Subscriber};
+
+    let _guard = ERROR_TRACING.lock().unwrap();
 
     #[derive(Clone)]
     struct Buf(Arc<Mutex<String>>);

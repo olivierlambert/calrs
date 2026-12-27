@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check that a collective booking survives a disconnect during CalDAV PUT (#480).
+"""Check collective bookings and moves across a disconnect during CalDAV PUT (#480, #479).
 Run after cargo build: python3 scripts/test-booking-disconnect.py
 Only the Python standard library is required. All services run on loopback.
 """
@@ -121,7 +121,7 @@ def seed(command, db, cal, smtp):
         '--from-email', 'noreply@test.example', '--from-name', 'Local', '--tls-mode', 'none')
 
 
-def check(disconnect, status, shutdown=False, cancel=False):
+def check(disconnect, status, shutdown=False, cancel=False, move=None):
     with tempfile.TemporaryDirectory(prefix='calrs-disconnect-') as tmp, \
             running(http.server.ThreadingHTTPServer((host, 0), Calendar)) as cal, \
             running(socketserver.ThreadingTCPServer((host, 0), SMTP)) as smtp, \
@@ -131,6 +131,15 @@ def check(disconnect, status, shutdown=False, cancel=False):
         cal.second_status = status
         command = [binary, '--data-dir', tmp]
         seed(command, db, cal, smtp)
+        if move:
+            db.execute("INSERT INTO sessions(id,user_id,expires_at) VALUES ('fixture','alice',datetime('now','+1 day'))")
+            db.execute("""
+                INSERT INTO bookings(id,event_type_id,uid,status,guest_name,guest_email,guest_timezone,
+                                     start_at,end_at,time_version,cancel_token,reschedule_token)
+                VALUES ('existing','e','move@test.example','confirmed','Guest','guest@test.example',
+                        'UTC',?,?,1,'cancel-test','move-test')
+            """, (f'{day}T11:00:00Z', f'{day}T11:30:00Z'))
+            db.commit()
         with socket.socket() as sock:
             sock.bind((host, 0))
             port = sock.getsockname()[1]
@@ -146,9 +155,19 @@ def check(disconnect, status, shutdown=False, cancel=False):
                     time.sleep(.1)
             else:
                 raise RuntimeError('Server did not start')
-            fields = dict(_csrf='demo', date=str(day), time='10:00', tz='UTC', name='Guest', email='guest@test.example')
-            conn.request('POST', '/team/team/meeting/book', urlencode(fields),
-                         {'Cookie': '__Host-calrs_csrf=demo', 'Content-Type': 'application/x-www-form-urlencoded'})
+            fields = dict(_csrf='demo', date=str(day), time='10:00', tz='UTC')
+            cookies = '__Host-calrs_csrf=demo'
+            if move == 'host':
+                path = '/dashboard/bookings/existing/move'
+                fields['host_revision'] = 'confirmed-0'
+                cookies += '; __Host-calrs_session=fixture'
+            elif move == 'guest':
+                path = '/booking/reschedule/move-test'
+            else:
+                path = '/team/team/meeting/book'
+                fields.update(name='Guest', email='guest@test.example')
+            conn.request('POST', path, urlencode(fields),
+                         {'Cookie': cookies, 'Content-Type': 'application/x-www-form-urlencoded'})
             assert cal.waiting.wait(5), ('Second calendar was not reached', cal.puts)
             if disconnect:
                 conn.close()
@@ -205,6 +224,10 @@ def check(disconnect, status, shutdown=False, cancel=False):
                   and cal.verified == expected and copies == expected_copies
                   and sorted(smtp.messages) == [[user + '@test.example'] for user in ('alice', 'bob', 'guest')])
             case = 'cancel' if cancel else 'shutdown' if shutdown else 'disconnected' if disconnect else 'connected'
+            if move:
+                case = move + ' move after disconnect'
+                assert db.execute('SELECT id, start_at, ics_sequence FROM bookings').fetchone() == (
+                    'existing', f'{day}T10:00:00Z', 1)
             print('PASS' if ok else 'FAIL', case, status,
                   'copies', copies, 'messages', smtp.messages, flush=True)
             if not ok:
@@ -224,4 +247,5 @@ def check(disconnect, status, shutdown=False, cancel=False):
 results = [check(disconnect, status) for disconnect in (False, True) for status in (503, 201)]
 results.append(check(True, 201, shutdown=True))
 results.append(check(True, 201, cancel=True))
+results.extend(check(True, 201, move=actor) for actor in ('host', 'guest'))
 assert all(results), 'Collective booking side effects incomplete or duplicated'

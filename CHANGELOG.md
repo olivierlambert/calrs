@@ -204,10 +204,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-27
+
+Hosts can now see how long they have to answer a booking request, receive a text when one arrives and move a meeting directly from the dashboard.
+
 ### Added
 
-- **Read-only MCP tools**. Assistants can verify the connected account, count requests you can still decide, read hosted bookings and look up available slots or public booking links. Request `profile:read bookings:read` for the approval queue and identity check. Slot lookup requires `slots:read`. Existing grants retain their permissions.
-
+- **Six read-only MCP tools for AI agents**. With explicit OAuth consent, agents can verify the connected account, count requests you can still decide, read hosted bookings and look up available slots or public booking links. Request `profile:read bookings:read` for the approval queue and identity check. Slot lookup requires `slots:read`. Existing grants retain their permissions.
 - **Calendar selection before the first sync** (#448, by @bonzani). When you connect CalDAV, Google Calendar, personal Exchange or Microsoft 365, choose which calendars to sync before calrs fetches their events. Existing calendars keep their settings. Calendars discovered later start unchecked unless you opt in to automatic sync. Admin-managed Exchange keeps syncing new folders automatically.
 - **Calendar discovery from the CLI** (#448). Use `calrs source calendars <source> --discover` to list CalDAV calendars without fetching events. Use `--sync-new true` or `--sync-new false` to control automatic sync for calendars discovered later.
 - **Host rescheduling** (#479, by @yak14). On Bookings, choose a new time yourself or send the guest a link. Moving a pending request confirms it. A stale form cannot move the same booking twice.
@@ -217,9 +220,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 - **Decision timers** (#498). The dashboard shows when a request arrived and counts down to the meeting or its earlier approval deadline. Requests with two hours or less left are marked urgent and expired requests leave the list even in an open tab.
 - **Arabic and right-to-left layouts** (#489, #487 and #488, by @mohannad-mamo). Arabic is available for booking pages, the dashboard and emails. Native-speaker review is welcome.
 
+### Fixed
+
+- A host or guest who closes the tab while a new meeting time is being saved no longer interrupts calendar updates and emails after the change commits.
+- The calendar picker asks you to reload if another tab changed the account or its calendar selection. Saving an outdated form leaves the current selection and cached events intact.
+- Microsoft 365 sync rechecks calendar selection after discovery so it respects changes made while discovery was running.
+- A cancellation from the CLI now uses the assigned team member’s email preferences and address.
+
 ### Upgrading from 2.0.x
 
-Back up the database before upgrading. Six migrations add calendar discovery preferences, invitation descriptions, receipt times for rescheduled requests, host notification settings and delivery tracking. Email reminders are on by default for open requests. An earlier halfway reminder counts toward the limit of two. Existing calendar selections stay in place. Older requests without a recorded reschedule time show their original booking date.
+Stop calrs and back up the entire data directory, including the database, uploads and key. Back up any externally supplied key separately. Deploy the matching binary and templates together or replace the image. No configuration change is required.
+
+Six migrations run automatically from 2.0.4. Existing calendar selections stay in place. The reminder worker may email hosts about open requests after startup, including requests without a timeout. A previous halfway reminder counts toward the limit of two. Older requests without a recorded reschedule time show their original booking date.
+
+On 2.0.0 through 2.0.3 the earlier expiry migration also runs. To roll back, restore the backup and matching application version together. See the [upgrade guide](https://cal.rs/docs/upgrading.html).
 
 ## [2.0.4] - 2026-12-27
 

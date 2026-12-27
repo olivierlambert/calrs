@@ -368,6 +368,28 @@ async fn edit_ews_source_checks_the_stored_protocol_before_saving() {
     );
 }
 
+fn picker_revision(body: &str) -> &str {
+    body.split_once(r#"name="calendar_revision" value=""#)
+        .expect("calendar revision field")
+        .1
+        .split_once('"')
+        .unwrap()
+        .0
+}
+
+async fn get_picker_revision(app: &Router, session: &str, sid: &str) -> String {
+    let response = app
+        .clone()
+        .oneshot(get_authed(
+            &format!("/dashboard/sources/{sid}/calendars"),
+            session,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200);
+    picker_revision(&body_string(response).await).to_owned()
+}
+
 /// The edit page lists the source's calendars in a card below the
 /// connection, and saving that card comes back to the edit page.
 #[tokio::test]
@@ -392,13 +414,14 @@ async fn the_edit_page_shows_the_calendars_card() {
     assert!(body.contains(r#"<input type="hidden" name="return_to" value="edit">"#));
 
     let csrf = "test-csrf-edit-card";
+    let revision = picker_revision(&body);
     let response = app
         .clone()
         .oneshot(post_form(
             &format!("/dashboard/sources/{sid}/calendars"),
             &session,
             csrf,
-            &format!("_csrf={csrf}&sync={mine}&return_to=edit"),
+            &format!("_csrf={csrf}&calendar_revision={revision}&sync={mine}&return_to=edit"),
         ))
         .await
         .unwrap();
@@ -900,12 +923,13 @@ async fn saving_the_calendar_selection_stops_syncing_the_unchecked_ones() {
     assert_eq!(busy_on_june_18(&pool, &user_id).await, 2);
 
     let csrf = "test-csrf-calendars";
+    let revision = get_picker_revision(&app, &session, &sid).await;
     let response = app
         .oneshot(post_form(
             &format!("/dashboard/sources/{sid}/calendars"),
             &session,
             csrf,
-            &format!("_csrf={csrf}&sync={mine}"),
+            &format!("_csrf={csrf}&calendar_revision={revision}&sync={mine}"),
         ))
         .await
         .unwrap();
@@ -974,12 +998,13 @@ async fn conflict_selection_of_only_unsynced_calendars_falls_back_to_all() {
         .unwrap();
 
     let csrf = "test-csrf-fallback";
+    let revision = get_picker_revision(&app, &session, &sid).await;
     let response = app
         .oneshot(post_form(
             &format!("/dashboard/sources/{sid}/calendars"),
             &session,
             csrf,
-            &format!("_csrf={csrf}&sync={mine}"),
+            &format!("_csrf={csrf}&calendar_revision={revision}&sync={mine}"),
         ))
         .await
         .unwrap();
@@ -1005,12 +1030,13 @@ async fn saving_with_nothing_checked_turns_every_calendar_off() {
     seed_two_calendars(&pool, &sid).await;
 
     let csrf = "test-csrf-none";
+    let revision = get_picker_revision(&app, &session, &sid).await;
     let response = app
         .oneshot(post_form(
             &format!("/dashboard/sources/{sid}/calendars"),
             &session,
             csrf,
-            &format!("_csrf={csrf}"),
+            &format!("_csrf={csrf}&calendar_revision={revision}"),
         ))
         .await
         .unwrap();
@@ -1215,13 +1241,14 @@ async fn saving_the_picker_stores_the_setting_for_new_calendars() {
     );
 
     let csrf = "test-csrf-sync-new";
+    let revision = picker_revision(&body);
     let response = app
         .clone()
         .oneshot(post_form(
             &format!("/dashboard/sources/{sid}/calendars"),
             &session,
             csrf,
-            &format!("_csrf={csrf}&sync={mine}&sync_new=on"),
+            &format!("_csrf={csrf}&calendar_revision={revision}&sync={mine}&sync_new=on"),
         ))
         .await
         .unwrap();
@@ -1387,12 +1414,13 @@ async fn password_source_setup_fetches_only_the_calendar_picked_by_the_owner() {
         .iter()
         .all(|r| r.starts_with("PROPFIND ")));
 
+    let revision = get_picker_revision(&app, &session, &source).await;
     let response = app
         .oneshot(post_form(
             &format!("/dashboard/sources/{source}/calendars"),
             &session,
             "test",
-            &format!("_csrf=test&setup=1&return_to=edit&sync={mine}"),
+            &format!("_csrf=test&calendar_revision={revision}&setup=1&return_to=edit&sync={mine}"),
         ))
         .await
         .unwrap();

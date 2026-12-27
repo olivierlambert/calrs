@@ -2,7 +2,7 @@
     handler, with the setting for calendars the source lists later (off
     until the owner checks it; not shown for a managed source, which syncs
     them anyway). Used by the picker page and by the source edit page (with
-    return_to = "edit"). Expects: source_id, calendars, sync_new; optional:
+    return_to = "edit"). Expects: source_id, calendars, sync_new, calendar_revision; optional:
     setup, return_to, managed. -#}
 <style>
   .source-cal-list { display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 1.25rem; }
@@ -17,6 +17,7 @@
   .source-cal-toolbar { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem; }
 </style>
   <form method="post" action="/dashboard/sources/{{ source_id }}/calendars">
+    <input type="hidden" name="calendar_revision" value="{{ calendar_revision }}">
     {% if setup %}<input type="hidden" name="setup" value="1">{% endif %}
     {% if return_to %}<input type="hidden" name="return_to" value="{{ return_to }}">{% endif %}
     {% if calendars %}

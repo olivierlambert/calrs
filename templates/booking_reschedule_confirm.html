@@ -16,8 +16,8 @@
 
   <div style="margin-top: 1rem; display: flex; flex-direction: column; gap: 0.75rem;">
     <div class="detail"><strong>{{ t("confirmed-detail-event") }}</strong> {{ event_title }}</div>
-    <div class="detail" style="color: var(--text-muted); text-decoration: line-through;"><strong style="text-decoration: none; color: var(--text);">{{ t("resched-was") }}</strong> {{ old_date_label }} at <span class="resched-time" data-time="{{ old_start_time }}">{{ old_start_time }}</span> &ndash; <span class="resched-time" data-time="{{ old_end_time }}">{{ old_end_time }}</span></div>
-    <div class="detail" style="color: var(--success, #16a34a); font-weight: 500;"><strong style="color: var(--text); font-weight: 700;">{{ t("resched-new") }}</strong> {{ new_date_label }} at <span class="resched-time" data-time="{{ new_start_time }}">{{ new_start_time }}</span> &ndash; <span class="resched-time" data-time="{{ new_end_time }}">{{ new_end_time }}</span></div>
+    <div class="detail" style="color: var(--text-muted); text-decoration: line-through;"><strong style="text-decoration: none; color: var(--text);">{{ t("resched-was") }}</strong> {{ old_date_label }} · <bdi dir="ltr"><span class="resched-time" data-time="{{ old_start_time }}">{{ old_start_time }}</span> &ndash; <span class="resched-time" data-time="{{ old_end_time }}">{{ old_end_time }}</span> {{ old_tz }}</bdi></div>
+    <div class="detail" style="color: var(--success, #16a34a); font-weight: 500;"><strong style="color: var(--text); font-weight: 700;">{{ t("resched-new") }}</strong> {{ new_date_label }} · <bdi dir="ltr"><span class="resched-time" data-time="{{ new_start_time }}">{{ new_start_time }}</span> &ndash; <span class="resched-time" data-time="{{ new_end_time }}">{{ new_end_time }}</span> {{ tz }}</bdi></div>
     <div class="detail"><strong>{{ t("confirmed-detail-with") }}</strong> {{ host_name }}</div>
   </div>
 </div>
