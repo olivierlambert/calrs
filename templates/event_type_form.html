@@ -239,7 +239,7 @@
   .collapsible-section > .collapsible-header h2 { margin: 0; flex-shrink: 0; }
   .collapsible-section > .collapsible-header .collapsible-hint {
     flex: 1;
-    text-align: right;
+    text-align: end;
     font-size: 0.825rem;
     color: var(--text-muted);
     white-space: nowrap;
@@ -268,6 +268,14 @@
   }
   .collapsible-section[open] > .collapsible-header .collapsible-chevron::after {
     transform: rotate(45deg);
+  }
+  [dir="rtl"] .collapsible-section > .collapsible-header .collapsible-chevron::after {
+    border-right: none;
+    border-inline-end: 2px solid var(--text-muted);
+    transform: rotate(45deg);
+  }
+  [dir="rtl"] .collapsible-section[open] > .collapsible-header .collapsible-chevron::after {
+    transform: rotate(-45deg);
   }
   /* Animation styles, only applied via JS class during transitions */
   .collapsible-section.animating > .collapsible-body {
@@ -462,7 +470,7 @@
                data-order-error="{{ t('form-error-bookable-range-order') }}"
                style="max-width: 170px;">
       </div>
-      <span class="hint" style="font-size: 0.8rem; color: var(--text-muted); display: block; margin-top: 0.25rem;">{{ t("event-type-form-bookable-range-help") }}{% if editing and overrides_url %} <a href="{{ overrides_url }}" style="color: var(--ink);">{{ t("event-types-overrides") }} &rarr;</a>{% endif %}</span>
+      <span class="hint" style="font-size: 0.8rem; color: var(--text-muted); display: block; margin-top: 0.25rem;">{{ t("event-type-form-bookable-range-help") }}{% if editing and overrides_url %} <a href="{{ overrides_url }}" style="color: var(--ink);">{{ t("event-types-overrides") }} <span class="rtl-flip">&rarr;</span></a>{% endif %}</span>
     </div>
   </div>
 </details>
@@ -484,7 +492,7 @@
       <label style="position: relative; display: inline-block; width: 44px; height: 24px; flex-shrink: 0;">
         <input type="checkbox" name="first_slot_only" {% if form_first_slot_only %}checked{% endif %} autocomplete="off" style="opacity: 0; width: 0; height: 0;" id="first-slot-toggle">
         <span style="position: absolute; cursor: pointer; inset: 0; background: var(--border-hover); border-radius: var(--r-control); transition: background 0.12s;" id="first-slot-track">
-          <span style="position: absolute; height: 18px; width: 18px; left: 3px; bottom: 3px; background: var(--paper); border-radius: 2px; transition: transform 0.12s;" id="first-slot-knob"></span>
+          <span style="position: absolute; height: 18px; width: 18px; inset-inline-start: 3px; bottom: 3px; background: var(--paper); border-radius: 2px; transition: transform 0.12s;" id="first-slot-knob"></span>
         </span>
       </label>
     </div>
@@ -498,7 +506,7 @@
       <label style="position: relative; display: inline-block; width: 44px; height: 24px; flex-shrink: 0;">
         <input type="checkbox" id="freq-limit-toggle" autocomplete="off" style="opacity: 0; width: 0; height: 0;">
         <span style="position: absolute; cursor: pointer; inset: 0; background: var(--border-hover); border-radius: var(--r-control); transition: background 0.12s;" id="freq-toggle-track">
-          <span style="position: absolute; height: 18px; width: 18px; left: 3px; bottom: 3px; background: var(--paper); border-radius: 2px; transition: transform 0.12s;" id="freq-toggle-knob"></span>
+          <span style="position: absolute; height: 18px; width: 18px; inset-inline-start: 3px; bottom: 3px; background: var(--paper); border-radius: 2px; transition: transform 0.12s;" id="freq-toggle-knob"></span>
         </span>
       </label>
     </div>
@@ -665,12 +673,12 @@
       .q-row { border-top: 1px solid var(--rule, var(--border)); padding: 0.5rem 0; }
       .q-row:last-child { border-bottom: 1px solid var(--rule, var(--border)); }
       .q-line { display: flex; align-items: baseline; gap: 0.75rem; flex-wrap: wrap; }
-      .q-pos { font-variant-numeric: tabular-nums; color: var(--text-muted); min-width: 1.25rem; text-align: right; font-size: 13px; }
+      .q-pos { font-variant-numeric: tabular-nums; color: var(--text-muted); min-width: 1.25rem; text-align: end; font-size: 13px; }
       .q-text { flex: 1 1 14rem; min-width: 0; display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: baseline; }
       .q-label { color: var(--ink, var(--text)); font-weight: 500; overflow-wrap: anywhere; }
       .q-word { color: var(--text-muted); font-size: 12.5px; white-space: nowrap; }
       .q-acts { display: flex; gap: 0.25rem; flex-wrap: wrap; }
-      .q-edit { border: 1px solid var(--rule, var(--border)); border-radius: 6px; padding: 0.75rem 1rem; margin: 0.5rem 0 0.25rem 2rem; min-width: 0; }
+      .q-edit { border: 1px solid var(--rule, var(--border)); border-radius: 6px; padding: 0.75rem 1rem; margin-block: 0.5rem 0.25rem; margin-inline: 2rem 0; min-width: 0; }
       .q-edit .form-group { margin-bottom: 0.75rem; }
       .q-edit select, .q-edit input[type="text"], .q-edit input[type="url"], .q-edit textarea { width: 100%; padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radius: var(--radius); font-size: 0.9rem; font-family: inherit; background: var(--surface); color: var(--text); box-sizing: border-box; }
       .q-check { display: flex; align-items: flex-start; gap: 0.5rem; font-size: 0.9rem; margin: 0.5rem 0; cursor: pointer; }
@@ -679,7 +687,7 @@
       .q-opt input { flex: 1; }
       .q-sub { display: block; font-size: 0.8rem; color: var(--text-muted); margin-top: 0.25rem; }
       .q-foot { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; margin-top: 0.75rem; }
-      @media (max-width: 480px) { .q-edit { margin-left: 0; } }
+      @media (max-width: 480px) { .q-edit { margin-inline-start: 0; } }
     </style>
     <span class="hint" style="font-size: 0.825rem; color: var(--text-muted); display: block;">{{ t("etf-booking-form-help") }}</span>
     <ol class="q-list" id="q-list" aria-label="{{ t('etf-section-booking-form') }}"></ol>
@@ -1058,7 +1066,7 @@
   </p>
   <div style="position: relative;">
     <input type="text" id="dg-search-input" autocomplete="off" placeholder="{{ t('etf-dynamic-group-search') }}" style="width: 100%; padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radius: var(--radius); font-size: 0.85rem; font-family: inherit; background: var(--surface); color: var(--text);">
-    <div id="dg-search-results" style="display: none; position: absolute; top: 100%; left: 0; right: 0; background: var(--surface); border: 1px solid var(--border); border-top: none; border-radius: 0 0 var(--radius) var(--radius); max-height: 250px; overflow-y: auto; z-index: 10; box-shadow: var(--shadow-float);"></div>
+    <div id="dg-search-results" style="display: none; position: absolute; top: 100%; inset-inline: 0; background: var(--surface); border: 1px solid var(--border); border-top: none; border-radius: 0 0 var(--radius) var(--radius); max-height: 250px; overflow-y: auto; z-index: 10; box-shadow: var(--shadow-float);"></div>
   </div>
   <span style="font-size: 0.75rem; color: var(--text-muted); display: block; margin-top: 0.25rem;">{{ t("etf-dynamic-group-note") }}</span>
   <div id="dg-members" style="margin-top: 0.5rem; display: flex; flex-wrap: wrap; gap: 0.25rem;"></div>
@@ -1955,7 +1963,7 @@ function sub(tpl, a, b) {
     function updateStyle() {
       if (toggle.checked) {
         track.style.background = 'var(--ink)';
-        knob.style.transform = 'translateX(20px)';
+        knob.style.transform = 'translateX(' + (document.documentElement.dir === 'rtl' ? -20 : 20) + 'px)';
       } else {
         track.style.background = 'var(--border-hover)';
         knob.style.transform = 'translateX(0)';
@@ -1980,7 +1988,7 @@ function sub(tpl, a, b) {
     function updateToggleStyle() {
       if (toggle.checked) {
         track.style.background = 'var(--ink)';
-        knob.style.transform = 'translateX(20px)';
+        knob.style.transform = 'translateX(' + (document.documentElement.dir === 'rtl' ? -20 : 20) + 'px)';
       } else {
         track.style.background = 'var(--border-hover)';
         knob.style.transform = 'translateX(0)';
@@ -2072,7 +2080,7 @@ function sub(tpl, a, b) {
       del.type = 'button';
       del.textContent = '\u{1F5D1}';
       del.title = {{ t('etf-js-remove-limit') | tojson }};
-      del.style.cssText = 'padding: 0.375rem 0.5rem; border: none; background: none; cursor: pointer; font-size: 1rem; color: var(--text-muted); opacity: 0.6; transition: opacity 0.15s; margin-left: auto;';
+      del.style.cssText = 'padding: 0.375rem 0.5rem; border: none; background: none; cursor: pointer; font-size: 1rem; color: var(--text-muted); opacity: 0.6; transition: opacity 0.15s; margin-inline-start: auto;';
       del.addEventListener('mouseenter', function() { del.style.opacity = '1'; });
       del.addEventListener('mouseleave', function() { del.style.opacity = '0.6'; });
       del.addEventListener('click', function() { row.remove(); serialize(); updateAddBtn(); });
@@ -2196,7 +2204,7 @@ function sub(tpl, a, b) {
         var rm = document.createElement('button');
         rm.type = 'button';
         rm.textContent = '\u00d7';
-        rm.style.cssText = 'background:none;border:none;color:var(--error-text);cursor:pointer;font-size:1rem;padding:0;line-height:1;margin-left:0.125rem;';
+        rm.style.cssText = 'background:none;border:none;color:var(--error-text);cursor:pointer;font-size:1rem;padding:0;line-height:1;margin-inline-start:0.125rem;';
         rm.onclick = function() { selected.splice(i, 1); renderMembers(); updateUrl(); };
         tag.appendChild(rm);
         membersDiv.appendChild(tag);

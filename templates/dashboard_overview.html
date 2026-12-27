@@ -28,7 +28,7 @@
   .face--xl { width: 3.25rem; height: 3.25rem; font-size: 17px; }
   .face--more { background: var(--hours); color: var(--text-secondary); box-shadow: inset 0 0 0 1px var(--rule); }
   .face-stack { display: inline-flex; }
-  .face-stack .face + .face { margin-left: -0.6rem; box-shadow: 0 0 0 3px var(--card-bg, var(--surface)); }
+  .face-stack .face + .face { margin-inline-start: -0.6rem; box-shadow: 0 0 0 3px var(--card-bg, var(--surface)); }
   .face-img { width: 3.25rem; height: 3.25rem; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
 
   /* Greeting: the user's face, their name, today, one sentence. */
@@ -51,8 +51,8 @@
   .hero-what a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
   .hero-acts { display: flex; gap: 0.5rem; align-items: center; }
   .hero-acts .ui-btn { padding: 0.55rem 1.15rem; font-size: 14px; }
-  .ov .ui-btn .nav-ic { margin-right: 0.4rem; vertical-align: -0.2em; }
-  .hero-day .nav-ic { color: var(--text-muted); margin-right: 0.15rem; }
+  .ov .ui-btn .nav-ic { margin-inline-end: 0.4rem; vertical-align: -0.2em; }
+  .hero-day .nav-ic { color: var(--text-muted); margin-inline-end: 0.15rem; }
   .hero-empty { margin: 0; color: var(--text-secondary); font-size: 15px; max-width: 60ch; }
   .hero-empty + .empty-actions { margin-top: 0.75rem; }
 
@@ -62,11 +62,13 @@
   .setup[hidden] { display: none; }
   .setup summary { display: inline-flex; align-items: center; gap: 0.45rem; cursor: pointer; color: var(--text-secondary); list-style: none; padding: 0.2rem 0; }
   .setup summary::-webkit-details-marker { display: none; }
-  .setup summary::after { content: ""; width: 0.38rem; height: 0.38rem; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); margin-left: 0.15rem; }
+  .setup summary::after { content: ""; width: 0.38rem; height: 0.38rem; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); margin-inline-start: 0.15rem; }
   .setup[open] summary::after { transform: rotate(45deg); margin-top: -0.2rem; }
+  [dir="rtl"] .setup summary::after { border-right: none; border-inline-end: 1.5px solid currentColor; transform: rotate(45deg); }
+  [dir="rtl"] .setup[open] summary::after { transform: rotate(-45deg); }
   .setup summary:hover { color: var(--ink); }
   .setup summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-control); }
-  .setup ul { list-style: none; margin: 0.35rem 0 0; padding: 0 0 0 1.05rem; max-width: 760px; }
+  .setup ul { list-style: none; margin: 0.35rem 0 0; padding: 0; padding-inline-start: 1.05rem; max-width: 760px; }
   .setup li { display: flex; align-items: center; gap: 0.4rem 0.6rem; flex-wrap: wrap; padding: 0.4rem 0; color: var(--text-secondary); border-top: 1px solid var(--rule); }
   .setup li[hidden] { display: none; }
   .setup li > span:first-child { flex: 1 1 22rem; min-width: 0; }
@@ -78,7 +80,7 @@
   .person-row .face { align-self: start; margin-top: 0.1rem; }
   .person-main { min-width: 0; }
   .person-who { color: var(--ink); font-weight: 600; }
-  .person-who a { font-weight: 400; font-size: 13px; color: var(--text-secondary); text-decoration: none; margin-left: 0.35rem; }
+  .person-who a { font-weight: 400; font-size: 13px; color: var(--text-secondary); text-decoration: none; margin-inline-start: 0.35rem; }
   .person-who a:hover { color: var(--ink); text-decoration: underline; }
   .person-what { display: flex; align-items: center; gap: 0.45rem; color: var(--text-secondary); font-size: 13.5px; margin-top: 0.1rem; flex-wrap: wrap; }
   .person-what a { color: inherit; text-decoration: none; }
@@ -108,7 +110,7 @@
   .wait .person-row:first-child { padding-top: 0.1rem; }
   .wait .person-row:last-child { padding-bottom: 0.1rem; }
   .wait .person-row .tt-acts { grid-column: 2; justify-content: flex-start; margin-top: 0.35rem; }
-  .wait .tt-due { margin-right: auto; }
+  .wait .tt-due { margin-inline-end: auto; }
 
   /* Coming up, after the hero. */
   .soon-row { display: grid; grid-template-columns: 3.1rem 1.6rem minmax(0, 1fr) auto; gap: 0.75rem; align-items: center; padding: 0.5rem 0; border-bottom: 1px solid var(--rule); }
@@ -119,7 +121,7 @@
 
   /* Booking links as chips: name, duration, copy. */
   .chips { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.35rem; }
-  .chip { display: inline-flex; align-items: center; gap: 0.55rem; padding: 0.45rem 0.6rem 0.45rem 0.75rem; border: 1px solid var(--rule); border-radius: var(--r-control); background: var(--paper); color: var(--ink); font: inherit; font-size: 13.5px; cursor: pointer; text-align: left; max-width: 100%; }
+  .chip { display: inline-flex; align-items: center; gap: 0.55rem; padding-block: 0.45rem; padding-inline: 0.75rem 0.6rem; border: 1px solid var(--rule); border-radius: var(--r-control); background: var(--paper); color: var(--ink); font: inherit; font-size: 13.5px; cursor: pointer; text-align: start; max-width: 100%; }
   .chip:hover { background: var(--surface-hover); border-color: var(--rule-strong); }
   .chip b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .chip .d { color: var(--text-muted); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -143,8 +145,8 @@
   .wk-day.is-today .wk-head b { color: var(--now); }
   .wk-day.is-past .wk-head, .wk-day.is-past .wk-head b { color: var(--text-muted); }
   .wk-col { position: relative; height: 9.5rem; border-bottom: 1px solid var(--rule-strong); }
-  .wk-open { position: absolute; left: 0; right: 0; background-image: radial-gradient(var(--dots) 0.6px, transparent 0.8px); background-size: 9px 9px; background-position: 2px 2px; }
-  .wk-u { position: absolute; left: 0; right: 0; background: var(--data-busy); }
+  .wk-open { position: absolute; inset-inline: 0; background-image: radial-gradient(var(--dots) 0.6px, transparent 0.8px); background-size: 9px 9px; background-position: 2px 2px; }
+  .wk-u { position: absolute; inset-inline: 0; background: var(--data-busy); }
   /* A repeat rule calrs cannot read, blocked to be safe: the busy band
      with a dashed outline, a link to the troubleshoot view. */
   .wk-u.r { outline: 1px dashed var(--data); outline-offset: -1px; }
@@ -154,13 +156,13 @@
   .wk-b.p { background: var(--paper) var(--hatch); color: var(--ink); box-shadow: inset 0 0 0 1px var(--bar); }
   .wk-b.p span { background: var(--paper); padding: 0 2px; }
   .wk-day.is-past .wk-b, .wk-b.past { opacity: 0.55; }
-  .wk-now { position: absolute; left: -3px; right: -3px; height: 2px; margin-top: -1px; background: var(--now); z-index: 3; pointer-events: none; }
+  .wk-now { position: absolute; inset-inline: -3px; height: 2px; margin-top: -1px; background: var(--now); z-index: 3; pointer-events: none; }
   .wk-foot { padding: 0.35rem 0.15rem 0; font-size: 12px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.6rem; }
   .wk-foot.closed { font-weight: 400; color: var(--text-muted); }
   .wk-day.is-today .wk-foot { color: var(--now); }
   .wk-sec .key { margin-top: 0.75rem; }
   .wk-sec .key .g.c { background: var(--bar); }
-  .wk-sec .key .end { margin-left: auto; }
+  .wk-sec .key .end { margin-inline-start: auto; }
   .wk-sec .key a { color: var(--text-secondary); }
   .wk-sec .key a:hover { color: var(--ink); }
   .g.o { background-image: radial-gradient(var(--dots) 0.75px, transparent 1px); background-size: 4px 4px; box-shadow: inset 0 0 0 1px var(--rule); }
@@ -168,10 +170,10 @@
   /* Last 30 days: one sentence, then the weeks as small square bars. */
   .pulse { margin: 0.1rem 0 0; color: var(--text-secondary); font-size: 14.5px; line-height: 1.55; max-width: 48ch; }
   .pulse strong { color: var(--ink); font-weight: 600; }
-  .chart { position: relative; margin-top: 1.1rem; padding-left: 1.4rem; }
+  .chart { position: relative; margin-top: 1.1rem; padding-inline-start: 1.4rem; }
   .plot { position: relative; height: 84px; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 0 5px; align-items: end; border-bottom: 1px solid var(--rule-strong); }
-  .gl { position: absolute; left: 0; right: 0; border-top: 1px solid var(--rule); pointer-events: none; }
-  .gl span { position: absolute; right: 100%; padding-right: 6px; transform: translateY(-50%); font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .gl { position: absolute; inset-inline: 0; border-top: 1px solid var(--rule); pointer-events: none; }
+  .gl span { position: absolute; inset-inline-end: 100%; padding-inline-end: 6px; transform: translateY(-50%); font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
   .bar { position: relative; display: flex; flex-direction: column; justify-content: flex-end; height: 100%; outline-offset: 2px; }
   .bar .stack { display: flex; flex-direction: column-reverse; gap: 2px; width: 70%; margin: 0 auto; }
   .bar .s { display: block; min-height: 2px; }
@@ -185,12 +187,12 @@
   .xax { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 0 5px; font-size: 11px; color: var(--text-muted); text-align: center; font-variant-numeric: tabular-nums; padding-top: 0.3rem; }
   .xax span { white-space: nowrap; }
   .xax .cur { color: var(--now); font-weight: 600; }
-  .tip, .wtip { position: absolute; z-index: 6; padding: 0.5rem 0.65rem; border-radius: var(--r-float); background: var(--paper); border: 1px solid var(--rule); box-shadow: var(--shadow-float); font-size: 12px; line-height: 1.45; color: var(--text-secondary); text-align: left; visibility: hidden; pointer-events: none; letter-spacing: 0; font-weight: 400; }
+  .tip, .wtip { position: absolute; z-index: 6; padding: 0.5rem 0.65rem; border-radius: var(--r-float); background: var(--paper); border: 1px solid var(--rule); box-shadow: var(--shadow-float); font-size: 12px; line-height: 1.45; color: var(--text-secondary); text-align: start; visibility: hidden; pointer-events: none; letter-spacing: 0; font-weight: 400; }
   .tip { bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); min-width: 9.5rem; white-space: nowrap; }
-  .tip.start { left: 0; transform: none; }
-  .tip.end { left: auto; right: 0; transform: none; }
-  .wtip { top: 0; left: calc(100% + 6px); width: max-content; max-width: 15rem; }
-  .wtip.l { left: auto; right: calc(100% + 6px); }
+  .tip.start { inset-inline-start: 0; transform: none; }
+  .tip.end { inset-inline-start: auto; inset-inline-end: 0; transform: none; }
+  .wtip { top: 0; inset-inline-start: calc(100% + 6px); width: max-content; max-width: 15rem; }
+  .wtip.l { inset-inline-start: auto; inset-inline-end: calc(100% + 6px); }
   .wtip.up { top: auto; bottom: 0; }
   .wtip strong { display: block; color: var(--ink); font-weight: 600; }
   .bar:hover .tip, .bar:focus-visible .tip, .wk-b:hover .wtip, .wk-b:focus-visible .wtip { visibility: visible; }
@@ -202,8 +204,8 @@
   .data-table summary { cursor: pointer; color: var(--text-secondary); width: max-content; }
   .data-table summary:hover { color: var(--ink); }
   .data-table table { width: 100%; border-collapse: collapse; margin-top: 0.5rem; font-variant-numeric: tabular-nums; }
-  .data-table th, .data-table td { padding: 0.3rem 0.4rem; border-bottom: 1px solid var(--rule); text-align: right; font-weight: 400; }
-  .data-table th:first-child, .data-table td:first-child { text-align: left; }
+  .data-table th, .data-table td { padding: 0.3rem 0.4rem; border-bottom: 1px solid var(--rule); text-align: end; font-weight: 400; }
+  .data-table th:first-child, .data-table td:first-child { text-align: start; }
   .data-table thead th { color: var(--text-secondary); font-weight: 600; }
 
   @media (max-width: 1240px) {
@@ -223,7 +225,7 @@
     .hero-grid { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
     .hero-time { font-size: 2.8rem; }
     .hero-acts .ui-btn { flex: 1; justify-content: center; }
-    .setup ul { padding-left: 0; }
+    .setup ul { padding-inline-start: 0; }
     .person-row { grid-template-columns: 2rem minmax(0, 1fr); }
     .person-row .tt-acts { grid-column: 2; justify-content: flex-start; }
     .soon-row { grid-template-columns: 3rem 1.6rem minmax(0, 1fr); }
@@ -232,7 +234,7 @@
     .soon-main .tt-title, .soon-main .tt-who { display: block; }
     .wk-scroll { overflow-x: auto; }
     .wk { min-width: 25rem; }
-    .wk-sec .key .end { margin-left: 0; width: 100%; }
+    .wk-sec .key .end { margin-inline-start: 0; width: 100%; }
   }
 </style>
 
@@ -371,7 +373,7 @@
           <span class="wk-col">
             {% for o in d.bands %}<span class="wk-open" style="top: {{ o.top }}%; height: {{ o.height }}%;"></span>{% endfor %}
             {% for u in d.busy %}{% if u.href and not d.link %}<a class="wk-u {{ u.kind }}" href="{{ u.href }}" style="top: {{ u.top }}%; height: {{ u.height }}%;" title="{{ u.tip }}"><span class="sr-only">{{ u.tip }}</span></a>{% else %}<span class="wk-u {{ u.kind }}" style="top: {{ u.top }}%; height: {{ u.height }}%;" title="{{ u.tip }}"><span class="sr-only">{{ u.tip }}</span></span>{% endif %}{% endfor %}
-            {% for b in d.blocks %}<span class="wk-b {{ b.kind }}{% if b.past %} past{% endif %}"{% if not d.link %} tabindex="0"{% endif %} role="img" style="top: {{ b.top }}%; height: {{ b.height }}%; left: {{ b.left }}%; width: {{ b.width }}%;" aria-label="{{ b.aria }}">{% if b.show_initials %}<span aria-hidden="true">{{ b.initials }}</span>{% endif %}<span class="wtip{% if b.tip_left %} l{% endif %}{% if b.tip_up %} up{% endif %}" aria-hidden="true"><strong>{{ b.range }}</strong>{{ b.title }}<br>{{ b.guest }}<span class="tip-row"><i class="g {{ b.kind }}"></i> {{ b.status }}</span></span></span>{% endfor %}
+            {% for b in d.blocks %}<span class="wk-b {{ b.kind }}{% if b.past %} past{% endif %}"{% if not d.link %} tabindex="0"{% endif %} role="img" style="top: {{ b.top }}%; height: {{ b.height }}%; inset-inline-start: {{ b.left }}%; width: {{ b.width }}%;" aria-label="{{ b.aria }}">{% if b.show_initials %}<span aria-hidden="true">{{ b.initials }}</span>{% endif %}<span class="wtip{% if b.tip_left %} l{% endif %}{% if b.tip_up %} up{% endif %}" aria-hidden="true"><strong>{{ b.range }}</strong>{{ b.title }}<br>{{ b.guest }}<span class="tip-row"><i class="g {{ b.kind }}"></i> {{ b.status }}</span></span></span>{% endfor %}
             {% if d.is_today %}<span class="wk-now" data-now{% if not d.now_top %} hidden{% else %} style="top: {{ d.now_top }}%;"{% endif %}></span>{% endif %}
           </span>
           {% if d.booked %}<span class="wk-foot">{{ d.booked }}</span>{% elif d.closed %}<span class="wk-foot closed">{{ t("overview-week-closed") }}</span>{% else %}<span class="wk-foot"></span>{% endif %}
