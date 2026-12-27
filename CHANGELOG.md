@@ -204,13 +204,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
-### 2.0.3
+## [2.0.3] - 2026-12-27
 
 This maintenance update fixes calendar source settings and background sync scheduling.
 
 **Upgrading from 2.0.2** requires no database migrations or configuration changes. Keep your data directory and key. Replace the container image or install the binary and templates together.
 
-#### Fixed
+### Fixed
 
 - **Exchange connections.** Editing a personal Exchange source shows the stored EWS protocol and checks the connection with Exchange, including when you keep the existing password. The protocol is fixed when you create the source.
 - **Calendar source settings.** The dashboard reports failed saves and removals. A source that could not be saved no longer starts a sync. Changes to synced calendars and per-event booking destinations on the Sources page are each saved as a single operation. If one change fails, the previous selection stays in place.
