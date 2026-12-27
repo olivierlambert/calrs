@@ -1903,7 +1903,7 @@ troubleshoot-detail-unsupported-recurrence = { $calendar } (reguła powtarzania,
 etf-pending-blocks-slot = Oczekujące prośby blokują termin
 etf-pending-blocks-slot-help = Dopóki prośba czeka na twoją odpowiedź, nikt inny nie może zarezerwować tego czasu, ani w tym, ani w innych twoich typach wydarzeń.
 etf-pending-expiry = Wygasanie próśb
-etf-pending-expiry-help = Prośby bez odpowiedzi wygasają z chwilą rozpoczęcia spotkania, nawet bez limitu czasu. Jeśli ustawisz termin, zostanie on skrócony, gdy rezerwacja tego terminu przestanie być możliwa. W połowie czasu na odpowiedź otrzymasz przypomnienie. Po wygaśnięciu prośby gość zostanie poproszony o wybranie innej godziny.
+etf-pending-expiry-help = Prośby bez odpowiedzi wygasają z chwilą rozpoczęcia spotkania, nawet bez limitu czasu. Jeśli ustawisz termin, zostanie on skrócony, gdy rezerwacja tego terminu przestanie być możliwa. Przypomnienie w połowie czasu na odpowiedź otrzymasz tylko wtedy, gdy ustawisz limit czasu. Po wygaśnięciu prośby gość zostanie poproszony o wybranie innej godziny.
 etf-pending-expiry-never = Do rozpoczęcia spotkania
 
 etf-pending-expiry-hours =

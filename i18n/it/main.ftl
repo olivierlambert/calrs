@@ -1806,7 +1806,7 @@ troubleshoot-detail-unsupported-recurrence = { $calendar } (regola di ripetizion
 etf-pending-blocks-slot = Le richieste in attesa bloccano lo slot
 etf-pending-blocks-slot-help = Finché una richiesta attende la tua risposta, nessun altro può prenotare quell'orario, né in questo né negli altri tuoi tipi di evento.
 etf-pending-expiry = Scadenza delle richieste
-etf-pending-expiry-help = Le richieste senza risposta scadono all’inizio della riunione anche senza un limite di tempo. Se imposti un termine, viene anticipato se la fascia oraria non è più prenotabile. Ricevi un promemoria a metà del tempo disponibile. Alla scadenza, all’ospite viene chiesto di scegliere un altro orario.
+etf-pending-expiry-help = Le richieste senza risposta scadono all’inizio della riunione anche senza un limite di tempo. Se imposti un termine, viene anticipato se la fascia oraria non è più prenotabile. Solo se imposti un termine ricevi un promemoria a metà del tempo disponibile. Alla scadenza, all’ospite viene chiesto di scegliere un altro orario.
 etf-pending-expiry-never = Fino all’inizio della riunione
 
 etf-pending-expiry-hours =
