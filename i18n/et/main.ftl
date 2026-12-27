@@ -132,6 +132,13 @@ sms-cancelled = Broneering tühistatud: { $event }, { $date } kell { $time } ({ 
 sms-rescheduled = Broneering tõstetud: { $event } toimub nüüd { $date } kell { $time } ({ $tz }).
 sms-reminder = Meeldetuletus: { $event } algab { $date } kell { $time } ({ $tz }).
 
+# Host SMS alerts. The dashboard link is appended when available.
+sms-host-request = Uus broneerimistaotlus.
+sms-host-confirmed = Broneering kinnitatud.
+sms-host-reminder = Taotlus ootab sinu vastust.
+sms-host-cancelled = Broneering tühistatud.
+sms-host-rescheduled = Broneeringu aeg muutus.
+
 # Shared labels used across the cancel / decline / approve / reschedule / claim flows
 
 common-detail-guest = Külaline:
@@ -760,6 +767,38 @@ editor-code = Kood tekstis
 editor-link = Lisa link (Ctrl+K)
 editor-toggle-preview = Näita või peida eelvaade
 editor-preview = Eelvaade
+
+# Host notification settings and phone verification
+host-settings-heading = Broneeringute teavitused
+host-settings-help = Vali, kuidas soovid oma broneeringute kohta teateid saada. Need seaded mõjutavad ainult sinu teavitusi.
+host-settings-event = Broneeringuga seotud tegevus
+host-settings-email = E-post
+host-settings-sms = SMS
+host-settings-request = Kinnitust vajav taotlus
+host-settings-confirmed = Automaatselt kinnitatud broneering
+host-settings-reminder = Ootel taotluste meeldetuletused
+host-settings-cancelled = Tühistatud broneering
+host-settings-rescheduled = Muudetud broneeringu aeg
+host-settings-quiet = Sinu profiili ajavööndi järgi kell 21.00–8.00 SMS-meeldetuletusi ei saadeta. Muud SMS-teavitused võivad saabuda igal ajal.
+host-settings-unavailable = Sinu kontol ei saa SMS-teavitusi kasutada.
+host-settings-phone = Mobiilinumber
+host-settings-send = Saada kinnituskood
+host-settings-code = Kuuekohaline kood
+host-settings-verify = Kinnita number
+host-settings-verified-number = Kinnitatud numbri lõpp on { $digits }
+host-settings-remove = Eemalda number ja lülita SMS-teavitused välja
+host-settings-reset = Katkesta kinnitamine
+host-settings-save = Salvesta teavituste seaded
+host-settings-saved = Teavituste seaded on salvestatud.
+host-settings-sent = Kood on saadetud. See kehtib 10 minutit.
+host-settings-verified = Number on kinnitatud. Vali SMS-teavitused ja salvesta seaded.
+host-settings-removed = Number on eemaldatud. SMS-teavitused on välja lülitatud.
+host-settings-invalid = Sisesta kehtiv mobiilinumber koos riigi suunakoodiga.
+host-settings-expired = Kood on vale või aegunud. Kontrolli koodi või küsi uus.
+host-settings-limited = Oota enne uue koodi küsimist vähemalt minut. Tunnis saad küsida kuni viis koodi.
+host-settings-stale = Sinu mobiilinumber on muutunud. Kontrolli seadeid ja proovi uuesti.
+host-settings-failed = Koodi saatmine ebaõnnestus. Proovi hiljem uuesti.
+host-settings-text = Sinu calrs-kood on { $code }. Kehtib 10 minutit. Ära jaga seda.
 
 # Profile and settings (templates/settings.html)
 
@@ -1451,7 +1490,7 @@ admin-send-test-email-btn = Saada testkiri
 admin-smtp-clear-confirm = Kas kustutada andmebaasi salvestatud SMTP seadistus?
 admin-clear-db-config = Kustuta andmebaasi seadistus
 admin-sms = SMS-i seaded
-admin-sms-help = Valikuline. Lühisõnumeid saadetakse ainult nende sündmuse tüüpide broneeringute puhul, kus „SMS-teavitused“ on sisse lülitatud, ja ainult siis, kui külaline jättis telefoninumbri.
+admin-sms-help = Külalised saavad SMS-e, kui nad sisestavad oma telefoninumbri ja sündmuse tüübil on SMS-teavitused lubatud. Korraldajad saavad pärast mobiilinumbri kinnitamist valida oma teavitused.
 admin-sms-test-sent = Testsõnum saadetud.
 admin-sms-test-checked = Pääsuandmed aktsepteeritud.
 admin-sms-test-error = SMS-lüüs lükkas päringu tagasi.
@@ -1479,8 +1518,8 @@ admin-send-test-sms-hint-check = (jäta tühjaks, et kontrollida ainult pääsua
 admin-send-test-sms-hint-e164 = (E.164 vormingus)
 admin-test-gateway = Testi lüüsi
 admin-sms-clear-confirm = Kas kustutada andmebaasi salvestatud SMS-i seadistus?
-admin-sms-allow-all = Luba igal kasutajal oma sündmuse tüüpidel SMS sisse lülitada
-admin-sms-allow-all-help = Vaikimisi väljas: lühisõnumid kulutavad siin seadistatud konto krediiti, seega tohivad sündmuse tüübi SMS-režiimi lülitada ainult haldajad.
+admin-sms-allow-all = Luba kõigil kasutajatel SMS-teavitused külalistele ja endale sisse lülitada
+admin-sms-allow-all-help = Vaikimisi saavad SMS-teavitusi sisse lülitada ainult haldajad. Kõik sõnumid kulutavad siin seadistatud konto krediiti.
 admin-save-policy = Salvesta reegel
 admin-guest-footer = Külalistele saadetavate e-kirjade jalus
 admin-guest-footer-help = Lühike tekst, mis lisatakse igale külalistele ja osalejatele saadetavale e-kirjale: kinnitused, meeldetuletused, tühistamised jne. Võõrustajale ja broneeringu üle võtnud meeskonnaliikmele saadetavaid e-kirju see ei muuda.
@@ -1815,7 +1854,7 @@ troubleshoot-detail-unsupported-recurrence = { $calendar } (kordusreegel, mida c
 etf-pending-blocks-slot = Ootel taotlused blokeerivad aja
 etf-pending-blocks-slot-help = Kuni taotlus ootab sinu vastust, ei saa keegi teine seda aega broneerida, ei selles ega sinu teistes sündmuse tüüpides.
 etf-pending-expiry = Taotluste aegumine
-etf-pending-expiry-help = Vastuseta taotlus aegub kohtumise alguses ka siis, kui tähtaega pole määratud. Kui määrad tähtaja, lõpeb see varem, kui aega ei saa enam broneerida. Meeldetuletuse saad poole aja peal ainult siis, kui oled määranud tähtaja. Taotluse aegumisel palutakse külalisel valida muu aeg.
+etf-pending-expiry-help = Vastuseta taotlus aegub kohtumise alguses. Võid määrata varasema tähtaja, mis võib veelgi lüheneda, kui broneerimine lõpeb varem. Mõlemal juhul võid saada kuni kaks meeldetuletust vähemalt kahetunnise vahega. Taotluse aegumisel palutakse külalisel valida muu aeg.
 etf-pending-expiry-never = Kohtumise alguseni
 
 etf-pending-expiry-hours =

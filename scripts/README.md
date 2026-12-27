@@ -57,6 +57,11 @@ calendar invitations and calendar selection. Logs and screenshots are retained
 in the printed temporary directory. Set `CALRS_BINARY` and `CHROME_BINARY`
 to test other executables.
 
+With the same prerequisites, `node scripts/test-host-notifications-browser.mjs`
+checks phone verification, per-channel preferences, notification delivery and
+number removal. It uses a local SMS gateway and checks English, French and
+Arabic at desktop and mobile widths.
+
 # MFA browser test
 
 Run from the repository root with Node.js 22+ and Chrome installed:

@@ -88,11 +88,13 @@ Under **Access & notifications**, choose no reminder, 1 hour, 4 hours, 1 day or 
 
 ## SMS notifications
 
+This setting applies to guests. Hosts can independently enable [alerts on their own phone](./sms.md#host-notifications).
+
 Each event type decides whether the booking form asks the guest for a phone number, and whether it insists:
 
 | Mode | Booking form | Effect |
 |---|---|---|
-| **Off** (default) | No phone field | No SMS, ever |
+| **Off** (default) | No phone field | No guest SMS |
 | **Optional** | Field shown, may be left empty | Guests who leave a number are texted when the booking is confirmed, moved, cancelled, or about to start |
 | **Required** | Field shown and enforced | The booking cannot be submitted without a number |
 

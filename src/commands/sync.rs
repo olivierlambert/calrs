@@ -1,3 +1,4 @@
+use crate::web::host_alerts;
 use anyhow::Result;
 use chrono::Utc;
 use colored::Colorize;
@@ -2809,6 +2810,7 @@ pub(crate) async fn cancel_orphaned_booking(
     // cancellation; the copy already gone is simply not found.
     crate::web::caldav_delete_booking(pool, key, &host_user_id, &booking_uid).await;
 
+    host_alerts::send_sms(pool, key, &booking_id, host_alerts::Event::Cancelled, None).await;
     // Send cancellation emails
     let smtp_config = match crate::email::load_smtp_config(pool, key).await {
         Ok(Some(cfg)) => cfg,
@@ -2879,6 +2881,9 @@ pub(crate) async fn cancel_orphaned_booking(
         );
     }
     let _ = crate::email::send_guest_attendee_cancellations(&smtp_config, &details).await;
+    if !host_alerts::email_enabled(pool, Some(&host_user_id), host_alerts::Event::Cancelled).await {
+        return OrphanOutcome::Cancelled;
+    }
     let host_notes =
         crate::web::host_notes_for_reader(pool, &host_details.uid, Some(&host_user_id)).await;
     if let Err(e) =

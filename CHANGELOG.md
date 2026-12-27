@@ -210,12 +210,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 - **Calendar discovery from the CLI** (#448). Use `calrs source calendars <source> --discover` to list CalDAV calendars without fetching events. Use `--sync-new true` or `--sync-new false` to control automatic sync for calendars discovered later.
 - **Host rescheduling** (#479, by @yak14). On Bookings, choose a new time yourself or send the guest a link. Moving a pending request confirms it. A stale form cannot move the same booking twice.
 - **Agenda in calendar invitations** (#474). Enable the option on a personal or team event type to share its description with everyone invited. The option starts off. Existing invitations are not resent.
+- **Host alerts** (#496). Choose email and SMS separately for requests, automatic confirmations, decision reminders, cancellations and reschedules. Verify your own number under Profile & Settings. SMS starts off, uses the instance spending cap and leaves guest details out of texts.
+- **Unanswered requests** (#497). Hosts can receive up to two reminders before the decision deadline, even without an explicit timeout. Nearby reminders are combined. SMS reminders respect quiet hours from 21:00 to 08:00 in each host’s time zone.
 - **Decision timers** (#498). The dashboard shows when a request arrived and counts down to the meeting or its earlier approval deadline. Requests with two hours or less left are marked urgent and expired requests leave the list even in an open tab.
 - **Arabic and right-to-left layouts** (#489, #487 and #488, by @mohannad-mamo). Arabic is available for booking pages, the dashboard and emails. Native-speaker review is welcome.
 
 ### Upgrading from 2.0.x
 
-Three migrations add the calendar discovery preference, the invitation description option and the receipt time for rescheduled requests. Existing calendar selections stay in place. Older requests without a recorded reschedule time show their original booking date.
+Back up the database before upgrading. Six migrations add calendar discovery preferences, invitation descriptions, receipt times for rescheduled requests, host notification settings and delivery tracking. Email reminders are on by default for open requests. An earlier halfway reminder counts toward the limit of two. Existing calendar selections stay in place. Older requests without a recorded reschedule time show their original booking date.
 
 ## [2.0.4] - 2026-12-27
 

@@ -43,7 +43,7 @@ Setup: [CalDAV](docs/src/caldav.md) · [Google](docs/src/google-calendar.md) · 
 - Timezone-aware weekly hours, multiple daily windows, date overrides and **time off across every meeting you host**.
 - Duration, slot interval, buffers, minimum notice, rolling booking horizons and fixed bookable date ranges.
 - Daily/weekly/monthly/yearly frequency limits, including per-member team limits, and an earliest-slot-only display option.
-- Optional host approval, pending slot holds, request expiry and approval reminders.
+- Optional host approval, pending slot holds, request expiry and up to two reminders before the decision deadline.
 - Shared rooms and resources, watcher teams that can claim bookings, and an availability troubleshooter.
 
 Guides: [Event types](docs/src/event-types.md) · [Teams](docs/src/teams.md) · [Resources](docs/src/resources.md)
@@ -64,7 +64,7 @@ Guides: [Booking flow](docs/src/booking-flow.md) · [Questions](docs/src/booking
 
 - Translated HTML/plain-text email, reminders and `.ics` invitations; confirmed bookings also offer an **Add to calendar** download without SMTP.
 - Guest emails show the host's name and Reply-To address, with an optional instance or event-type footer.
-- Opt-in **SMS** through Twilio, GatewayAPI, seven.io or a webhook gateway, with a daily limit measured in billed segments.
+- Opt-in **SMS** for guests and [verified hosts](docs/src/sms.md#host-notifications) through Twilio, GatewayAPI, seven.io or a webhook gateway, with a daily limit measured in billed segments.
 - Static video links, generated **Jitsi** rooms, **Google Meet**, meeting-provider webhooks, phone and in-person locations.
 
 Guides: [Email](docs/src/booking-flow.md#email-notifications) · [SMS](docs/src/sms.md) · [Locations](docs/src/event-types.md#location)

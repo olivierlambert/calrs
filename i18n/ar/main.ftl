@@ -141,6 +141,13 @@ sms-cancelled = تم إلغاء الحجز: { $event }، { $date } في { $time 
 sms-rescheduled = تم نقل الحجز: { $event } أصبح الآن { $date } عند { $time } ({ $tz }).
 sms-reminder = تذكير: { $event } يبدأ { $date } عند { $time } ({ $tz }).
 
+# Host SMS alerts. The dashboard link is appended when available.
+sms-host-request = طلب حجز جديد.
+sms-host-confirmed = تم تأكيد حجز جديد.
+sms-host-reminder = طلب حجز بانتظار قرارك.
+sms-host-cancelled = تم إلغاء حجز.
+sms-host-rescheduled = تم تغيير موعد الحجز.
+
 # Shared labels used across the cancel / decline / approve / reschedule / claim flows
 
 common-detail-guest = ضيف:
@@ -857,6 +864,38 @@ editor-code = الرمز المباشر
 editor-link = إدراج الرابط (Ctrl+K)
 editor-toggle-preview = تفعيل المعاينة
 editor-preview = معاينة
+
+# Host notification settings and phone verification
+host-settings-heading = إشعارات الحجز
+host-settings-help = اختر كيف تريد تلقي أخبار حجوزاتك. تسري هذه الإعدادات على إشعاراتك فقط.
+host-settings-event = نشاط الحجز
+host-settings-email = البريد الإلكتروني
+host-settings-sms = SMS
+host-settings-request = طلب يحتاج إلى موافقة
+host-settings-confirmed = تأكيد الحجز تلقائيًا
+host-settings-reminder = تذكيرات بالطلبات المعلّقة
+host-settings-cancelled = إلغاء الحجز
+host-settings-rescheduled = تغيير موعد الحجز
+host-settings-quiet = لن تتلقى تذكيرات عبر الرسائل القصيرة بين الساعة 21:00 والساعة 08:00 حسب المنطقة الزمنية في ملفك الشخصي. قد تصلك تنبيهات أخرى عبر الرسائل القصيرة في أي وقت.
+host-settings-unavailable = الرسائل القصيرة غير متاحة لحسابك.
+host-settings-phone = رقم الهاتف المحمول
+host-settings-send = إرسال رمز التحقق
+host-settings-code = رمز من ستة أرقام
+host-settings-verify = التحقق من الرقم
+host-settings-verified-number = الرقم الذي تم التحقق منه ينتهي بـ { $digits }
+host-settings-remove = إزالة الرقم وإيقاف الرسائل القصيرة
+host-settings-reset = إلغاء التحقق
+host-settings-save = حفظ إعدادات الإشعارات
+host-settings-saved = تم حفظ إعدادات الإشعارات.
+host-settings-sent = تم إرسال الرمز. تنتهي صلاحيته بعد 10 دقائق.
+host-settings-verified = تم التحقق من الرقم. اختر التنبيهات التي تريد تلقيها عبر الرسائل القصيرة واحفظ الإعدادات.
+host-settings-removed = تمت إزالة الرقم وإيقاف التنبيهات عبر الرسائل القصيرة.
+host-settings-invalid = أدخل رقم هاتف محمول صالحًا مع رمز البلد.
+host-settings-expired = الرمز غير صحيح أو انتهت صلاحيته. تحقق منه أو اطلب رمزًا جديدًا.
+host-settings-limited = انتظر دقيقة على الأقل قبل طلب رمز جديد. يمكنك طلب خمسة رموز على الأكثر في الساعة.
+host-settings-stale = تغيّر رقم هاتفك المحمول. تحقّق من إعداداتك وحاول مرة أخرى.
+host-settings-failed = تعذّر إرسال الرمز. حاول مرة أخرى لاحقًا.
+host-settings-text = رمز calrs هو { $code }. صالح لمدة 10 دقائق. لا تشاركه مع أحد.
 
 # Profile and settings (templates/settings.html)
 
@@ -1580,7 +1619,7 @@ admin-send-test-email-btn = إرسال بريد إلكتروني اختبار
 admin-smtp-clear-confirm = حذف إعدادات SMTP للقاعدة البيانات؟
 admin-clear-db-config = مسح الإعدادات المخزنة في قاعدة البيانات
 admin-sms = إعدادات الرسائل القصيرة
-admin-sms-help = اختياري. يتم إرسال رسائل SMS فقط للحجوزات على أنواع الفعاليات حيث يتم تفعيل "إشعارات SMS"، وعندما يترك الضيف رقم هاتف.
+admin-sms-help = يمكن للضيوف تلقي الرسائل القصيرة إذا كانت مفعّلة لنوع الحدث وأدخلوا رقم هاتفهم. يمكن للمضيفين اختيار تنبيهاتهم بعد التحقق من رقم الهاتف المحمول.
 admin-sms-test-sent = تم إرسال رسالة اختبار.
 admin-sms-test-checked = تم قبول الشهادات.
 admin-sms-test-error = رفض بوابة الرسائل القصيرة الطلب.
@@ -1608,8 +1647,8 @@ admin-send-test-sms-hint-check = (اترك فارغًا للتحقق فقط من
 admin-send-test-sms-hint-e164 = (التنسيق E.164)
 admin-test-gateway = بوابة الاختبار
 admin-sms-clear-confirm = حذف إعدادات الرسائل القصيرة للبيانات؟
-admin-sms-allow-all = دع أي مستخدم يفعّل الرسائل القصيرة (SMS) على أنواع الأحداث الخاصة به
-admin-sms-allow-all-help = متوقف افتراضيًا: تستهلك الرسائل القصيرة (SMS) الرصيد من الحساب المُكوَّن هنا، لذا لا يمكن إلا للمسؤولين تحويل نوع حدث إلى وضع الرسائل القصيرة (SMS).
+admin-sms-allow-all = السماح لجميع المستخدمين بتفعيل الرسائل القصيرة للضيوف ولأنفسهم
+admin-sms-allow-all-help = بشكل افتراضي، يمكن للمسؤولين فقط تفعيل الرسائل القصيرة. تُخصم تكلفة كل رسالة من رصيد الحساب الذي تم إعداده هنا.
 admin-save-policy = سياسة التوفير
 admin-guest-footer = تذييل بريد الإلكتروني للضيف
 admin-guest-footer-help = تم إضافة نص قصير في نهاية كل بريد إلكتروني يتم إرساله إلى الضيوف والحضور: التأكيدات، والتذكيرات، والإلغاءات، وما إلى ذلك. لا يتم تغيير البريد الإلكتروني الموجه إلى المضيف، وإلى عضو في الفريق يدعي الحجز.
@@ -1960,7 +1999,7 @@ troubleshoot-detail-unsupported-recurrence = { $calendar } (لا يمكن قرا
 etf-pending-blocks-slot = الحظر على الطلبات المعلقة يمنع تحديد الوقت المحدد
 etf-pending-blocks-slot-help = بينما ينتظر الطلب إجابتك، لا يمكن لأي شخص آخر حجز ذلك الوقت، في هذا النوع من الأحداث أو أي من الأحداث الأخرى الخاصة بك.
 etf-pending-expiry = تاريخ انتهاء الصلاحية للطلب
-etf-pending-expiry-help = تنتهي صلاحية الطلبات التي لم يُردّ عليها عند بدء الاجتماع، حتى لو لم تحدد مهلة. إذا حددت مهلة، فستتلقى تذكيرًا في منتصفها. قد تقصر المهلة إذا أُغلق الحجز لهذا الموعد قبل ذلك. عند انتهاء صلاحية الطلب، يُطلب من الضيف اختيار موعد آخر.
+etf-pending-expiry-help = تنتهي صلاحية الطلبات التي لم يُردّ عليها عند بدء الاجتماع. يمكنك تحديد مهلة أقصر، وقد تقلّ أكثر إذا أُغلق الحجز قبل انتهائها. في الحالتين، قد تتلقى تذكيرين على الأكثر يفصل بينهما ساعتان على الأقل. عند انتهاء صلاحية الطلب، يُطلب من الضيف اختيار موعد آخر.
 etf-pending-expiry-never = حتى بدء الاجتماع
 
 etf-pending-expiry-hours =

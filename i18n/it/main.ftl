@@ -132,6 +132,13 @@ sms-cancelled = Prenotazione annullata: { $event }, { $date } alle { $time } ({ 
 sms-rescheduled = Prenotazione spostata: { $event } è ora il { $date } alle { $time } ({ $tz }).
 sms-reminder = Promemoria: { $event } inizia il { $date } alle { $time } ({ $tz }).
 
+# Host SMS alerts. The dashboard link is appended when available.
+sms-host-request = Nuova richiesta in calrs.
+sms-host-confirmed = Prenotazione confermata in calrs.
+sms-host-reminder = Una richiesta attende la tua risposta.
+sms-host-cancelled = Prenotazione annullata in calrs.
+sms-host-rescheduled = Prenotazione spostata. Consulta calrs.
+
 # Shared labels used across the cancel / decline / approve / reschedule / claim flows
 
 common-detail-guest = Ospite:
@@ -760,6 +767,38 @@ editor-code = Codice inline
 editor-link = Inserisci un link (Ctrl+K)
 editor-toggle-preview = Mostra o nascondi l'anteprima
 editor-preview = Anteprima
+
+# Host notification settings and phone verification
+host-settings-heading = Notifiche delle prenotazioni
+host-settings-help = Scegli come ricevere aggiornamenti sulle tue prenotazioni. Queste impostazioni riguardano solo le tue notifiche.
+host-settings-event = Attività di prenotazione
+host-settings-email = Email
+host-settings-sms = SMS
+host-settings-request = Richiesta da approvare
+host-settings-confirmed = Prenotazione confermata automaticamente
+host-settings-reminder = Promemoria per le richieste in sospeso
+host-settings-cancelled = Prenotazione annullata
+host-settings-rescheduled = Prenotazione spostata
+host-settings-quiet = Non riceverai promemoria via SMS tra le 21:00 e le 08:00 nel fuso orario del tuo profilo. Gli altri avvisi via SMS possono arrivare a qualsiasi ora.
+host-settings-unavailable = Gli SMS non sono disponibili per il tuo account.
+host-settings-phone = Numero di cellulare
+host-settings-send = Invia codice di verifica
+host-settings-code = Codice a sei cifre
+host-settings-verify = Verifica numero
+host-settings-verified-number = Numero verificato che termina con { $digits }
+host-settings-remove = Rimuovi il numero e disattiva gli SMS
+host-settings-reset = Annulla verifica
+host-settings-save = Salva impostazioni delle notifiche
+host-settings-saved = Impostazioni delle notifiche salvate.
+host-settings-sent = Codice inviato. Scade tra 10 minuti.
+host-settings-verified = Numero verificato. Seleziona gli avvisi via SMS e salva le impostazioni.
+host-settings-removed = Numero rimosso. Gli avvisi via SMS sono disattivati.
+host-settings-invalid = Inserisci un numero di cellulare valido con il prefisso internazionale.
+host-settings-expired = Il codice è errato o scaduto. Controllalo o richiedine uno nuovo.
+host-settings-limited = Attendi almeno un minuto tra le richieste di codice. Puoi richiedere fino a cinque codici all’ora.
+host-settings-stale = Il tuo numero di cellulare è cambiato. Controlla le impostazioni e riprova.
+host-settings-failed = Impossibile inviare il codice. Riprova più tardi.
+host-settings-text = Il tuo codice calrs è { $code }. Valido 10 min. Non condividerlo.
 
 # Profile and settings (templates/settings.html)
 
@@ -1451,7 +1490,7 @@ admin-send-test-email-btn = Invia l'e-mail di prova
 admin-smtp-clear-confirm = Eliminare la configurazione SMTP salvata nel database?
 admin-clear-db-config = Cancella la configurazione dal database
 admin-sms = Impostazioni SMS
-admin-sms-help = Facoltativo. Gli SMS vengono inviati solo per le prenotazioni di tipi di evento con le «Notifiche SMS» attive, e solo se l'ospite ha lasciato un numero di telefono.
+admin-sms-help = Gli ospiti possono ricevere SMS se sono attivi per il tipo di evento e se forniscono il proprio numero. Gli organizzatori possono scegliere i propri avvisi dopo aver verificato il numero di cellulare.
 admin-sms-test-sent = Messaggio di prova inviato.
 admin-sms-test-checked = Credenziali accettate.
 admin-sms-test-error = Il gateway SMS ha rifiutato la richiesta.
@@ -1479,8 +1518,8 @@ admin-send-test-sms-hint-check = (lascia vuoto per verificare solo le credenzial
 admin-send-test-sms-hint-e164 = (formato E.164)
 admin-test-gateway = Prova il gateway
 admin-sms-clear-confirm = Eliminare la configurazione SMS salvata nel database?
-admin-sms-allow-all = Consenti a ogni utente di attivare gli SMS sui propri tipi di evento
-admin-sms-allow-all-help = Disattivato per impostazione predefinita: gli SMS consumano il credito dell'account configurato qui, quindi solo gli amministratori possono mettere un tipo di evento in modalità SMS.
+admin-sms-allow-all = Consenti a tutti gli utenti di attivare gli SMS per gli ospiti e per sé
+admin-sms-allow-all-help = Per impostazione predefinita solo gli amministratori possono attivare gli SMS. Tutti i messaggi consumano il credito dell’account configurato qui.
 admin-save-policy = Salva la politica
 admin-guest-footer = Piè di pagina delle e-mail agli ospiti
 admin-guest-footer-help = Un breve testo aggiunto in fondo a ogni e-mail inviata a ospiti e partecipanti: conferme, promemoria, annullamenti e così via. Le e-mail all'organizzatore e al membro del team che ha preso in carico la prenotazione non cambiano.
@@ -1815,7 +1854,7 @@ troubleshoot-detail-unsupported-recurrence = { $calendar } (regola di ripetizion
 etf-pending-blocks-slot = Le richieste in attesa bloccano lo slot
 etf-pending-blocks-slot-help = Finché una richiesta attende la tua risposta, nessun altro può prenotare quell'orario, né in questo né negli altri tuoi tipi di evento.
 etf-pending-expiry = Scadenza delle richieste
-etf-pending-expiry-help = Le richieste senza risposta scadono all’inizio della riunione anche senza un limite di tempo. Se imposti un termine, viene anticipato se la fascia oraria non è più prenotabile. Solo se imposti un termine ricevi un promemoria a metà del tempo disponibile. Alla scadenza, all’ospite viene chiesto di scegliere un altro orario.
+etf-pending-expiry-help = Le richieste senza risposta scadono all’inizio della riunione. Puoi impostare un termine più breve, che può essere anticipato se le prenotazioni chiudono prima. In entrambi i casi puoi ricevere fino a due promemoria a distanza di almeno due ore. Alla scadenza, all’ospite viene chiesto di scegliere un altro orario.
 etf-pending-expiry-never = Fino all’inizio della riunione
 
 etf-pending-expiry-hours =

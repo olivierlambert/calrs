@@ -137,6 +137,18 @@ source-calendars-empty = Für diese Quelle wurden noch keine Kalender gefunden. 
 
 event-types-empty-link-label = Legen Sie eine an
 
+# Host notification settings and phone verification
+host-settings-help = Wählen Sie, wie Sie über Ihre Buchungen informiert werden möchten. Diese Einstellungen gelten nur für Ihre eigenen Benachrichtigungen.
+host-settings-quiet = Zwischen 21 und 8 Uhr in der Zeitzone Ihres Profils erhalten Sie keine SMS-Erinnerungen. Andere SMS-Benachrichtigungen können jederzeit eintreffen.
+host-settings-unavailable = SMS sind für Ihr Konto nicht verfügbar.
+host-settings-verified = Nummer bestätigt. Wählen Sie Ihre SMS-Benachrichtigungen aus und speichern Sie die Einstellungen.
+host-settings-invalid = Geben Sie eine gültige Mobilnummer mit Ländervorwahl ein.
+host-settings-expired = Der Code ist falsch oder abgelaufen. Prüfen Sie ihn oder fordern Sie einen neuen an.
+host-settings-limited = Warten Sie mindestens eine Minute, bevor Sie einen neuen Code anfordern. Sie können bis zu fünf Codes pro Stunde anfordern.
+host-settings-stale = Ihre Mobilnummer hat sich geändert. Prüfen Sie Ihre Einstellungen und versuchen Sie es erneut.
+host-settings-failed = Der Code konnte nicht gesendet werden. Versuchen Sie es später erneut.
+host-settings-text = Ihr calrs-Code ist { $code }. 10 Minuten gültig. Nicht weitergeben.
+
 # Profile and settings (templates/settings.html)
 
 settings-public-page-label = Ihre öffentliche Buchungsseite
@@ -330,12 +342,15 @@ guests-too-many =
        *[other] Sie können höchstens { $max } zusätzliche Gäste hinzufügen.
     }
 
+# Host SMS alerts. The dashboard link is appended when available.
+sms-host-reminder = Eine Buchungsanfrage wartet auf Ihre Entscheidung.
+
 # Pending requests: slot hold, expiry and approval re-check (#234)
 
 sms-expired = Anfrage abgelaufen: { $event }, { $date } um { $time } ({ $tz }). Keine Antwort erhalten, bitte wählen Sie einen anderen Termin.
 email-pending-expired-headline = Ihre Buchungsanfrage ist abgelaufen: Der Gastgeber hat nicht rechtzeitig geantwortet. Bitte wählen Sie einen anderen Termin.
 etf-pending-blocks-slot-help = Solange eine Anfrage auf Ihre Antwort wartet, kann niemand sonst diese Zeit buchen, weder bei dieser noch bei Ihren anderen Terminarten.
-etf-pending-expiry-help = Auch ohne Frist laufen unbeantwortete Anfragen zu Beginn des Termins ab. Wenn Sie eine Frist setzen, endet sie früher, falls der Termin vorher nicht mehr buchbar ist. Nach der Hälfte der Frist erhalten Sie eine Erinnerung. Bei Ablauf wird der Gast gebeten, einen anderen Termin zu wählen.
+etf-pending-expiry-help = Unbeantwortete Anfragen laufen zu Beginn des Termins ab. Sie können eine kürzere Frist festlegen. Diese kann sich weiter verkürzen, wenn der Termin früher nicht mehr buchbar ist. In beiden Fällen können Sie bis zu zwei Erinnerungen im Abstand von mindestens zwei Stunden erhalten. Bei Ablauf wird der Gast gebeten, einen anderen Termin zu wählen.
 
 # Host, watcher and remaining guest emails (src/email.rs, #209)
 

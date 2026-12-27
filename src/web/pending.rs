@@ -2,6 +2,8 @@
 
 use super::*;
 
+mod reminders;
+
 /// Shared by the decision queue and the final guarded write. Legacy wall
 /// clocks have their UTC deadline filled in on upgrade. Check the UTC start
 /// independently too, even if storing a configured timeout failed.
@@ -34,23 +36,33 @@ pub(super) async fn read_pending_decision_deadline(
     .fetch_optional(pool)
     .await?;
     Ok(row.and_then(|(version, value, zone, timeout)| {
-        let start = if version == 1 {
-            chrono::DateTime::parse_from_rfc3339(&value)
-                .ok()?
-                .with_timezone(&Utc)
-        } else {
-            crate::booking_time::legacy_start_utc(&value, &zone)?
-        };
-        let deadline = match timeout {
-            Some(t) => start.min(
-                chrono::DateTime::parse_from_rfc3339(&t)
-                    .ok()?
-                    .with_timezone(&Utc),
-            ),
-            None => start,
-        };
+        let (_, deadline) = decision_times(version, &value, &zone, timeout.as_deref())?;
         (deadline > Utc::now()).then(|| deadline.format("%Y-%m-%dT%H:%M:%SZ").to_string())
     }))
+}
+
+/// The meeting start and the last instant for a host decision, both in UTC.
+fn decision_times(
+    version: i32,
+    value: &str,
+    zone: &str,
+    timeout: Option<&str>,
+) -> Option<(chrono::DateTime<Utc>, chrono::DateTime<Utc>)> {
+    let parse = |s: &str| {
+        chrono::DateTime::parse_from_rfc3339(s)
+            .ok()
+            .map(|t| t.with_timezone(&Utc))
+    };
+    let start = if version == 1 {
+        parse(value)?
+    } else {
+        crate::booking_time::legacy_start_utc(value, zone)?
+    };
+    let deadline = match timeout {
+        Some(t) => start.min(parse(t)?),
+        None => start,
+    };
+    Some((start, deadline))
 }
 
 /// A version 0 booking follows its event's local clock. Recompute the UTC
@@ -164,7 +176,7 @@ pub(super) async fn stamp_pending_deadline(conn: &mut sqlx::SqliteConnection, bo
         .map(|(start, hours, min_notice)| pending_window(Utc::now(), &start, hours, min_notice))
         .unwrap_or_default();
     if let Err(e) = sqlx::query(
-        "UPDATE bookings SET pending_expires_at = ?, pending_since = ?, pending_reminder_sent_at = NULL WHERE id = ?",
+        "UPDATE bookings SET pending_expires_at = ?, pending_since = ?, pending_reminder_sent_at = NULL, pending_final_reminder_sent_at = NULL WHERE id = ?",
     )
     .bind(&deadline)
     .bind(&since)
@@ -191,9 +203,8 @@ pub(super) struct PendingSweep {
 ///    lands first wins and nothing is sent. The guest gets an email (and an
 ///    SMS when the event type collects phones) asking them to pick another
 ///    time, and the host a short notice.
-/// 2. A request still unanswered halfway between `pending_since` and its
-///    deadline gets one host reminder with the Approve/Decline links. It is
-///    deferred, not dropped, while SMTP is unconfigured.
+/// 2. Open requests get at most two host reminders per decision window.
+///    Only claim a reminder if a recipient can be reached on this tick.
 ///
 /// The status flips and claims are inline; the emails and SMS they trigger
 /// are spawned (see [`spawn_emails`]) so the reminders that follow in the
@@ -267,54 +278,7 @@ pub(super) async fn sweep_pending_requests(
         sweep.expired += 1;
     }
 
-    let Some(smtp_config) = smtp_config else {
-        return sweep;
-    };
-    let candidates: Vec<(String, String, String)> = sqlx::query_as(
-        "SELECT id, pending_since, pending_expires_at FROM bookings
-         WHERE status = 'pending' AND pending_reminder_sent_at IS NULL
-           AND pending_since IS NOT NULL AND pending_expires_at IS NOT NULL
-           AND pending_expires_at > ?1 AND (time_version != 1 OR start_at > ?1)",
-    )
-    .bind(&now_s)
-    .fetch_all(pool)
-    .await
-    .unwrap_or_default();
-    for (bid, since_s, expires_s) in &candidates {
-        let (Ok(since), Ok(expires)) = (
-            chrono::DateTime::parse_from_rfc3339(since_s),
-            chrono::DateTime::parse_from_rfc3339(expires_s),
-        ) else {
-            continue;
-        };
-        let halfway = since.with_timezone(&Utc) + (expires - since) / 2;
-        if now < halfway {
-            continue;
-        }
-        // Claim first so a slow SMTP send can never produce a second nudge.
-        let claimed = sqlx::query(
-            "UPDATE bookings SET pending_reminder_sent_at = ?
-             WHERE id = ? AND status = 'pending' AND pending_reminder_sent_at IS NULL
-               AND pending_since = ? AND pending_expires_at = ?",
-        )
-        .bind(&now_s)
-        .bind(bid)
-        .bind(since_s)
-        .bind(expires_s)
-        .execute(pool)
-        .await
-        .map(|r| r.rows_affected())
-        .unwrap_or(0);
-        if claimed == 0 {
-            continue;
-        }
-        let (pool, smtp, bid) = (pool.clone(), smtp_config.clone(), bid.clone());
-        let expires = expires.with_timezone(&Utc);
-        spawn_emails(async move {
-            send_pending_nudge(&pool, &smtp, &bid, expires).await;
-        });
-        sweep.nudged += 1;
-    }
+    sweep.nudged = reminders::sweep(pool, secret_key, smtp_config.as_ref(), now).await;
     sweep
 }
 
@@ -435,7 +399,7 @@ async fn load_pending_row(pool: &SqlitePool, booking_id: &str) -> Option<Pending
                 CASE b.time_version WHEN 1 THEN b.start_at ELSE rtrim(b.start_at, 'Z') END AS start_at,
                 CASE b.time_version WHEN 1 THEN b.end_at ELSE rtrim(b.end_at, 'Z') END AS end_at,
                 et.title, COALESCE(b.guest_timezone, 'UTC'), b.language, b.guest_phone,
-                et.sms_phone_mode, et.id, a.user_id, b.confirm_token
+                et.sms_phone_mode, et.id, COALESCE(a.user_id, ''), b.confirm_token
          FROM bookings b
          JOIN event_types et ON et.id = b.event_type_id
          JOIN accounts a ON a.id = et.account_id
@@ -546,90 +510,6 @@ async fn notify_pending_expired(
         crate::sms::collects_phone(&sms_phone_mode),
     ) {
         crate::sms::notify_guest(pool, secret_key, crate::sms::SmsEvent::Expired, ctx).await;
-    }
-}
-
-/// The one host reminder for a request still unanswered halfway to its
-/// deadline: the approval request again, with the deadline spelled out.
-async fn send_pending_nudge(
-    pool: &SqlitePool,
-    smtp_config: &crate::email::SmtpConfig,
-    booking_id: &str,
-    expires: chrono::DateTime<Utc>,
-) {
-    let Some((
-        uid,
-        guest_name,
-        guest_email,
-        start_at,
-        end_at,
-        event_title,
-        guest_timezone,
-        guest_language,
-        _guest_phone,
-        _sms_phone_mode,
-        et_id,
-        owner_user_id,
-        confirm_token,
-    )) = load_pending_row(pool, booking_id).await
-    else {
-        return;
-    };
-    let stored_tz = get_host_tz(pool, &et_id).await;
-    let guest_tz = guest_timezone.parse::<Tz>().unwrap_or(Tz::UTC);
-    let (date, start_time, end_time) =
-        booking_strings_in_guest_tz(&start_at, &end_at, stored_tz, guest_tz);
-    let base_url = crate::settings::base_url();
-    // Read like the approval request it repeats, so the two cannot differ.
-    let GuestInput {
-        notes,
-        phone: guest_phone,
-        answers,
-    } = booking_guest_input(pool, &uid).await;
-    let details = crate::email::BookingDetails {
-        utc_times: crate::booking_time::ics_times(&start_at, &end_at),
-        event_title,
-        date,
-        start_time,
-        end_time,
-        guest_name,
-        guest_email,
-        guest_timezone,
-        uid: uid.clone(),
-        notes,
-        guest_phone,
-        answers,
-        guest_language,
-        host_timezone: stored_tz.name().to_string(),
-        resource_name: booking_resource_label(pool, &uid).await,
-        // Host-only reminder: the guest footer is for guests.
-        guest_footer: None,
-        ..Default::default()
-    };
-    for (host_id, name, email, language) in
-        pending_host_recipients(pool, &uid, &owner_user_id).await
-    {
-        // Per recipient: each must still be allowed to read them (#173).
-        let host_notes = host_notes_for_reader(pool, &uid, Some(&host_id)).await;
-        let host_details = crate::email::BookingDetails {
-            host_name: name,
-            host_email: email,
-            host_language: language,
-            ..details.clone()
-        };
-        log_email_result(
-            crate::email::send_host_approval_reminder(
-                smtp_config,
-                &host_details,
-                confirm_token.as_deref(),
-                base_url.as_deref(),
-                expires,
-                host_notes.as_deref(),
-            )
-            .await,
-            "host_approval_reminder",
-            &uid,
-        );
     }
 }
 

@@ -132,6 +132,13 @@ sms-cancelled = Réservation annulée : { $event }, le { $date } à { $time } ({
 sms-rescheduled = Réservation déplacée : { $event } aura lieu le { $date } à { $time } ({ $tz }).
 sms-reminder = Rappel : { $event } commence le { $date } à { $time } ({ $tz }).
 
+# Host SMS alerts. The dashboard link is appended when available.
+sms-host-request = Nouvelle demande sur calrs.
+sms-host-confirmed = Réservation confirmée sur calrs.
+sms-host-reminder = Une demande attend votre réponse.
+sms-host-cancelled = Réservation annulée sur calrs.
+sms-host-rescheduled = Réservation déplacée. Consultez calrs.
+
 # Shared labels used across the cancel / decline / approve / reschedule / claim flows
 
 common-detail-guest = Invité :
@@ -760,6 +767,38 @@ editor-code = Code en ligne
 editor-link = Insérer un lien (Ctrl+K)
 editor-toggle-preview = Afficher ou masquer l'aperçu
 editor-preview = Aperçu
+
+# Host notification settings and phone verification
+host-settings-heading = Notifications de réservation
+host-settings-help = Choisissez comment être informé des changements concernant vos réservations. Ces réglages ne s’appliquent qu’à vos notifications.
+host-settings-event = Événement
+host-settings-email = E-mail
+host-settings-sms = SMS
+host-settings-request = Demande à approuver
+host-settings-confirmed = Réservation confirmée automatiquement
+host-settings-reminder = Rappels des demandes en attente
+host-settings-cancelled = Réservation annulée
+host-settings-rescheduled = Réservation déplacée
+host-settings-quiet = Vous ne recevez pas de rappels par SMS entre 21 h et 8 h dans le fuseau horaire de votre profil. Les autres alertes SMS peuvent arriver à toute heure.
+host-settings-unavailable = Les SMS ne sont pas disponibles pour votre compte.
+host-settings-phone = Numéro de portable
+host-settings-send = Envoyer le code de vérification
+host-settings-code = Code à six chiffres
+host-settings-verify = Vérifier le numéro
+host-settings-verified-number = Numéro vérifié se terminant par { $digits }
+host-settings-remove = Supprimer le numéro et désactiver les SMS
+host-settings-reset = Annuler la vérification
+host-settings-save = Enregistrer les préférences de notification
+host-settings-saved = Préférences de notification enregistrées.
+host-settings-sent = Code envoyé. Il expire dans 10 minutes.
+host-settings-verified = Numéro vérifié. Choisissez vos alertes SMS et enregistrez vos préférences.
+host-settings-removed = Numéro supprimé. Les alertes SMS sont désactivées.
+host-settings-invalid = Saisissez un numéro de portable valide avec son indicatif international.
+host-settings-expired = Le code est incorrect ou a expiré. Vérifiez-le ou demandez un nouveau code.
+host-settings-limited = Attendez au moins une minute entre deux demandes de code. Vous pouvez en demander cinq par heure.
+host-settings-stale = Votre numéro de portable a changé. Vérifiez vos réglages et réessayez.
+host-settings-failed = Impossible d’envoyer le code. Réessayez plus tard.
+host-settings-text = Code calrs { $code }. Valable 10 min. Ne le partagez pas.
 
 # Profile and settings (templates/settings.html)
 
@@ -1451,7 +1490,7 @@ admin-send-test-email-btn = Envoyer l'e-mail de test
 admin-smtp-clear-confirm = Supprimer la configuration SMTP enregistrée en base ?
 admin-clear-db-config = Effacer la configuration en base
 admin-sms = Paramètres SMS
-admin-sms-help = Facultatif. Les SMS ne sont envoyés que pour les réservations sur les types d'événement où les « Notifications SMS » sont activées, et uniquement si l'invité a laissé un numéro.
+admin-sms-help = Les invités peuvent recevoir des SMS s’ils fournissent leur numéro et si les SMS sont activés pour le type d’événement. Les organisateurs peuvent choisir leurs propres alertes après avoir vérifié leur numéro de portable.
 admin-sms-test-sent = Message de test envoyé.
 admin-sms-test-checked = Identifiants acceptés.
 admin-sms-test-error = La passerelle SMS a refusé la requête.
@@ -1479,8 +1518,8 @@ admin-send-test-sms-hint-check = (laissez vide pour vérifier seulement les iden
 admin-send-test-sms-hint-e164 = (format E.164)
 admin-test-gateway = Tester la passerelle
 admin-sms-clear-confirm = Supprimer la configuration SMS enregistrée en base ?
-admin-sms-allow-all = Autoriser tout utilisateur à activer les SMS sur ses types d'événement
-admin-sms-allow-all-help = Désactivé par défaut : les SMS consomment le crédit du compte configuré ici, donc seuls les administrateurs peuvent basculer un type d'événement en mode SMS.
+admin-sms-allow-all = Autoriser tous les utilisateurs à activer les SMS pour leurs invités et pour eux-mêmes
+admin-sms-allow-all-help = Par défaut, seuls les administrateurs peuvent activer les SMS. Tous les messages consomment le crédit du compte configuré ici.
 admin-save-policy = Enregistrer la politique
 admin-guest-footer = Pied de page des e-mails aux invités
 admin-guest-footer-help = Un court texte ajouté à la fin de chaque e-mail envoyé aux invités et aux participants : confirmations, rappels, annulations, etc. Les e-mails destinés à l'hôte, et au membre d'équipe qui a pris en charge la réservation, ne sont pas modifiés.
@@ -1815,7 +1854,7 @@ troubleshoot-detail-unsupported-recurrence = { $calendar } (règle de répétiti
 etf-pending-blocks-slot = Les demandes en attente bloquent le créneau
 etf-pending-blocks-slot-help = Tant qu'une demande attend votre réponse, personne d'autre ne peut réserver ce créneau, sur ce type d'événement comme sur les autres.
 etf-pending-expiry = Expiration des demandes
-etf-pending-expiry-help = Même sans délai, une demande sans réponse expire au début de la réunion. Si vous fixez un délai, vous recevez un rappel à mi-parcours. La fermeture des réservations peut raccourcir ce délai. À l’expiration de la demande, l’invité reçoit un message lui proposant de choisir un autre créneau.
+etf-pending-expiry-help = Les demandes sans réponse expirent au début de la réunion. Vous pouvez fixer un délai plus court, que la fermeture des réservations peut encore réduire. Dans les deux cas, vous pouvez recevoir jusqu’à deux rappels espacés d’au moins deux heures. À l’expiration de la demande, l’invité reçoit un message lui proposant de choisir un autre créneau.
 etf-pending-expiry-never = Jusqu’au début de la réunion
 
 etf-pending-expiry-hours =

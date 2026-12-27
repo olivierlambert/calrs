@@ -1411,6 +1411,9 @@ pub(super) async fn settings_page(
         None,
         None,
         avatar_upload_error(&query),
+        &host_settings::settings_context(&state.pool, &auth_user.user.id, &state.secret_key).await,
+        can_enable_sms(&state.pool, &auth_user.user).await,
+        query.get("host_notice").map(String::as_str),
         sidebar,
         impersonating,
         &impersonating_name,
@@ -1508,6 +1511,9 @@ fn settings_render(
     success: Option<&str>,
     error: Option<&str>,
     upload_error: &str,
+    host_notifications: &minijinja::Value,
+    host_can_sms: bool,
+    host_notice: Option<&str>,
     sidebar: minijinja::Value,
     impersonating: bool,
     impersonating_name: &str,
@@ -1537,6 +1543,9 @@ fn settings_render(
         tmpl.render(context! {
             lang => lang,
             sidebar => sidebar,
+            host_notifications => host_notifications,
+            host_can_sms => host_can_sms,
+            host_notice => host_notice,
             form_name => values.name,
             // Follows the name being shown, so an edited name updates the
             // avatar preview too. A rejected empty name falls back to the
@@ -1687,6 +1696,9 @@ pub(super) async fn settings_save(
     // The sidebar is a parameter rather than a capture, so it can be moved into
     // whichever branch ends up rendering. An error path never saves, so it keeps
     // the language the request came in with.
+    let host_notifications =
+        host_settings::settings_context(&state.pool, &user.id, &state.secret_key).await;
+    let host_can_sms = can_enable_sms(&state.pool, user).await;
     let render_error = |error: &str, sidebar: minijinja::Value| {
         settings_render(
             &state,
@@ -1696,6 +1708,9 @@ pub(super) async fn settings_save(
             None,
             Some(error),
             "",
+            &host_notifications,
+            host_can_sms,
+            None,
             sidebar,
             imp,
             &imp_name,
@@ -1814,6 +1829,9 @@ pub(super) async fn settings_save(
                 Some(&crate::i18n::translate(lang, "settings-saved", None)),
                 None,
                 "",
+                &host_notifications,
+                host_can_sms,
+                None,
                 sidebar,
                 imp,
                 &imp_name,
@@ -2262,6 +2280,13 @@ pub(super) async fn host_cancel_booking(
         let guest_details = guest_details.clone();
         // The host copy goes to the user cancelling (#173).
         let host_notes = host_notes_for_reader(&state.pool, &details.uid, Some(&user.id)).await;
+        let notify_host = !was_pending
+            && host_alerts::email_enabled(
+                &state.pool,
+                Some(&user.id),
+                host_alerts::Event::Cancelled,
+            )
+            .await;
         spawn_emails(async move {
             log_email_result(
                 crate::email::send_guest_attendee_cancellations(&smtp_config, &guest_details).await,
@@ -2280,20 +2305,25 @@ pub(super) async fn host_cancel_booking(
                     "guest_cancellation",
                     &details.uid,
                 );
-                log_email_result(
-                    crate::email::send_host_cancellation(
-                        &smtp_config,
-                        &details,
-                        host_notes.as_deref(),
-                    )
-                    .await,
-                    "host_cancellation",
-                    &details.uid,
-                );
+                if notify_host {
+                    log_email_result(
+                        crate::email::send_host_cancellation(
+                            &smtp_config,
+                            &details,
+                            host_notes.as_deref(),
+                        )
+                        .await,
+                        "host_cancellation",
+                        &details.uid,
+                    );
+                }
             }
         });
     }
 
+    if !was_pending {
+        host_alerts::queue(state, booking_id, host_alerts::Event::Cancelled, None);
+    }
     // Cancellation SMS to the guest, independent of SMTP. Declines
     // (pending -> declined) get the same "cancelled" wording as a confirmed
     // cancellation: the guest never had a confirmed slot to begin with, so the

@@ -132,6 +132,13 @@ sms-cancelled = Agendamento cancelado: { $event }, { $date } às { $time } ({ $t
 sms-rescheduled = Agendamento remarcado: { $event } agora é { $date } às { $time } ({ $tz }).
 sms-reminder = Lembrete: { $event } começa { $date } às { $time } ({ $tz }).
 
+# Host SMS alerts. The dashboard link is appended when available.
+sms-host-request = Novo pedido de agendamento.
+sms-host-confirmed = Agendamento confirmado no calrs.
+sms-host-reminder = Um pedido aguarda sua resposta.
+sms-host-cancelled = Agendamento cancelado no calrs.
+sms-host-rescheduled = Agendamento remarcado.
+
 # Shared labels used across the cancel / decline / approve / reschedule / claim flows
 
 common-detail-guest = Convidado:
@@ -760,6 +767,38 @@ editor-code = Código embutido
 editor-link = Inserir link (Ctrl+K)
 editor-toggle-preview = Mostrar ou ocultar a pré-visualização
 editor-preview = Pré-visualização
+
+# Host notification settings and phone verification
+host-settings-heading = Notificações de agendamento
+host-settings-help = Escolha como receber atualizações sobre seus agendamentos. Essas configurações afetam apenas as suas notificações.
+host-settings-event = Atividade de agendamento
+host-settings-email = E-mail
+host-settings-sms = SMS
+host-settings-request = Pedido de aprovação
+host-settings-confirmed = Agendamento confirmado automaticamente
+host-settings-reminder = Lembretes de pedidos pendentes
+host-settings-cancelled = Agendamento cancelado
+host-settings-rescheduled = Agendamento remarcado
+host-settings-quiet = Você não receberá lembretes por SMS entre 21h e 8h no fuso horário do seu perfil. Outros alertas por SMS podem chegar a qualquer hora.
+host-settings-unavailable = O envio de SMS não está disponível para sua conta.
+host-settings-phone = Número de celular
+host-settings-send = Enviar código de verificação
+host-settings-code = Código de seis dígitos
+host-settings-verify = Verificar número
+host-settings-verified-number = Número verificado com final { $digits }
+host-settings-remove = Remover o número e desativar os SMS
+host-settings-reset = Cancelar verificação
+host-settings-save = Salvar configurações de notificações
+host-settings-saved = Configurações de notificações salvas.
+host-settings-sent = Código enviado. Ele expira em 10 minutos.
+host-settings-verified = Número verificado. Escolha os alertas por SMS e salve as configurações.
+host-settings-removed = Número removido. Os alertas por SMS estão desativados.
+host-settings-invalid = Insira um número de celular válido com o código do país.
+host-settings-expired = O código está incorreto ou expirou. Confira o código ou solicite outro.
+host-settings-limited = Aguarde pelo menos um minuto entre os pedidos de código. Você pode solicitar até cinco por hora.
+host-settings-stale = Seu número de celular mudou. Confira as configurações e tente novamente.
+host-settings-failed = Não foi possível enviar o código. Tente novamente mais tarde.
+host-settings-text = Seu código calrs é { $code }. Válido por 10 min. Não compartilhe.
 
 # Profile and settings (templates/settings.html)
 
@@ -1451,7 +1490,7 @@ admin-send-test-email-btn = Enviar o e-mail de teste
 admin-smtp-clear-confirm = Excluir a configuração de SMTP salva no banco de dados?
 admin-clear-db-config = Limpar a configuração do banco de dados
 admin-sms = Configurações de SMS
-admin-sms-help = Opcional. Os SMS só são enviados em agendamentos de tipos de evento com as «Notificações por SMS» ativadas, e apenas quando o convidado deixou um número de telefone.
+admin-sms-help = Os convidados podem receber SMS se o tipo de evento permitir e eles informarem o telefone. Os anfitriões podem escolher seus próprios alertas depois de verificar o número de celular.
 admin-sms-test-sent = Mensagem de teste enviada.
 admin-sms-test-checked = Credenciais aceitas.
 admin-sms-test-error = O gateway de SMS recusou a requisição.
@@ -1479,8 +1518,8 @@ admin-send-test-sms-hint-check = (deixe em branco para apenas verificar as crede
 admin-send-test-sms-hint-e164 = (formato E.164)
 admin-test-gateway = Testar o gateway
 admin-sms-clear-confirm = Excluir a configuração de SMS salva no banco de dados?
-admin-sms-allow-all = Permitir que qualquer usuário ative os SMS nos seus tipos de evento
-admin-sms-allow-all-help = Desativado por padrão: os SMS gastam crédito da conta configurada aqui, então apenas administradores podem colocar um tipo de evento em modo SMS.
+admin-sms-allow-all = Permitir que todos os usuários ativem SMS para os convidados e para si mesmos
+admin-sms-allow-all-help = Por padrão, somente administradores podem ativar os SMS. Todas as mensagens consomem créditos da conta configurada aqui.
 admin-save-policy = Salvar a política
 admin-guest-footer = Rodapé dos e-mails para convidados
 admin-guest-footer-help = Um texto curto adicionado ao final de cada e-mail enviado a convidados e participantes: confirmações, lembretes, cancelamentos etc. Os e-mails do anfitrião e do membro da equipe que assumiu o agendamento não mudam.
@@ -1815,7 +1854,7 @@ troubleshoot-detail-unsupported-recurrence = { $calendar } (regra de repetição
 etf-pending-blocks-slot = Pedidos pendentes bloqueiam o horário
 etf-pending-blocks-slot-help = Enquanto um pedido aguarda sua resposta, ninguém mais pode agendar esse horário, nem neste nem nos seus outros tipos de evento.
 etf-pending-expiry = Expiração dos pedidos
-etf-pending-expiry-help = Pedidos sem resposta expiram no início da reunião, mesmo sem limite de tempo. Se você definir um prazo, ele será reduzido se o horário deixar de aceitar reservas antes. Se você definir um prazo, receberá um lembrete na metade dele. Quando o pedido expira, o convidado é orientado a escolher outro horário.
+etf-pending-expiry-help = Os pedidos sem resposta expiram no início da reunião. Você pode definir um prazo menor, que poderá ser reduzido se as reservas encerrarem antes. Nos dois casos, você pode receber até dois lembretes com um intervalo de pelo menos duas horas. Quando o pedido expira, o convidado é orientado a escolher outro horário.
 etf-pending-expiry-never = Até o início da reunião
 
 etf-pending-expiry-hours =

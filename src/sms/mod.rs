@@ -11,8 +11,9 @@
 //! rest (`crate::crypto`) and a `CALRS_SMS_*` environment block that overrides
 //! the database wholesale.
 //!
-//! The whole feature is opt-in twice over: with no `sms_config` row *and* every
-//! event type leaving `sms_phone_mode` at `off`, nothing here ever runs.
+//! The instance gateway serves two independent opt-ins. Event types decide
+//! whether to collect guest numbers. Hosts verify their own number and
+//! choose their own notifications in their profile.
 
 use anyhow::Result;
 use async_trait::async_trait;

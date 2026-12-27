@@ -1,3 +1,4 @@
+use crate::web::host_alerts;
 use anyhow::{bail, Result};
 use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime, Utc};
 use chrono_tz::Tz;
@@ -428,17 +429,18 @@ pub async fn run(pool: &SqlitePool, key: &[u8; 32], cmd: BookingCommands) -> Res
             println!("  {} {} <{}>", "Guest:".bold(), guest_name, guest_email);
             println!("  {} {}", "ID:".bold(), &id[..8]);
 
+            host_alerts::send_sms(pool, key, &id, host_alerts::Event::Confirmed, Some(0)).await;
             // Send email notifications if SMTP is configured
             if let Some(smtp_config) = crate::email::load_smtp_config(pool, key).await? {
                 // Fetch host info (name, booking email, timezone)
-                let host: Option<(String, String, Option<String>, Option<String>)> = sqlx::query_as(
-                    "SELECT u.name, COALESCE(u.booking_email, u.email), u.timezone, u.language FROM users u JOIN accounts a ON a.user_id = u.id WHERE a.id = (SELECT account_id FROM event_types WHERE id = ?)",
+                let host: Option<(String, String, String, Option<String>, Option<String>)> = sqlx::query_as(
+                    "SELECT u.id, u.name, COALESCE(u.booking_email, u.email), u.timezone, u.language FROM users u JOIN accounts a ON a.user_id = u.id WHERE a.id = (SELECT account_id FROM event_types WHERE id = ?)",
                 )
                 .bind(&et_id)
                 .fetch_optional(pool)
                 .await?;
 
-                if let Some((host_name, host_email, host_timezone, host_language)) = host {
+                if let Some((host_id, host_name, host_email, host_timezone, host_language)) = host {
                     let details = crate::email::BookingDetails {
                         utc_times: crate::booking_time::ics_times(&start_at, &end_at),
                         event_title: et_title.clone(),
@@ -481,15 +483,23 @@ pub async fn run(pool: &SqlitePool, key: &[u8; 32], cmd: BookingCommands) -> Res
                         Err(e) => println!("{} {}", "failed:".red(), e),
                     }
 
-                    print!(
-                        "  {} Sending notification to {}… ",
-                        "…".dimmed(),
-                        details.host_email
-                    );
-                    io::stdout().flush().unwrap();
-                    match crate::email::send_host_notification(&smtp_config, &details).await {
-                        Ok(_) => println!("{}", "sent".green()),
-                        Err(e) => println!("{} {}", "failed:".red(), e),
+                    if host_alerts::email_enabled(
+                        pool,
+                        Some(&host_id),
+                        host_alerts::Event::Confirmed,
+                    )
+                    .await
+                    {
+                        print!(
+                            "  {} Sending notification to {}… ",
+                            "…".dimmed(),
+                            details.host_email
+                        );
+                        io::stdout().flush().unwrap();
+                        match crate::email::send_host_notification(&smtp_config, &details).await {
+                            Ok(_) => println!("{}", "sent".green()),
+                            Err(e) => println!("{} {}", "failed:".red(), e),
+                        }
                     }
                 }
             }
@@ -635,6 +645,8 @@ pub async fn run(pool: &SqlitePool, key: &[u8; 32], cmd: BookingCommands) -> Res
                     }
                     crate::web::resource_delete_booking(pool, key, &uid).await;
 
+                    host_alerts::send_sms(pool, key, &full_id, host_alerts::Event::Cancelled, None)
+                        .await;
                     // Send cancellation emails
                     if let Some(smtp_config) = crate::email::load_smtp_config(pool, key).await? {
                         let host: Option<(String, String, Option<String>, Option<String>)> =
@@ -744,27 +756,35 @@ pub async fn run(pool: &SqlitePool, key: &[u8; 32], cmd: BookingCommands) -> Res
                             )
                             .await;
 
-                            print!(
-                                "  {} Sending cancellation to {}… ",
-                                "…".dimmed(),
-                                details.host_email
-                            );
-                            io::stdout().flush().unwrap();
-                            let host_notes = crate::web::host_notes_for_reader(
+                            if host_alerts::email_enabled(
                                 pool,
-                                &details.uid,
                                 host_user_id.as_deref(),
-                            )
-                            .await;
-                            match crate::email::send_host_cancellation(
-                                &smtp_config,
-                                &details,
-                                host_notes.as_deref(),
+                                host_alerts::Event::Cancelled,
                             )
                             .await
                             {
-                                Ok(_) => println!("{}", "sent".green()),
-                                Err(e) => println!("{} {}", "failed:".red(), e),
+                                print!(
+                                    "  {} Sending cancellation to {}… ",
+                                    "…".dimmed(),
+                                    details.host_email
+                                );
+                                io::stdout().flush().unwrap();
+                                let host_notes = crate::web::host_notes_for_reader(
+                                    pool,
+                                    &details.uid,
+                                    host_user_id.as_deref(),
+                                )
+                                .await;
+                                match crate::email::send_host_cancellation(
+                                    &smtp_config,
+                                    &details,
+                                    host_notes.as_deref(),
+                                )
+                                .await
+                                {
+                                    Ok(_) => println!("{}", "sent".green()),
+                                    Err(e) => println!("{} {}", "failed:".red(), e),
+                                }
                             }
                         }
                     }

@@ -42,6 +42,7 @@ Use **Profile & Settings** to configure:
 - Where you are based and the languages you speak, shown on your public profile when set.
 - Your timezone, language, public-page language policy and theme mode.
 - Your booking email, used for booking communications when it differs from your account email.
+- [Booking notifications](./sms.md#host-notifications) by email or SMS, including reminders for unanswered requests.
 - Default working hours and the first day of the week.
 - Whether colleagues may include you in dynamic group links.
 - [Two-factor authentication](./authentication.md#two-factor-authentication-totp), [API tokens](./api.md) and [connected apps](./mcp.md).

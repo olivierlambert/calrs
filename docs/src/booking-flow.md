@@ -95,7 +95,14 @@ Every request expires by the start of the meeting. **Until the meeting starts** 
 
 The deadline is set when the request is made. With a timeout, it is capped at the last moment another guest can book the slot (start minus minimum notice). If that moment has already passed, the cap is the meeting start. A reschedule that requires a new decision starts a fresh window.
 
-- With a timeout, the host receives one email reminder halfway to the deadline.
+Hosts can receive up to two reminders while a decision is still possible. In **Profile & Settings > Booking notifications**, email reminders start on and [SMS reminders](./sms.md#host-notifications) start off. These choices are separate from reminders for confirmed meetings.
+
+- With an explicit timeout, calrs keeps the halfway reminder if it falls at least 30 minutes after the request.
+- It also considers 24 hours after receipt, 24 hours before the meeting and 2 hours before the meeting. These reminders must fall at least two hours after receipt and before the actual deadline. Nearby reminders are combined, with at least two hours between sends.
+- After downtime, reminders 12 hours old or older are skipped. Approval, decline, cancellation and expiry end the schedule. A new time awaiting approval starts a new schedule.
+
+### When the deadline passes
+
 - At the deadline the request leaves the decision queue. The dashboard and emailed decision links reject late decisions, including while the background worker is between runs.
 - The worker checks once a minute. It records **Expired — No response**, sends the host a short notice and invites the guest to choose another time in their booking language. The guest receives an email and, when configured, an SMS. The email includes a link for public event types when available.
 - History and statistics distinguish automatic expiry from a host refusal. The API keeps the status `declined` for both. The automatic expiry webhook is `booking.expired`.

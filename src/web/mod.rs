@@ -17,6 +17,8 @@ mod directory;
 mod event_types;
 mod ews_admin;
 mod format;
+pub(crate) mod host_alerts;
+mod host_settings;
 mod hosts;
 mod invites;
 mod landing;
@@ -1100,6 +1102,10 @@ pub async fn create_router(
             "/dashboard/settings",
             get(settings_page).post(settings_save),
         )
+        .route("/dashboard/settings/notifications", post(host_settings::save))
+        .route("/dashboard/settings/notifications/send", post(host_settings::send_code))
+        .route("/dashboard/settings/notifications/verify", post(host_settings::verify_code))
+        .route("/dashboard/settings/notifications/remove", post(host_settings::remove_phone))
         .route("/dashboard/settings/timezone", post(update_timezone))
         // Room for the multipart framing around a 2 MB avatar, as for the
         // logo below: Axum's default limit covers the whole body.

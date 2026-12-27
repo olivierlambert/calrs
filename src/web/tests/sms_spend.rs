@@ -8,7 +8,7 @@ use super::*;
 /// concurrent sends really overlap. Answers every request with `status`
 /// after `delay`, and counts the requests it received. A `status` of 0
 /// reads the request and hangs up without answering.
-async fn spawn_gateway(
+pub(super) async fn spawn_gateway(
     status: u16,
     delay: std::time::Duration,
 ) -> (String, Arc<std::sync::atomic::AtomicUsize>) {
