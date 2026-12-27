@@ -29,7 +29,7 @@ const _: () = assert!(BOOKING_BODY_LIMIT >= BOOKING_BODY_WORST);
 /// Page size of the lists.
 const PAGE: usize = 100;
 /// Longest slot window, in days.
-const MAX_SLOT_DAYS: i64 = 31;
+pub(super) const MAX_SLOT_DAYS: i64 = 31;
 /// Bookings one user may create through the API in 24 hours.
 const API_DAILY_BOOKINGS: i64 = 50;
 /// Additional attendees one API booking may carry, whatever the event type
@@ -945,11 +945,11 @@ pub(super) struct WriteAnswer {
 /// What `caller` may do with event type `id`: manage it (owner or team
 /// admin), only see it (an internal type the directory offers them), or
 /// nothing (`None`, answered as not found). Disabled types are not found.
-async fn event_type_access(
+pub(super) async fn event_type_access(
     pool: &SqlitePool,
     user_id: &str,
     id: &str,
-) -> Result<Option<bool>, ApiError> {
+) -> Result<Option<bool>, sqlx::Error> {
     let row: Option<(String, bool)> = sqlx::query_as(&format!(
         "SELECT et.visibility, {MANAGES_EVENT_TYPE}
          FROM event_types et LEFT JOIN accounts a ON a.id = et.account_id
@@ -1187,7 +1187,16 @@ pub(super) async fn event_type_slots(
             "from must be between yesterday and a year ahead.",
         ));
     }
-    let slots = api_slots(&state, &id, host_tz, guest_tz, from, to).await?;
+    let slots = slots_for_dates(
+        &state.pool,
+        Some(&state.secret_key),
+        &id,
+        host_tz,
+        guest_tz,
+        from,
+        to,
+    )
+    .await?;
     let answer = SlotList {
         event_type_id: id,
         timezone: guest_tz.name().to_string(),
@@ -1199,24 +1208,25 @@ pub(super) async fn event_type_slots(
 }
 
 /// The slots of event type `id` whose guest-local day is in `from..=to`,
-/// computed as its booking page computes them: the same calendar sync, busy
-/// source (the owner, or the team's members by scheduling mode) and
-/// `compute_slots`, over a window padded by a day each side.
-async fn api_slots(
-    state: &AppState,
+/// over a window padded by a day each side. REST supplies a key for the
+/// booking page's on-demand refresh. Without one, MCP uses only cached
+/// calendars and resource feeds and refuses slots if any busy read fails.
+pub(super) async fn slots_for_dates(
+    pool: &SqlitePool,
+    refresh_key: Option<&crate::crypto::SecretKey>,
     id: &str,
     host_tz: Tz,
     guest_tz: Tz,
     from: NaiveDate,
     to: NaiveDate,
-) -> Result<Vec<Slot>, ApiError> {
+) -> Result<Vec<Slot>, sqlx::Error> {
     let et: (i32, i32, i32, i32, Option<String>, String, String) = sqlx::query_as(
         "SELECT et.duration_min, et.buffer_before, et.buffer_after, et.min_notice_min, et.team_id,
                 et.scheduling_mode, COALESCE(a.user_id, '')
          FROM event_types et LEFT JOIN accounts a ON a.id = et.account_id WHERE et.id = ?",
     )
     .bind(id)
-    .fetch_one(&state.pool)
+    .fetch_one(pool)
     .await?;
     let (duration, buffer_before, buffer_after, min_notice, team_id, mode, owner) = et;
     let host_today = Utc::now().with_timezone(&host_tz).date_naive();
@@ -1233,19 +1243,19 @@ async fn api_slots(
         buffer_before,
         buffer_after,
     );
-    let busy = match &team_id {
-        Some(team_id) => {
+    let busy = match (&team_id, refresh_key) {
+        (Some(team_id), Some(key)) => {
             let mut sync_tasks = tokio::task::JoinSet::new();
-            for uid in team_member_ids(&state.pool, id, team_id).await {
-                let pool = state.pool.clone();
-                let key = state.secret_key.clone();
+            for uid in team_member_ids(pool, id, team_id).await {
+                let pool = pool.clone();
+                let key = key.clone();
                 sync_tasks.spawn(async move {
                     crate::commands::sync::sync_if_stale(&pool, &key, &uid).await;
                 });
             }
             while sync_tasks.join_next().await.is_some() {}
             team_busy_source(
-                &state.pool,
+                pool,
                 id,
                 team_id,
                 mode == "collective",
@@ -1255,11 +1265,11 @@ async fn api_slots(
             )
             .await
         }
-        None => {
-            crate::commands::sync::sync_if_stale(&state.pool, &state.secret_key, &owner).await;
+        (None, Some(key)) => {
+            crate::commands::sync::sync_if_stale(pool, key, &owner).await;
             BusySource::Individual(
                 fetch_busy_times_for_user(
-                    &state.pool,
+                    pool,
                     &owner,
                     window_start,
                     window_end,
@@ -1269,23 +1279,65 @@ async fn api_slots(
                 .await,
             )
         }
+        (Some(team_id), None) => {
+            try_team_busy_source(
+                pool,
+                id,
+                team_id,
+                mode == "collective",
+                window_start,
+                window_end,
+                host_tz,
+            )
+            .await?
+        }
+        (None, None) => BusySource::Individual(
+            try_fetch_busy_times_for_user(
+                pool,
+                &owner,
+                window_start,
+                window_end,
+                host_tz,
+                Some(id),
+            )
+            .await?,
+        ),
     };
-    let days = compute_slots(
-        &state.pool,
-        id,
-        duration,
-        buffer_before,
-        buffer_after,
-        min_notice,
-        start_offset,
-        days_ahead,
-        get_booking_window(&state.pool, id).await,
-        host_tz,
-        guest_tz,
-        busy,
-        None,
-    )
-    .await;
+    let days = if refresh_key.is_some() {
+        compute_slots(
+            pool,
+            id,
+            duration,
+            buffer_before,
+            buffer_after,
+            min_notice,
+            start_offset,
+            days_ahead,
+            get_booking_window(pool, id).await,
+            host_tz,
+            guest_tz,
+            busy,
+            None,
+        )
+        .await
+    } else {
+        try_compute_slots_cached(
+            pool,
+            id,
+            duration,
+            buffer_before,
+            buffer_after,
+            min_notice,
+            start_offset,
+            days_ahead,
+            try_get_booking_window(pool, id).await?,
+            host_tz,
+            guest_tz,
+            busy,
+            None,
+        )
+        .await?
+    };
     let mut slots = Vec::new();
     for slot in days.iter().flat_map(|d| &d.slots) {
         let Ok(local) = NaiveDateTime::parse_from_str(
@@ -1444,14 +1496,14 @@ async fn hosted_booking(
     Ok(Some(booking_json(row, true, api_answers(answers))))
 }
 
-fn encode_cursor(start_at: &str, id: &str) -> String {
+pub(super) fn encode_cursor(start_at: &str, id: &str) -> String {
     base64::Engine::encode(
         &base64::engine::general_purpose::URL_SAFE_NO_PAD,
         format!("{start_at}\n{id}"),
     )
 }
 
-fn decode_cursor(cursor: &str) -> Option<(String, String)> {
+pub(super) fn decode_cursor(cursor: &str) -> Option<(String, String)> {
     if cursor.len() > 256 {
         return None;
     }

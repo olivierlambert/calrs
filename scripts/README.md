@@ -62,6 +62,12 @@ checks phone verification, per-channel preferences, notification delivery and
 number removal. It uses a local SMS gateway and checks English, French and
 Arabic at desktop and mobile widths.
 
+Run `node scripts/test-mcp-bookings-browser.mjs` to connect a temporary
+loopback client. It checks read-only OAuth consent and PKCE, account
+matching against a simulated verified identity, dashboard and MCP counts,
+a decision between calls, confirmed booking lookup and revocation.
+All client registration and bookings stay on the disposable local server.
+
 # MFA browser test
 
 Run from the repository root with Node.js 22+ and Chrome installed:

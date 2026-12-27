@@ -1170,6 +1170,7 @@ macro_rules! claimable_scope {
     };
 }
 
+pub(super) const PENDING_SCOPE: &str = pending_scope!();
 const PENDING_COUNT: &str = concat!("SELECT COUNT(*)", pending_scope!());
 const PENDING_SELECT: &str = concat!(
     "SELECT b.id, b.guest_name, b.guest_email,

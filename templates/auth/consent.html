@@ -24,6 +24,7 @@
     {% if invites %}<li>{{ t("oauth-invites") }}</li>{% endif %}
     {% if slots %}<li>{{ t("oauth-slots") }}</li>{% endif %}
     {% if bookings_read %}<li>{{ t("oauth-bookings-read") }}</li>{% endif %}
+    {% if profile_read %}<li>{{ t("oauth-profile-read") }}</li>{% endif %}
     {% if bookings_write %}<li>{{ t("oauth-bookings-write") }}</li>{% endif %}
   </ul>
   {% if api_closed %}<p class="oauth-consent-intro" role="alert">{{ t("oauth-api-closed") }}</p>{% endif %}

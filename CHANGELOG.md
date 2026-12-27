@@ -206,6 +206,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ### Added
 
+- **Read-only MCP tools**. Assistants can verify the connected account, count requests you can still decide, read hosted bookings and look up available slots or public booking links. Request `profile:read bookings:read` for the approval queue and identity check. Slot lookup requires `slots:read`. Existing grants retain their permissions.
+
 - **Calendar selection before the first sync** (#448, by @bonzani). When you connect CalDAV, Google Calendar, personal Exchange or Microsoft 365, choose which calendars to sync before calrs fetches their events. Existing calendars keep their settings. Calendars discovered later start unchecked unless you opt in to automatic sync. Admin-managed Exchange keeps syncing new folders automatically.
 - **Calendar discovery from the CLI** (#448). Use `calrs source calendars <source> --discover` to list CalDAV calendars without fetching events. Use `--sync-new true` or `--sync-new false` to control automatic sync for calendars discovered later.
 - **Host rescheduling** (#479, by @yak14). On Bookings, choose a new time yourself or send the guest a link. Moving a pending request confirms it. A stale form cannot move the same booking twice.

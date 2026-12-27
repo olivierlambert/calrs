@@ -2252,6 +2252,7 @@ admin-figures-cached = Números de agendamentos calculados há { $seconds } s.
 # OAuth connection consent (templates/auth/consent.html)
 oauth-title = Conectar um aplicativo
 oauth-intro = Permitir que este aplicativo acesse o calrs como { $email }? O nome é fornecido pelo desenvolvedor. Confira o endereço de retorno antes de aprovar.
+oauth-profile-read = Consultar o ID da sua conta, seu endereço de e-mail, o status de verificação desse endereço e seu fuso horário
 oauth-events = Consultar os tipos de evento aos quais você tem acesso
 oauth-blocks = Consultar seus horários ocupados
 oauth-invites = Criar links de convite com suas permissões

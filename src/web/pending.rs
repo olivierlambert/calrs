@@ -42,7 +42,7 @@ pub(super) async fn read_pending_decision_deadline(
 }
 
 /// The meeting start and the last instant for a host decision, both in UTC.
-fn decision_times(
+pub(super) fn decision_times(
     version: i32,
     value: &str,
     zone: &str,

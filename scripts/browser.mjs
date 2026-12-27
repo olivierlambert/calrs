@@ -6,7 +6,7 @@ import { resolve, join } from 'node:path'
 import { createServer } from 'node:net'
 
 // Each scenario gets a new server, SQLite database and browser profile.
-export async function withBrowser(name, scenario) {
+export async function withBrowser(name, scenario, { localBaseUrl = false } = {}) {
   const dir = await mkdtemp(join(tmpdir(), `calrs-${name}-`))
   const binary = resolve(process.env.CALRS_BINARY || 'target/debug/calrs')
   const reserve = createServer()
@@ -14,7 +14,9 @@ export async function withBrowser(name, scenario) {
   const port = reserve.address().port
   await new Promise(r => reserve.close(r))
   const base = `http://localhost:${port}`
-  const server = spawn(binary, ['--data-dir', join(dir, 'data'), 'serve', '--port', String(port)])
+  const server = spawn(binary, ['--data-dir', join(dir, 'data'), 'serve', '--port', String(port)], {
+    env: localBaseUrl ? { ...process.env, CALRS_BASE_URL: base } : process.env,
+  })
   let serverLog = ''
   server.stdout.on('data', d => { serverLog += d })
   server.stderr.on('data', d => { serverLog += d })

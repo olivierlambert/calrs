@@ -78,9 +78,8 @@ API as a second resource:
 
 Registration, consent, PKCE, token lifetimes (one-hour access tokens, rotating
 refresh tokens, 30-day grants) and revocation work as described for MCP. A
-grant is bound to its resource: an MCP token does not open the API, an API
-token does not open `/mcp`, and the scopes of one resource cannot be requested
-for the other. When the API is closed to a user, the consent page says so and
+grant is bound to its resource: each token works only for its intended resource,
+even for permission names such as `bookings:read` that both support. When the API is closed to a user, the consent page says so and
 offers no Allow button. API grants appear under **Profile & Settings → Connected apps**
 with their permissions, and are revoked there.
 

@@ -493,6 +493,7 @@ troubleshoot-microsoft-not-ready = Ihr Microsoft-Kalender ist noch nicht zum ers
 # OAuth connection consent (templates/auth/consent.html)
 
 oauth-intro = Dieser Anwendung Zugriff auf calrs als { $email } erlauben? Der Name wird vom Entwickler angegeben. Prüfen Sie die Rückrufadresse, bevor Sie zustimmen.
+oauth-profile-read = Ihre Konto-ID, Ihre E-Mail-Adresse, den Bestätigungsstatus der Adresse und Ihre Zeitzone lesen
 oauth-events = Terminarten lesen, auf die Sie Zugriff haben
 oauth-blocks = Ihre belegten Kalenderzeiten lesen
 oauth-invites = Einladungslinks mit Ihren Berechtigungen erstellen

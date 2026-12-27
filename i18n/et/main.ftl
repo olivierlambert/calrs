@@ -2252,6 +2252,7 @@ admin-figures-cached = Broneeringute arvud arvutati { $seconds } s tagasi.
 # OAuth connection consent (templates/auth/consent.html)
 oauth-title = Ühenda rakendus
 oauth-intro = Kas lubad sellel rakendusel kasutada calrs-i kasutajana { $email }? Nime määrab rakenduse arendaja. Kontrolli enne lubamist tagasisuunamise aadressi.
+oauth-profile-read = Loe oma konto ID-d, e-posti aadressi, selle kinnitamise olekut ja ajavööndit
 oauth-events = Loe sündmuste tüüpe, millele sul on juurdepääs
 oauth-blocks = Loe oma kalendri hõivatud aegu
 oauth-invites = Loo broneerimiskutse linke oma õigustega

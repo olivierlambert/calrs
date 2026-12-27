@@ -61,7 +61,7 @@ This is the feature map for v2, including capabilities carried forward from v1. 
 | Administration | Manage users, groups and instance policies, impersonate users for troubleshooting, inspect booking and calendar health. [Admin dashboard](./admin.md) |
 | Webhooks | Deliver signed booking lifecycle events with retries and stable delivery IDs. [Webhooks](./webhooks.md) |
 | REST API and OpenAPI | Use scoped OAuth or personal access tokens for event types, slots and booking operations, including optional question answers; use `/api/docs` for the interactive reference. [REST API](./api.md) |
-| MCP | Authorize an OAuth-capable Streamable HTTP client to list event types, create invites and read cached busy intervals. [MCP](./mcp.md) |
+| MCP | Authorize an OAuth-capable Streamable HTTP client to read pending approvals, bookings, available slots, public links and busy intervals, or create invites. [MCP](./mcp.md) |
 | Operator CLI | Manage sources, sync, event types, bookings, users, time off and configuration; import calendar OAuth credentials and export non-secret configuration. [CLI reference](./cli-reference.md) |
 | Self-hosting | Run a container or systemd service, keep SQLite and credential-key backups, configure trusted proxies and private calendar hosts. [Deployment](./deployment.md), [security](./security.md) |
 

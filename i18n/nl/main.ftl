@@ -2254,6 +2254,7 @@ admin-figures-cached = Boekingscijfers { $seconds } s geleden berekend.
 # OAuth connection consent (templates/auth/consent.html)
 oauth-title = Een toepassing verbinden
 oauth-intro = Deze toepassing toegang geven tot calrs als { $email }? De naam wordt opgegeven door de ontwikkelaar. Controleer het terugkeeradres voordat je toestemming geeft.
+oauth-profile-read = Je account-ID, e-mailadres, de verificatiestatus van dat adres en je tijdzone lezen
 oauth-events = Afspraaktypes lezen waartoe je toegang hebt
 oauth-blocks = Je bezette agendatijden lezen
 oauth-invites = Uitnodigingslinks maken met jouw rechten

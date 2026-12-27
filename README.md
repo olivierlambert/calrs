@@ -72,7 +72,7 @@ Guides: [Email](docs/src/booking-flow.md#email-notifications) · [SMS](docs/src/
 ### Integrations and administration
 
 - **REST API** with scoped personal access tokens or OAuth, booking operations, optional question answers and OpenAPI 3.1. Signed-in interactive reference at `/api/docs`.
-- **MCP over Streamable HTTP** at `/mcp`, with OAuth consent: list event types, generate invitations and read cached busy intervals.
+- **MCP over Streamable HTTP** at `/mcp`, with OAuth consent for pending approvals, hosted bookings, bookable slots, public links, event types, busy intervals and invitations.
 - **Signed outgoing booking webhooks** with retries and stable delivery IDs.
 - Local accounts with optional or required **TOTP MFA**, recovery codes, or **OIDC SSO** and group sync.
 - Admin controls for registration, users, integration permissions, calendar health, SMTP, branding and impersonation.

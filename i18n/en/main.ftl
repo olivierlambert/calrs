@@ -1,6 +1,7 @@
 # OAuth connection consent
 oauth-title = Connect an application
 oauth-intro = Allow this application to access calrs as { $email }? The application name is supplied by its developer. Check the callback address before approving.
+oauth-profile-read = Read your account ID, email address, email verification status and time zone
 oauth-events = Read event types you can access
 oauth-blocks = Read your calendar busy times
 oauth-invites = Create booking invite links with your permissions

@@ -69,6 +69,7 @@ async fn apps_page(
                 invites => has(crate::oauth::SCOPES[2]),
                 slots => has(crate::oauth::API_SCOPES[1]),
                 bookings_read => has(crate::oauth::API_SCOPES[2]),
+                profile_read => has(crate::oauth::SCOPES[4]),
                 bookings_write => has(crate::oauth::API_SCOPES[3]),
                 approved => grant_day(created, tz, lang),
                 last_used => used.map(|t| grant_day(t, tz, lang)),

@@ -2252,6 +2252,7 @@ admin-figures-cached = Buchungszahlen vor { $seconds } s berechnet.
 # OAuth connection consent (templates/auth/consent.html)
 oauth-title = Eine Anwendung verbinden
 oauth-intro = Dieser Anwendung Zugriff auf calrs als { $email } erlauben? Der Name wird vom Entwickler angegeben. Prüfe die Rückrufadresse, bevor du zustimmst.
+oauth-profile-read = Deine Konto-ID, deine E-Mail-Adresse, den Bestätigungsstatus der Adresse und deine Zeitzone lesen
 oauth-events = Terminarten lesen, auf die du Zugriff hast
 oauth-blocks = Deine belegten Kalenderzeiten lesen
 oauth-invites = Einladungslinks mit deinen Berechtigungen erstellen
