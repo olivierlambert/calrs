@@ -470,7 +470,8 @@ async fn provisioning_again_follows_a_changed_address() {
 async fn managed_mailbox_change_rolls_back_if_calendar_cleanup_fails() {
     let (_, pool, _, user_id, _) = setup_with_global(false, true).await;
     let sid = provision(&pool, &user_id, "alice@example.com").await;
-    sqlx::query("INSERT INTO calendars(id, source_id, href) VALUES ('old', ?, '/old/')")
+    sqlx::query("INSERT INTO calendars(id, source_id, href) VALUES (?, ?, '/old/')")
+        .bind(uuid::Uuid::new_v4().to_string())
         .bind(&sid)
         .execute(&pool)
         .await
