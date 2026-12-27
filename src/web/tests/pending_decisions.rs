@@ -30,6 +30,19 @@ async fn assert_host_decisions_closed(
         assert!(!body.contains("guest@example.com"), "{body}");
         assert_eq!(booking_status(pool, id).await, "pending");
     }
+    let move_uri = format!("/dashboard/bookings/{id}/move");
+    let move_form = format!(
+        "{form}&host_revision=pending-0&date={}&time=10%3A00&tz=UTC",
+        far_future_monday()
+    );
+    for request in [
+        get_authed(&move_uri, session),
+        post_form(&move_uri, session, csrf, &move_form),
+    ] {
+        let response = app.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), 404);
+        assert_eq!(booking_status(pool, id).await, "pending");
+    }
     for action in ["confirm", "cancel"] {
         let uri = format!("/dashboard/bookings/{id}/{action}");
         let response = app

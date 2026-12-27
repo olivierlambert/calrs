@@ -12,7 +12,18 @@ pub(super) const PENDING_OPEN_SQL: &str =
 /// Return an open decision's deadline, also used to guard the write after
 /// slow calendar checks. Never interpret a version 0 wall clock as UTC.
 pub(super) async fn pending_decision_deadline(pool: &SqlitePool, id: &str) -> Option<String> {
-    let (version, value, zone, timeout): (i32, String, String, Option<String>) = sqlx::query_as(
+    read_pending_decision_deadline(pool, id)
+        .await
+        .ok()
+        .flatten()
+}
+
+/// Direct moves report a failed read separately from a closed request.
+pub(super) async fn read_pending_decision_deadline(
+    pool: &SqlitePool,
+    id: &str,
+) -> Result<Option<String>, sqlx::Error> {
+    let row: Option<(i32, String, String, Option<String>)> = sqlx::query_as(
         "SELECT b.time_version, b.start_at, COALESCE(NULLIF(et.timezone, ''), u.timezone, 'UTC'),
                     b.pending_expires_at
              FROM bookings b JOIN event_types et ON et.id = b.event_type_id
@@ -21,24 +32,25 @@ pub(super) async fn pending_decision_deadline(pool: &SqlitePool, id: &str) -> Op
     )
     .bind(id)
     .fetch_optional(pool)
-    .await
-    .ok()??;
-    let start = if version == 1 {
-        chrono::DateTime::parse_from_rfc3339(&value)
-            .ok()?
-            .with_timezone(&Utc)
-    } else {
-        crate::booking_time::legacy_start_utc(&value, &zone)?
-    };
-    let deadline = match timeout {
-        Some(t) => start.min(
-            chrono::DateTime::parse_from_rfc3339(&t)
+    .await?;
+    Ok(row.and_then(|(version, value, zone, timeout)| {
+        let start = if version == 1 {
+            chrono::DateTime::parse_from_rfc3339(&value)
                 .ok()?
-                .with_timezone(&Utc),
-        ),
-        None => start,
-    };
-    (deadline > Utc::now()).then(|| deadline.format("%Y-%m-%dT%H:%M:%SZ").to_string())
+                .with_timezone(&Utc)
+        } else {
+            crate::booking_time::legacy_start_utc(&value, &zone)?
+        };
+        let deadline = match timeout {
+            Some(t) => start.min(
+                chrono::DateTime::parse_from_rfc3339(&t)
+                    .ok()?
+                    .with_timezone(&Utc),
+            ),
+            None => start,
+        };
+        (deadline > Utc::now()).then(|| deadline.format("%Y-%m-%dT%H:%M:%SZ").to_string())
+    }))
 }
 
 /// A version 0 booking follows its event's local clock. Recompute the UTC
