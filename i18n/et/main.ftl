@@ -1117,6 +1117,7 @@ etf-slug = Identifikaator
 etf-slug-placeholder = luuakse pealkirja järgi
 etf-description-placeholder = Lühike tutvumisvestlus, et arutada...
 etf-description-help = Kuvatakse broneerimislehel. Toetab **rasvast**, *kaldkirja* ja [linke](url).
+etf-include-description-in-calendar = Lisa sündmuse tüübi kirjeldus kalendrikutsetesse
 etf-location = Asukoht
 etf-location-link = Videokõne (püsiv aadress)
 etf-location-jitsi = Jitsi (automaatselt loodud ruum)

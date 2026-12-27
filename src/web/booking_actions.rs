@@ -459,6 +459,7 @@ pub(super) async fn approve_booking_by_token(
         guest_timezone,
         host_name: host_name.clone(),
         host_email,
+        invitation_description: crate::email::invitation_description(&state.pool, &uid).await,
         uid: uid.clone(),
         notes: guest_notes,
         guest_phone: guest_phone_shown,
@@ -989,6 +990,7 @@ pub(super) async fn booking_ics(
         guest_timezone,
         host_name,
         host_email,
+        invitation_description: crate::email::invitation_description(&state.pool, &uid).await,
         uid: uid.clone(),
         notes,
         location: location.filter(|l| !l.is_empty()),
@@ -2396,6 +2398,7 @@ pub(super) async fn guest_reschedule_booking(
 
             // Send host reschedule approval request
             let reschedule_details = crate::email::RescheduleDetails {
+                invitation_description: None,
                 old_utc_times: crate::booking_time::ics_times(&old_start_at, &old_end_at),
                 utc_times: crate::booking_time::ics_times(&new_start_at, &new_end_at),
                 event_title: et_title.clone(),
@@ -2511,6 +2514,7 @@ pub(super) async fn guest_reschedule_booking(
             guest_timezone: new_guest_timezone.clone(),
             host_name: host_name.clone(),
             host_email: host_email.clone(),
+            invitation_description: crate::email::invitation_description(&state.pool, &uid).await,
             uid: uid.clone(),
             notes: guest_notes,
             guest_phone: guest_phone_shown,
@@ -2577,6 +2581,7 @@ pub(super) async fn guest_reschedule_booking(
                 host_language,
                 sequence: push_details.sequence,
                 guest_footer: push_details.guest_footer.clone(),
+                invitation_description: push_details.invitation_description.clone(),
                 // The guest's moved invite replaces their confirmation one
                 // whole, so it keeps its attendees and notes (#267).
                 notes: push_details.notes.clone(),
@@ -3455,6 +3460,7 @@ pub(super) async fn claim_booking(
         guest_timezone: guest_tz,
         host_name,
         host_email,
+        invitation_description: crate::email::invitation_description(&state.pool, &uid).await,
         uid: uid.clone(),
         notes: guest_notes,
         guest_phone: guest_phone_shown,

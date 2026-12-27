@@ -2098,6 +2098,67 @@ fn et_form_body(csrf: &str, overrides: &[(&str, &str)]) -> String {
         .join("&")
 }
 
+/// #474: both editors keep the host's choice, including after validation.
+#[tokio::test]
+async fn invitation_description_round_trips_on_personal_and_team_forms() {
+    let _env = crate::test_support::ENV_LOCK.lock().await;
+    let (app, pool, session, _) = setup_test_app().await;
+    let (team_id, _) = seed_team_event_type(&pool).await;
+    let csrf = "csrf-agenda";
+    let checked = r#"name="include_description_in_calendar" checked"#;
+
+    for (slug, create, edit) in [
+        (
+            "agenda",
+            "/dashboard/event-types/new",
+            "/dashboard/event-types/agenda/edit".to_owned(),
+        ),
+        (
+            "team-agenda",
+            "/dashboard/group-event-types/new",
+            format!("/dashboard/group-event-types/{team_id}/team-agenda/edit"),
+        ),
+    ] {
+        let mut fields = vec![("slug", slug), ("description", "Project plan")];
+        if slug == "team-agenda" {
+            fields.push(("team_id", &team_id));
+        }
+        let off = et_form_body(csrf, &fields);
+        fields.push(("include_description_in_calendar", "on"));
+        let on = et_form_body(csrf, &fields);
+        fields.push(("duration_min", "0"));
+        let invalid = et_form_body(csrf, &fields);
+        let response = app
+            .clone()
+            .oneshot(post_form(create, &session, csrf, &invalid))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 200);
+        assert!(body_string(response).await.contains(checked));
+
+        for (path, body, enabled) in [
+            (create, &on, true),
+            (edit.as_str(), &off, false),
+            (edit.as_str(), &on, true),
+        ] {
+            let response = app
+                .clone()
+                .oneshot(post_form(path, &session, csrf, body))
+                .await
+                .unwrap();
+            assert!(response.status().is_redirection(), "{path}");
+            let form = app
+                .clone()
+                .oneshot(get_authed(&edit, &session))
+                .await
+                .unwrap();
+            let html = body_string(form).await;
+            assert!(html.contains("Project plan"), "{edit}");
+            assert_eq!(html.contains(checked), enabled, "{edit}");
+        }
+    }
+}
+
 /// #472 and #484: the browser must allow the long values accepted by the server.
 #[tokio::test]
 async fn long_meeting_and_buffers_survive_the_event_type_form() {

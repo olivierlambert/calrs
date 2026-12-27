@@ -590,6 +590,7 @@ pub(super) async fn writeback_details(
         guest_timezone,
         host_name,
         host_email,
+        invitation_description: crate::email::invitation_description(pool, booking_uid).await,
         uid: booking_uid.to_string(),
         notes,
         guest_phone,

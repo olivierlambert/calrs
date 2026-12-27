@@ -1118,6 +1118,7 @@ etf-slug = Slug
 etf-slug-placeholder = automatisch gegenereerd uit titel
 etf-description-placeholder = Een kort kennismakingsgesprek om te bespreken...
 etf-description-help = Wordt getoond op de boekingspagina. Ondersteunt **vet**, *cursief* en [links](url).
+etf-include-description-in-calendar = Neem de beschrijving van het afspraaktype op in agenda-uitnodigingen
 etf-location = Locatie
 etf-location-link = Videogesprek (vaste URL)
 etf-location-jitsi = Jitsi (automatisch aangemaakte ruimte)

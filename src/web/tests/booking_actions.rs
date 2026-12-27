@@ -1419,6 +1419,63 @@ async fn booking_ics_is_served_for_a_valid_cancel_token() {
     assert_eq!(response.status(), 404);
 }
 
+/// Downloads and calendar retries both honor the current opt-in. No need
+/// to recreate a booking to pick up a new agenda or stop sharing it.
+#[tokio::test]
+async fn invitation_description_is_opt_in_for_downloads_and_retries() {
+    let (app, pool, _, et_id) = setup_test_app().await;
+    sqlx::query("UPDATE event_types SET description = '**Project plan**' WHERE id = ?")
+        .bind(&et_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let id = insert_v1_booking(
+        &pool,
+        &et_id,
+        "agenda@example.com",
+        Utc::now() + chrono::Duration::days(5),
+        30,
+        "confirmed",
+        &[("notes", Some("Guest note".into()))],
+    )
+    .await;
+    let (uid, token): (String, String) =
+        sqlx::query_as("SELECT uid, cancel_token FROM bookings WHERE id = ?")
+            .bind(&id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+
+    for enabled in [None, Some(true), Some(false)] {
+        if let Some(enabled) = enabled {
+            sqlx::query("UPDATE event_types SET include_description_in_calendar = ? WHERE id = ?")
+                .bind(enabled)
+                .bind(&et_id)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        let response = app
+            .clone()
+            .oneshot(get(&format!("/booking/ics/{token}")))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 200);
+        let (details, _) = writeback::writeback_details(&pool, &uid).await.unwrap();
+        for ics in [
+            body_string(response).await,
+            crate::email::generate_ics_caldav(&details),
+        ] {
+            let expected = if enabled == Some(true) {
+                r"DESCRIPTION:Project plan\n\nGuest note"
+            } else {
+                "DESCRIPTION:Guest note"
+            };
+            assert!(ics.contains(expected), "{ics}");
+        }
+    }
+}
+
 #[tokio::test]
 async fn guest_reschedule_post_rejects_beyond_horizon() {
     let (app, pool, _, et_id) = setup_test_app().await;

@@ -99,7 +99,8 @@ async fn assert_same_settings(pool: &SqlitePool, original: &str, copy: &str) {
 /// Gives the seeded event type one of every child row a copy must carry.
 async fn seed_children(pool: &SqlitePool, user_id: &str, et_id: &str) {
     sqlx::query(
-        "UPDATE event_types SET description = 'd', location_type = 'phone', location_value = '+1',
+        "UPDATE event_types SET description = 'd', include_description_in_calendar = 1,
+         location_type = 'phone', location_value = '+1',
          requires_confirmation = 1, reminder_minutes = 15, visibility = 'internal',
          max_additional_guests = 2, slot_interval_min = 15, first_slot_only = 1,
          timezone = 'Europe/Paris', pending_expiry_hours = 6, booking_horizon_days = 30

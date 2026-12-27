@@ -1142,6 +1142,7 @@ etf-slug = Slug
 etf-slug-placeholder = auto-generated from title
 etf-description-placeholder = A quick introductory call to discuss...
 etf-description-help = Shown on the booking page. Supports **bold**, *italic*, and [links](url).
+etf-include-description-in-calendar = Include event type description in calendar invitations
 etf-location = Location
 etf-location-link = Video call (static URL)
 etf-location-jitsi = Jitsi (auto-generated room)

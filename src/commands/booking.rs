@@ -454,6 +454,8 @@ pub async fn run(pool: &SqlitePool, key: &[u8; 32], cmd: BookingCommands) -> Res
                         guest_timezone: timezone.clone(),
                         host_name,
                         host_email,
+                        invitation_description: crate::email::invitation_description(pool, &uid)
+                            .await,
                         uid: uid.clone(),
                         notes: notes.clone(),
                         location: None,

@@ -1117,6 +1117,7 @@ etf-slug = Identificador
 etf-slug-placeholder = gerado a partir do título
 etf-description-placeholder = Uma conversa rápida de apresentação para falar sobre...
 etf-description-help = Aparece na página de agendamento. Aceita **negrito**, *itálico* e [links](url).
+etf-include-description-in-calendar = Incluir a descrição do tipo de evento nos convites de calendário
 etf-location = Local
 etf-location-link = Videochamada (URL fixa)
 etf-location-jitsi = Jitsi (sala gerada automaticamente)

@@ -1363,6 +1363,7 @@ pub async fn send_guest_reschedule_notification(
     reschedule_url: Option<&str>,
 ) -> Result<()> {
     let booking_details = BookingDetails {
+        invitation_description: details.invitation_description.clone(),
         utc_times: details.utc_times.clone(),
         event_title: details.event_title.clone(),
         date: details.new_date.clone(),

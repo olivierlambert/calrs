@@ -41,6 +41,10 @@ Go to **Dashboard > Event types > + New** and fill in:
 
 Description fields support Markdown formatting (bold, italic, links) with a toolbar and live preview.
 
+To share an agenda, enter it in **Description** and check **Include event type description in calendar invitations**. This option is off by default for both personal and team event types. Everyone invited, including additional guests, can read the agenda in the calendar event. It also appears in downloaded ICS files and Google Calendar events created for Google Meet.
+
+Calendar descriptions use plain text and keep line breaks, paragraphs and link addresses. The agenda appears before guest notes. The setting does not change who can see phone numbers or answers to booking questions. Changing the description or the checkbox does not resend invitations. Future downloads, calendar writes and rescheduled invitations use the current setting and text.
+
 ![Event type edit form](images/event-type-form.png)
 
 ### From the CLI
