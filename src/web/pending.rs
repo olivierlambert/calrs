@@ -41,6 +41,42 @@ pub(super) async fn pending_decision_deadline(pool: &SqlitePool, id: &str) -> Op
     (deadline > Utc::now()).then(|| deadline.format("%Y-%m-%dT%H:%M:%SZ").to_string())
 }
 
+/// A version 0 booking follows its event's local clock. Recompute the UTC
+/// cap in the transaction changing that clock. Version 1 times are absolute.
+/// Legacy requests predate configured timeouts. Never reopen an elapsed
+/// window or replace a deadline from an explicit timeout.
+pub(super) async fn refresh_legacy_deadlines(
+    conn: &mut sqlx::SqliteConnection,
+    event_id: Option<&str>,
+    user_id: Option<&str>,
+) -> Result<(), sqlx::Error> {
+    let rows: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT b.id, b.start_at, COALESCE(NULLIF(et.timezone, ''), u.timezone, 'UTC')
+         FROM bookings b JOIN event_types et ON et.id = b.event_type_id
+         JOIN accounts a ON a.id = et.account_id LEFT JOIN users u ON u.id = a.user_id
+         WHERE b.status = 'pending' AND b.time_version = 0 AND b.pending_since IS NULL
+           AND (et.id = ? OR (a.user_id = ? AND NULLIF(et.timezone, '') IS NULL))",
+    )
+    .bind(event_id)
+    .bind(user_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    for (id, value, zone) in rows {
+        if let Some(start) = crate::booking_time::legacy_start_utc(&value, &zone) {
+            sqlx::query(
+                "UPDATE bookings SET pending_expires_at = ?1
+                 WHERE id = ?2 AND pending_expires_at IS NOT ?1
+                 AND (pending_expires_at IS NULL OR datetime(pending_expires_at) > datetime('now'))",
+            )
+            .bind(start.format("%Y-%m-%dT%H:%M:%SZ").to_string())
+            .bind(id)
+            .execute(&mut *conn)
+            .await?;
+        }
+    }
+    Ok(())
+}
+
 /// Request expiry choices offered by the event type form, in hours. `None`
 /// (stored as NULL) lets a request wait until the meeting starts.
 pub(super) const PENDING_EXPIRY_CHOICES: [i32; 4] = [4, 24, 48, 72];
@@ -328,25 +364,20 @@ pub(super) async fn was_confirmed_before(pool: &SqlitePool, booking_id: &str) ->
     .unwrap_or(false)
 }
 
-/// Public booking page of an event type, for the "pick another time" link in
-/// the expiry email. Only for enabled public event types: internal and
-/// private ones need a per-guest invite the guest no longer has. A public
-/// event type on a private team is only reachable with the team's invite
-/// token (`?invite=`, as checked by the team slot page), so the link carries
-/// it, and there is no link when the team has none.
+/// Expiry emails link only to publicly accessible pages. A prior
+/// booking does not grant access to a private team's current invitation.
 pub(super) async fn event_type_rebook_url(pool: &SqlitePool, et_id: &str) -> Option<String> {
     let base = crate::settings::base_url()?;
     #[allow(clippy::type_complexity)]
-    let (slug, visibility, enabled, team_slug, team_visibility, team_invite, username): (
+    let (slug, visibility, enabled, team_slug, team_visibility, username): (
         String,
         String,
         i32,
         Option<String>,
         Option<String>,
         Option<String>,
-        Option<String>,
     ) = sqlx::query_as(
-        "SELECT et.slug, et.visibility, et.enabled, t.slug, t.visibility, t.invite_token, u.username
+        "SELECT et.slug, et.visibility, et.enabled, t.slug, t.visibility, u.username
          FROM event_types et
          JOIN accounts a ON a.id = et.account_id
          LEFT JOIN users u ON u.id = a.user_id
@@ -363,15 +394,8 @@ pub(super) async fn event_type_rebook_url(pool: &SqlitePool, et_id: &str) -> Opt
     }
     let base = base.trim_end_matches('/');
     match (team_slug, username) {
-        (Some(team), _) => {
-            let url = format!("{}/team/{}/{}", base, team, slug);
-            if team_visibility.as_deref() == Some("private") {
-                let token = team_invite.filter(|t| !t.is_empty())?;
-                Some(format!("{}?invite={}", url, urlencoding::encode(&token)))
-            } else {
-                Some(url)
-            }
-        }
+        (Some(_), _) if team_visibility.as_deref() == Some("private") => None,
+        (Some(team), _) => Some(format!("{base}/team/{team}/{slug}")),
         (None, Some(user)) => Some(format!("{}/u/{}/{}", base, user, slug)),
         (None, None) => None,
     }

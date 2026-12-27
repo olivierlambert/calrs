@@ -2,7 +2,7 @@
 
 **Upgrading to 2.0.4 from an earlier 2.0 release** requires one migration. Stop calrs and back up your full data directory and key before installing the matching binary and templates or replacing the container image. No configuration change is required.
 
-The migration runs automatically at startup. Pending requests whose meetings have already started are archived as expired without sending email, SMS or webhooks. Future requests keep any earlier deadline and otherwise expire at the meeting start. Existing declines stay unchanged. See [request expiry](./booking-flow.md#request-expiry).
+The migration runs automatically at startup. Pending requests whose meetings have already started are archived as expired without sending email, SMS or webhooks. For past reschedule requests, this leaves any existing invitation in the recipients’ calendars. Future requests keep any earlier deadline and otherwise expire at the meeting start. Existing declines stay unchanged. See [request expiry](./booking-flow.md#request-expiry).
 
 **From 1.x or a 2.0 prerelease**, review the changes below before upgrading. Choose a build from the [release list](https://github.com/olivierlambert/calrs/releases) and read its release notes.
 

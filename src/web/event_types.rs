@@ -1751,6 +1751,7 @@ pub(super) async fn update_event_type(
         .bind(&et_id)
         .execute(&mut *tx)
         .await?;
+        refresh_legacy_deadlines(&mut tx, Some(&et_id), None).await?;
         questions::save_in(
             &mut tx,
             &et_id,
@@ -3894,6 +3895,7 @@ pub(super) async fn update_group_event_type(
         .bind(&et_id)
         .execute(&mut *tx)
         .await?;
+        refresh_legacy_deadlines(&mut tx, Some(&et_id), None).await?;
         questions::save_in(
             &mut tx,
             &et_id,

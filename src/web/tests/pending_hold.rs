@@ -1194,11 +1194,9 @@ async fn sweep_does_not_wait_for_a_stalled_mail_relay() {
     }
 }
 
-/// Review finding on #234: a public event type on a private team linked to
-/// /team/{team}/{slug} without the team invite, which lands the guest on
-/// "event type not found".
+/// Rebooking must never put a private team's invitation into an expiry email.
 #[tokio::test]
-async fn rebook_link_carries_the_private_team_invite() {
+async fn expiry_links_only_to_public_booking_pages() {
     let _env = crate::test_support::ENV_LOCK.lock().await;
     let _guard = crate::test_support::EnvGuard::new();
     std::env::set_var("CALRS_BASE_URL", "https://cal.example.com");
@@ -1225,10 +1223,7 @@ async fn rebook_link_carries_the_private_team_invite() {
         Some("https://cal.example.com/team/horizon-team/team-sync")
     );
     set_team("private", Some("tok-123")).await;
-    assert_eq!(
-        event_type_rebook_url(&pool, &team_et).await.as_deref(),
-        Some("https://cal.example.com/team/horizon-team/team-sync?invite=tok-123")
-    );
+    assert_eq!(event_type_rebook_url(&pool, &team_et).await, None);
     set_team("private", None).await;
     assert_eq!(event_type_rebook_url(&pool, &team_et).await, None);
 }

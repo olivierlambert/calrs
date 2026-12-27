@@ -1751,24 +1751,30 @@ pub(super) async fn settings_save(
         }
     }
 
-    let result = sqlx::query(
-        "UPDATE users SET name = ?, username = COALESCE(?, username), title = ?, bio = ?, based_in = ?, spoken_languages = ?, booking_email = ?, timezone = ?, language = ?, public_page_language = ?, week_start = ?, allow_dynamic_group = ?, lend_resource_write = ?, updated_at = datetime('now') WHERE id = ?",
-    )
-    .bind(&name)
-    .bind(&new_username)
-    .bind(&title)
-    .bind(&bio)
-    .bind(&based_in)
-    .bind(&spoken_languages)
-    .bind(&booking_email)
-    .bind(&timezone)
-    .bind(&language)
-    .bind(public_page_language)
-    .bind(week_start.value.map(WeekStart::key))
-    .bind(allow_dynamic_group)
-    .bind(lend_resource_write)
-    .bind(&user.id)
-    .execute(&state.pool)
+    let result = async {
+        let mut tx = state.pool.begin().await?;
+        sqlx::query(
+            "UPDATE users SET name = ?, username = COALESCE(?, username), title = ?, bio = ?, based_in = ?, spoken_languages = ?, booking_email = ?, timezone = ?, language = ?, public_page_language = ?, week_start = ?, allow_dynamic_group = ?, lend_resource_write = ?, updated_at = datetime('now') WHERE id = ?",
+        )
+        .bind(&name)
+        .bind(&new_username)
+        .bind(&title)
+        .bind(&bio)
+        .bind(&based_in)
+        .bind(&spoken_languages)
+        .bind(&booking_email)
+        .bind(&timezone)
+        .bind(&language)
+        .bind(public_page_language)
+        .bind(week_start.value.map(WeekStart::key))
+        .bind(allow_dynamic_group)
+        .bind(lend_resource_write)
+        .bind(&user.id)
+        .execute(&mut *tx)
+        .await?;
+        refresh_legacy_deadlines(&mut tx, None, Some(&user.id)).await?;
+        tx.commit().await
+    }
     .await;
 
     match result {
@@ -1843,11 +1849,20 @@ pub(super) async fn update_timezone(
     if tz.parse::<chrono_tz::Tz>().is_err() {
         return (axum::http::StatusCode::BAD_REQUEST, "Invalid timezone").into_response();
     }
-    let _ = sqlx::query("UPDATE users SET timezone = ?, updated_at = datetime('now') WHERE id = ?")
-        .bind(tz)
-        .bind(&auth_user.user.id)
-        .execute(&state.pool)
-        .await;
+    let saved = async {
+        let mut tx = state.pool.begin().await?;
+        sqlx::query("UPDATE users SET timezone = ?, updated_at = datetime('now') WHERE id = ?")
+            .bind(tz)
+            .bind(&auth_user.user.id)
+            .execute(&mut *tx)
+            .await?;
+        refresh_legacy_deadlines(&mut tx, None, Some(&auth_user.user.id)).await?;
+        tx.commit().await
+    }
+    .await;
+    if let Err(e) = saved {
+        return internal_error_response("saving timezone", &e);
+    }
     tracing::info!(user_id = %auth_user.user.id, timezone = %tz, "timezone updated from banner");
     (axum::http::StatusCode::OK, "OK").into_response()
 }

@@ -1053,12 +1053,14 @@ pub(super) async fn guest_cancel_form(
             Some(b) => b,
             None => {
                 // Check if already cancelled
-                let status_row: Option<(String, Option<String>)> =
-                    sqlx::query_as("SELECT status, language FROM bookings WHERE cancel_token = ?")
-                        .bind(&token)
-                        .fetch_optional(&state.pool)
-                        .await
-                        .unwrap_or(None);
+                let status_row: Option<(String, Option<String>)> = sqlx::query_as(&format!(
+                    "SELECT {}, b.language FROM bookings b WHERE b.cancel_token = ?",
+                    booking_status_sql()
+                ))
+                .bind(&token)
+                .fetch_optional(&state.pool)
+                .await
+                .unwrap_or(None);
 
                 let lang =
                     token_page_lang(status_row.as_ref().and_then(|(_, l)| l.as_deref()), visitor);
@@ -1250,17 +1252,25 @@ pub(super) async fn guest_cancel_booking(
         Some(status) => status,
         None => {
             // Lost the race: report what actually happened, as the GET form does.
-            let status: Option<(String,)> =
-                sqlx::query_as("SELECT status FROM bookings WHERE id = ?")
-                    .bind(&bid)
-                    .fetch_optional(&state.pool)
-                    .await
-                    .unwrap_or(None);
+            let status: Option<(String,)> = sqlx::query_as(&format!(
+                "SELECT {} FROM bookings b WHERE b.id = ?",
+                booking_status_sql()
+            ))
+            .bind(&bid)
+            .fetch_optional(&state.pool)
+            .await
+            .unwrap_or(None);
             let (title_key, message_key) = match status {
                 Some((status,)) if status == "declined" => {
                     ("bae-title-booking-declined", "bae-body-declined-by-host")
                 }
-                _ => ("bae-title-already-cancelled", "bae-body-already-cancelled"),
+                Some((status,)) if status == "cancelled" => {
+                    ("bae-title-already-cancelled", "bae-body-already-cancelled")
+                }
+                _ => (
+                    "bae-title-invalid-link",
+                    "bae-body-cancel-link-invalid-short",
+                ),
             };
             return render_booking_action_error_keys_in(&state, lang, title_key, message_key);
         }
@@ -2886,6 +2896,18 @@ pub(super) async fn host_request_reschedule(
     // emails the guest (the guest's reschedule clears the flag). It can be
     // resent instead, with the same link, at most once an hour.
     let now = Utc::now().timestamp();
+    // A failed write can mean the deadline elapsed while the form was
+    // being handled. Only an active request can have a resend conflict.
+    let active_request = || async {
+        sqlx::query_scalar::<_, bool>(&format!(
+            "SELECT reschedule_by_host = 1 FROM bookings b WHERE b.id = ? AND {}",
+            active_booking_sql()
+        ))
+        .bind(&bid)
+        .fetch_optional(&state.pool)
+        .await
+        .unwrap_or(None)
+    };
     let new_reschedule_token = if resend {
         let token: Option<String> = sqlx::query_scalar(&format!(
             "UPDATE bookings AS b SET reschedule_requested_at = ? WHERE id = ? AND reschedule_by_host = 1
@@ -2902,17 +2924,10 @@ pub(super) async fn host_request_reschedule(
         match token {
             Some(token) => token,
             None => {
-                let pending: bool =
-                    sqlx::query_scalar("SELECT reschedule_by_host = 1 FROM bookings WHERE id = ?")
-                        .bind(&bid)
-                        .fetch_optional(&state.pool)
-                        .await
-                        .unwrap_or(None)
-                        .unwrap_or(false);
-                return if pending {
-                    HostReschedule::ResendTooSoon
-                } else {
-                    HostReschedule::NotRequested
+                return match active_request().await {
+                    Some(true) => HostReschedule::ResendTooSoon,
+                    Some(false) => HostReschedule::NotRequested,
+                    None => HostReschedule::NotFound,
                 };
             }
         }
@@ -2930,7 +2945,11 @@ pub(super) async fn host_request_reschedule(
         .map(|r| r.rows_affected())
         .unwrap_or(0);
         if changed == 0 {
-            return HostReschedule::AlreadyRequested;
+            return if active_request().await.is_some() {
+                HostReschedule::AlreadyRequested
+            } else {
+                HostReschedule::NotFound
+            };
         }
         token
     };
