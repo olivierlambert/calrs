@@ -1220,6 +1220,7 @@ pub(super) async fn admin_dashboard(
             has_favicon => state.data_dir.join(FAVICON_FILE).exists(),
             favicon_saved => query.get("favicon_saved").is_some_and(|v| v == "1"),
             company_link => get_company_link(&state.pool).await.unwrap_or_default(),
+            lead => lead_admin_ctx(&state.pool).await,
             current_theme => get_theme_name(&state.pool).await,
             custom_colors => {
                 let (a, ah, bg, s, t) = get_custom_colors(&state.pool).await;
