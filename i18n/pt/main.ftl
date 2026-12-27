@@ -606,7 +606,7 @@ bookings-empty = Ainda não há agendamentos futuros.<br>Compartilhe seus { $lin
 bookings-empty-link-label = links de tipos de evento
 bookings-search-placeholder = Buscar convidados, e-mails ou reuniões
 bookings-recent = Últimos 30 dias
-bookings-cancelled = Cancelados e recusados
+bookings-cancelled = Cancelados, recusados e expirados
 
 # Host notes on a booking (templates/booking_notes.html, bookings page, overview, host emails)
 
@@ -1517,7 +1517,7 @@ admin-sev-stale = Atrasado
 admin-fig-title = Números principais
 admin-chart-week-short = Sem. { $week }
 admin-chart-now = agora
-admin-chart-ended-key = Cancelados ou recusados, contados abaixo de cada semana
+admin-chart-ended-key = Cancelados, recusados ou expirados, contados abaixo de cada semana
 admin-pct = { $value }%
 admin-att-review = Revisar
 admin-att-smtp-error = A configuração SMTP do ambiente é inválida: nenhum e-mail é enviado.
@@ -1554,6 +1554,7 @@ admin-status-title = Agendamentos por status
 admin-status-empty = Nenhum agendamento ainda.
 admin-st-cancelled = Cancelados
 admin-st-declined = Recusados
+admin-st-expired = Expirado — Sem resposta
 admin-svc-title = Serviços
 admin-svc-email = E-mail (SMTP)
 admin-svc-sms = SMS
@@ -1805,8 +1806,8 @@ troubleshoot-detail-unsupported-recurrence = { $calendar } (regra de repetição
 etf-pending-blocks-slot = Pedidos pendentes bloqueiam o horário
 etf-pending-blocks-slot-help = Enquanto um pedido aguarda sua resposta, ninguém mais pode agendar esse horário, nem neste nem nos seus outros tipos de evento.
 etf-pending-expiry = Expiração dos pedidos
-etf-pending-expiry-help = Um pedido que você não responder até lá é recusado automaticamente e pedimos ao convidado que escolha outro horário. Ele termina antes se a reunião estiver próxima demais para outra pessoa ainda agendar o horário. Você recebe um lembrete na metade do prazo.
-etf-pending-expiry-never = Nunca
+etf-pending-expiry-help = Pedidos sem resposta expiram no início da reunião, mesmo sem limite de tempo. Se você definir um prazo, ele será reduzido se o horário deixar de aceitar reservas antes. Se você definir um prazo, receberá um lembrete na metade dele. Quando o pedido expira, o convidado é orientado a escolher outro horário.
+etf-pending-expiry-never = Até o início da reunião
 
 etf-pending-expiry-hours =
     { $hours ->

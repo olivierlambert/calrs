@@ -39,6 +39,7 @@ mod organizer;
 mod overview_stats;
 mod page_language;
 mod pagination;
+mod pending_decisions;
 mod pending_hold;
 mod public_pages;
 mod questions;
@@ -814,7 +815,7 @@ async fn settled_mails_to(mails: &std::sync::Mutex<Vec<CapturedMail>>, email: &s
 
 async fn insert_pending_french_booking(pool: &SqlitePool, et_id: &str, uid: &str) -> String {
     let booking_id = uuid::Uuid::new_v4().to_string();
-    sqlx::query("INSERT INTO bookings (id, event_type_id, uid, guest_name, guest_email, guest_timezone, start_at, end_at, status, cancel_token, reschedule_token, confirm_token, language) VALUES (?, ?, ?, 'Guest', 'guest@test.com', 'UTC', '2026-06-15T10:00:00', '2026-06-15T10:30:00', 'pending', ?, ?, ?, 'fr')")
+    sqlx::query("INSERT INTO bookings (id, event_type_id, uid, guest_name, guest_email, guest_timezone, start_at, end_at, status, cancel_token, reschedule_token, confirm_token, language) VALUES (?, ?, ?, 'Guest', 'guest@test.com', 'UTC', strftime('%Y-06-15T10:00:00', 'now', '+1 year'), strftime('%Y-06-15T10:30:00', 'now', '+1 year'), 'pending', ?, ?, ?, 'fr')")
         .bind(&booking_id)
         .bind(et_id)
         .bind(uid)

@@ -607,7 +607,7 @@ bookings-empty = Nog geen komende boekingen.<br>Deel je { $link } zodat mensen e
 bookings-empty-link-label = links naar afspraaktypes
 bookings-search-placeholder = Zoek gasten, e-mails of afspraken
 bookings-recent = Afgelopen 30 dagen
-bookings-cancelled = Geannuleerd en afgewezen
+bookings-cancelled = Geannuleerd, afgewezen en verlopen
 
 # Host notes on a booking (templates/booking_notes.html, bookings page, overview, host emails)
 
@@ -1519,7 +1519,7 @@ admin-sev-stale = Verouderd
 admin-fig-title = Kerncijfers
 admin-chart-week-short = Wk { $week }
 admin-chart-now = nu
-admin-chart-ended-key = Geannuleerd of afgewezen, geteld onder elke week
+admin-chart-ended-key = Geannuleerd, afgewezen of verlopen, geteld onder elke week
 admin-pct = { $value }%
 admin-att-review = Bekijken
 admin-att-smtp-error = De SMTP-configuratie uit de omgeving is ongeldig: er worden geen e-mails verzonden.
@@ -1556,6 +1556,7 @@ admin-status-title = Boekingen per status
 admin-status-empty = Nog geen boekingen.
 admin-st-cancelled = Geannuleerd
 admin-st-declined = Afgewezen
+admin-st-expired = Verlopen — Geen reactie
 admin-svc-title = Diensten
 admin-svc-email = E-mail (SMTP)
 admin-svc-sms = Sms
@@ -1807,8 +1808,8 @@ troubleshoot-detail-unsupported-recurrence = { $calendar } (herhaalregel die cal
 etf-pending-blocks-slot = Openstaande aanvragen blokkeren het tijdslot
 etf-pending-blocks-slot-help = Zolang een aanvraag op je antwoord wacht, kan niemand anders dat tijdstip boeken, bij dit en bij je andere afspraaktypes.
 etf-pending-expiry = Verloop van aanvragen
-etf-pending-expiry-help = Een aanvraag die je dan nog niet hebt beantwoord, wordt automatisch afgewezen en de gast wordt gevraagd een ander tijdstip te kiezen. De termijn eindigt eerder als de afspraak te dichtbij komt om het tijdslot nog door iemand anders te laten boeken. Halverwege krijg je één herinnering.
-etf-pending-expiry-never = Nooit
+etf-pending-expiry-help = Onbeantwoorde aanvragen verlopen bij het begin van de afspraak, ook zonder tijdslimiet. Als je een termijn instelt, eindigt die eerder als het tijdstip niet meer te boeken is. Halverwege de termijn krijg je een herinnering. Zodra de aanvraag verloopt, krijgt de gast het verzoek een ander tijdstip te kiezen.
+etf-pending-expiry-never = Tot het begin van de afspraak
 
 etf-pending-expiry-hours =
     { $hours ->

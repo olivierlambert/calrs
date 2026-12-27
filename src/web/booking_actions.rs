@@ -2,12 +2,70 @@
 
 use super::*;
 
+/// A guest link or a host's request to reschedule must not reopen an
+/// expired request in the minute before the worker records its expiry.
+fn active_booking_sql() -> String {
+    format!("(b.status = 'confirmed' OR (b.status = 'pending' AND {PENDING_OPEN_SQL}))")
+}
+
 // --- Token-based approve/decline (from email) ---
 
 #[derive(Deserialize)]
 pub(super) struct DeclineForm {
     _csrf: Option<String>,
     reason: Option<String>,
+}
+
+pub(super) enum PendingDecision {
+    Approve,
+    /// Round-robin assigns one resource. All-resources mode clears the pick.
+    ApproveWithResources(Option<String>),
+    Decline,
+}
+
+/// Calendar refresh and lock contention can outlast the decision window.
+/// Check the clock in SQLite at the write, against both the current row and
+/// the deadline resolved earlier (including legacy wall clocks). Only change
+/// the resource pick if this decision wins, for the slot the host reviewed.
+pub(super) async fn apply_pending_decision(
+    pool: &SqlitePool,
+    id: &str,
+    start_at: &str,
+    token: Option<&str>,
+    deadline: &str,
+    decision: PendingDecision,
+) -> bool {
+    let (status, replace_resource, resource) = match decision {
+        PendingDecision::Approve => ("confirmed", false, None),
+        PendingDecision::ApproveWithResources(id) => ("confirmed", true, id),
+        PendingDecision::Decline => ("declined", false, None),
+    };
+    let result = sqlx::query(&format!(
+        "UPDATE bookings AS b SET status = ?, pending_expires_at = NULL,
+                pending_since = NULL, pending_reminder_sent_at = NULL,
+                assigned_resource_id = CASE WHEN ? THEN ? ELSE b.assigned_resource_id END
+         WHERE b.id = ? AND b.status = 'pending'
+           AND CASE b.time_version WHEN 1 THEN b.start_at ELSE rtrim(b.start_at, 'Z') END = ?
+           AND (? IS NULL OR b.confirm_token = ?)
+           AND datetime(?) > datetime('now') AND ({PENDING_OPEN_SQL})"
+    ))
+    .bind(status)
+    .bind(replace_resource)
+    .bind(resource)
+    .bind(id)
+    .bind(start_at)
+    .bind(token)
+    .bind(token)
+    .bind(deadline)
+    .execute(pool)
+    .await;
+    match result {
+        Ok(r) => r.rows_affected() == 1,
+        Err(e) => {
+            tracing::warn!(booking_id = id, error = %e, "could not save pending decision");
+            false
+        }
+    }
 }
 
 /// Language of the host's approve and decline pages: the saved language of
@@ -71,23 +129,27 @@ async fn claim_page_lang(
     crate::i18n::detect_from_headers(headers)
 }
 
-/// Render an error page for token-based actions (shared by approve form and handler).
-fn render_token_error(
+/// Explain a stale decision link without exposing any booking details.
+async fn render_token_error(
     state: &AppState,
     lang: &str,
-    already: Option<(String,)>,
+    token: &str,
+    invalid_body: &str,
 ) -> axum::response::Response {
-    let (title_key, message_key) = match already {
-        Some((status,)) if status == "confirmed" => {
-            ("bae-title-already-approved", "bae-body-already-approved")
-        }
-        Some((status,)) if status == "declined" => {
-            ("bae-title-already-declined", "bae-body-already-declined")
-        }
-        Some((status,)) if status == "cancelled" => {
-            ("bae-title-booking-cancelled", "bae-body-was-cancelled")
-        }
-        _ => ("bae-title-invalid-link", "bae-body-approval-link-invalid"),
+    let status: Option<String> = sqlx::query_scalar(&format!(
+        "SELECT {} FROM bookings b WHERE b.confirm_token = ?",
+        booking_status_sql()
+    ))
+    .bind(token)
+    .fetch_optional(&state.pool)
+    .await
+    .unwrap_or(None);
+    let (title_key, message_key) = match status.as_deref() {
+        Some("expired") => ("admin-st-expired", invalid_body),
+        Some("confirmed") => ("bae-title-already-approved", "bae-body-already-approved"),
+        Some("declined") => ("bae-title-already-declined", "bae-body-already-declined"),
+        Some("cancelled") => ("bae-title-booking-cancelled", "bae-body-was-cancelled"),
+        _ => ("bae-title-invalid-link", invalid_body),
     };
     render_booking_action_error_keys_in(state, lang, title_key, message_key)
 }
@@ -100,8 +162,8 @@ pub(super) async fn approve_booking_form(
     // The host's saved language, as their approval email (#209).
     let lang = host_token_page_lang(&state.pool, &token, &headers).await;
     // Look up pending booking by confirm_token
-    let booking: Option<(String, String, String, String, String)> = sqlx::query_as(
-        "SELECT b.guest_name, b.guest_email, CASE b.time_version WHEN 1 THEN b.start_at ELSE rtrim(b.start_at, 'Z') END AS start_at, CASE b.time_version WHEN 1 THEN b.end_at ELSE rtrim(b.end_at, 'Z') END AS end_at, et.title
+    let booking: Option<(String, String, String, String, String, String)> = sqlx::query_as(
+        "SELECT b.id, b.guest_name, b.guest_email, CASE b.time_version WHEN 1 THEN b.start_at ELSE rtrim(b.start_at, 'Z') END AS start_at, CASE b.time_version WHEN 1 THEN b.end_at ELSE rtrim(b.end_at, 'Z') END AS end_at, et.title
          FROM bookings b
          JOIN event_types et ON et.id = b.event_type_id
          WHERE b.confirm_token = ? AND b.status = 'pending'",
@@ -111,16 +173,11 @@ pub(super) async fn approve_booking_form(
     .await
     .unwrap_or(None);
 
-    let (guest_name, guest_email, start_at, end_at, event_title) = match booking {
-        Some(b) => b,
-        None => {
-            let already: Option<(String,)> =
-                sqlx::query_as("SELECT status FROM bookings WHERE confirm_token = ?")
-                    .bind(&token)
-                    .fetch_optional(&state.pool)
-                    .await
-                    .unwrap_or(None);
-            return render_token_error(&state, lang, already);
+    let (_, guest_name, guest_email, start_at, end_at, event_title) = match booking {
+        Some(b) if pending_decision_deadline(&state.pool, &b.0).await.is_some() => b,
+        _ => {
+            return render_token_error(&state, lang, &token, "bae-body-approval-link-invalid")
+                .await;
         }
     };
 
@@ -190,14 +247,13 @@ pub(super) async fn approve_booking_by_token(
     ) = match booking {
         Some(b) => b,
         None => {
-            let already: Option<(String,)> =
-                sqlx::query_as("SELECT status FROM bookings WHERE confirm_token = ?")
-                    .bind(&token)
-                    .fetch_optional(&state.pool)
-                    .await
-                    .unwrap_or(None);
-            return render_token_error(&state, lang, already);
+            return render_token_error(&state, lang, &token, "bae-body-approval-link-invalid")
+                .await;
         }
+    };
+
+    let Some(deadline) = pending_decision_deadline(&state.pool, &bid).await else {
+        return render_token_error(&state, lang, &token, "bae-body-approval-link-invalid").await;
     };
 
     // Fetched separately: sqlx tuple FromRow only goes to 16 columns.
@@ -275,6 +331,7 @@ pub(super) async fn approve_booking_by_token(
         );
     }
 
+    let mut decision = PendingDecision::Approve;
     if has_resources {
         if let (Some(s), Some(e)) = (parse_ical_datetime(&start_at), parse_ical_datetime(&end_at)) {
             let tz_check = get_host_tz(&state.pool, &event_type_id).await;
@@ -301,12 +358,7 @@ pub(super) async fn approve_booking_by_token(
                     );
                 }
                 Ok(crate::resources::ResourceCheck::Free { assigned }) => {
-                    let _ =
-                        sqlx::query("UPDATE bookings SET assigned_resource_id = ? WHERE id = ?")
-                            .bind(&assigned)
-                            .bind(&bid)
-                            .execute(&state.pool)
-                            .await;
+                    decision = PendingDecision::ApproveWithResources(assigned);
                 }
                 Ok(crate::resources::ResourceCheck::NoResources) => {}
             }
@@ -315,21 +367,18 @@ pub(super) async fn approve_booking_by_token(
 
     // Confirm the booking, guarded like the dashboard path: a concurrent
     // approval that already flipped it lands on the "already handled" page.
-    let flipped =
-        sqlx::query("UPDATE bookings SET status = 'confirmed', pending_expires_at = NULL, pending_since = NULL, pending_reminder_sent_at = NULL WHERE id = ? AND status = 'pending'")
-            .bind(&bid)
-            .execute(&state.pool)
-            .await
-            .map(|r| r.rows_affected())
-            .unwrap_or(0);
+    let flipped = apply_pending_decision(
+        &state.pool,
+        &bid,
+        &start_at,
+        Some(&token),
+        &deadline,
+        decision,
+    )
+    .await;
     drop(booking_guard);
-    if flipped == 0 {
-        let already: Option<(String,)> = sqlx::query_as("SELECT status FROM bookings WHERE id = ?")
-            .bind(&bid)
-            .fetch_optional(&state.pool)
-            .await
-            .unwrap_or(None);
-        return render_token_error(&state, lang, already);
+    if !flipped {
+        return render_token_error(&state, lang, &token, "bae-body-approval-link-invalid").await;
     }
 
     tracing::info!(booking_id = %bid, "booking approved via token");
@@ -542,8 +591,8 @@ pub(super) async fn decline_booking_form(
 ) -> impl IntoResponse {
     // The host's saved language, as their approval email (#209).
     let lang = host_token_page_lang(&state.pool, &token, &headers).await;
-    let booking: Option<(String, String, String, String, String)> = sqlx::query_as(
-        "SELECT b.guest_name, b.guest_email, CASE b.time_version WHEN 1 THEN b.start_at ELSE rtrim(b.start_at, 'Z') END AS start_at, CASE b.time_version WHEN 1 THEN b.end_at ELSE rtrim(b.end_at, 'Z') END AS end_at, et.title
+    let booking: Option<(String, String, String, String, String, String)> = sqlx::query_as(
+        "SELECT b.id, b.guest_name, b.guest_email, CASE b.time_version WHEN 1 THEN b.start_at ELSE rtrim(b.start_at, 'Z') END AS start_at, CASE b.time_version WHEN 1 THEN b.end_at ELSE rtrim(b.end_at, 'Z') END AS end_at, et.title
              FROM bookings b
              JOIN event_types et ON et.id = b.event_type_id
              WHERE b.confirm_token = ? AND b.status = 'pending'",
@@ -553,15 +602,10 @@ pub(super) async fn decline_booking_form(
     .await
     .unwrap_or(None);
 
-    let (guest_name, guest_email, start_at, end_at, event_title) = match booking {
-        Some(b) => b,
-        None => {
-            return render_booking_action_error_keys_in(
-                &state,
-                lang,
-                "bae-title-invalid-link",
-                "bae-body-decline-link-invalid",
-            );
+    let (_, guest_name, guest_email, start_at, end_at, event_title) = match booking {
+        Some(b) if pending_decision_deadline(&state.pool, &b.0).await.is_some() => b,
+        _ => {
+            return render_token_error(&state, lang, &token, "bae-body-decline-link-invalid").await;
         }
     };
 
@@ -641,31 +685,25 @@ pub(super) async fn decline_booking_by_token(
     ) = match booking {
         Some(b) => b,
         None => {
-            return render_booking_action_error_keys_in(
-                &state,
-                lang,
-                "bae-title-invalid-link",
-                "bae-body-decline-link-invalid",
-            );
+            return render_token_error(&state, lang, &token, "bae-body-decline-link-invalid").await;
         }
     };
 
-    // Decline the booking, guarded like approval: if a concurrent approve or
-    // decline got there first, say so instead of emailing the guest again.
-    let changed =
-        sqlx::query("UPDATE bookings SET status = 'declined', pending_expires_at = NULL, pending_since = NULL, pending_reminder_sent_at = NULL WHERE id = ? AND status = 'pending'")
-            .bind(&bid)
-            .execute(&state.pool)
-            .await
-            .map(|r| r.rows_affected())
-            .unwrap_or(0);
-    if changed == 0 {
-        let already: Option<(String,)> = sqlx::query_as("SELECT status FROM bookings WHERE id = ?")
-            .bind(&bid)
-            .fetch_optional(&state.pool)
-            .await
-            .unwrap_or(None);
-        return render_token_error(&state, lang, already);
+    let Some(deadline) = pending_decision_deadline(&state.pool, &bid).await else {
+        return render_token_error(&state, lang, &token, "bae-body-decline-link-invalid").await;
+    };
+    // A concurrent decision or the sweep must not notify the guest twice.
+    if !apply_pending_decision(
+        &state.pool,
+        &bid,
+        &start_at,
+        Some(&token),
+        &deadline,
+        PendingDecision::Decline,
+    )
+    .await
+    {
+        return render_token_error(&state, lang, &token, "bae-body-decline-link-invalid").await;
     }
 
     tracing::info!(booking_id = %bid, "booking declined via token");
@@ -896,7 +934,7 @@ pub(super) async fn booking_ics(
         Option<String>,
         String,
         Option<String>,
-    )> = sqlx::query_as(
+    )> = sqlx::query_as(&format!(
         "SELECT b.uid, b.guest_name, b.guest_email, COALESCE(b.guest_timezone, 'UTC'), \
                 CASE b.time_version WHEN 1 THEN b.start_at ELSE rtrim(b.start_at, 'Z') END AS start_at, CASE b.time_version WHEN 1 THEN b.end_at ELSE rtrim(b.end_at, 'Z') END AS end_at, et.title, u.name, COALESCE(u.booking_email, u.email), \
                 COALESCE(NULLIF(b.meeting_url, ''), et.location_value), et.id, b.notes
@@ -904,7 +942,7 @@ pub(super) async fn booking_ics(
              JOIN event_types et ON et.id = b.event_type_id
              JOIN accounts a ON a.id = et.account_id
              JOIN users u ON u.id = COALESCE(b.assigned_user_id, a.user_id)
-             WHERE b.cancel_token = ? AND b.status IN ('confirmed', 'pending')",
+             WHERE b.cancel_token = ? AND {}", active_booking_sql())
     )
     .bind(&token)
     .fetch_optional(&state.pool)
@@ -997,13 +1035,13 @@ pub(super) async fn guest_cancel_form(
     Path(token): Path<String>,
 ) -> impl IntoResponse {
     let visitor = crate::i18n::detect_from_headers(&headers);
-    let booking: Option<(String, String, String, String, String, String, Option<String>)> = sqlx::query_as(
+    let booking: Option<(String, String, String, String, String, String, Option<String>)> = sqlx::query_as(&format!(
         "SELECT b.guest_name, b.guest_email, CASE b.time_version WHEN 1 THEN b.start_at ELSE rtrim(b.start_at, 'Z') END AS start_at, CASE b.time_version WHEN 1 THEN b.end_at ELSE rtrim(b.end_at, 'Z') END AS end_at, et.title, u.name, b.language
              FROM bookings b
              JOIN event_types et ON et.id = b.event_type_id
              JOIN accounts a ON a.id = et.account_id
              JOIN users u ON u.id = COALESCE(b.assigned_user_id, a.user_id)
-             WHERE b.cancel_token = ? AND b.status IN ('confirmed', 'pending')",
+             WHERE b.cancel_token = ? AND {}", active_booking_sql())
     )
     .bind(&token)
     .fetch_optional(&state.pool)
@@ -1015,12 +1053,14 @@ pub(super) async fn guest_cancel_form(
             Some(b) => b,
             None => {
                 // Check if already cancelled
-                let status_row: Option<(String, Option<String>)> =
-                    sqlx::query_as("SELECT status, language FROM bookings WHERE cancel_token = ?")
-                        .bind(&token)
-                        .fetch_optional(&state.pool)
-                        .await
-                        .unwrap_or(None);
+                let status_row: Option<(String, Option<String>)> = sqlx::query_as(&format!(
+                    "SELECT {}, b.language FROM bookings b WHERE b.cancel_token = ?",
+                    booking_status_sql()
+                ))
+                .bind(&token)
+                .fetch_optional(&state.pool)
+                .await
+                .unwrap_or(None);
 
                 let lang =
                     token_page_lang(status_row.as_ref().and_then(|(_, l)| l.as_deref()), visitor);
@@ -1102,8 +1142,9 @@ pub(super) async fn cancel_from_status(
     for _ in 0..3 {
         // Ending a confirmed booking bumps its SEQUENCE, so the CANCEL
         // outranks the copy its holders have (RFC 5546, migration 072).
-        let changed = sqlx::query(
-            "UPDATE bookings SET status = 'cancelled', pending_expires_at = NULL, pending_since = NULL, pending_reminder_sent_at = NULL, ics_sequence = CASE status WHEN 'confirmed' THEN ics_sequence + 1 ELSE ics_sequence END WHERE id = ? AND status = ?",
+        let changed = sqlx::query(&format!(
+            "UPDATE bookings AS b SET status = 'cancelled', pending_expires_at = NULL, pending_since = NULL, pending_reminder_sent_at = NULL, ics_sequence = CASE status WHEN 'confirmed' THEN ics_sequence + 1 ELSE ics_sequence END WHERE id = ? AND status = ?
+               AND {}", active_booking_sql())
         )
         .bind(booking_id)
         .bind(&expected)
@@ -1138,13 +1179,13 @@ pub(super) async fn guest_cancel_booking(
     }
     #[allow(clippy::type_complexity)]
     let booking: Option<(String, String, String, String, String, String, String, String, String, String, String, Option<String>, String, Option<String>, Option<String>, String)> =
-        sqlx::query_as(
+        sqlx::query_as(&format!(
             "SELECT b.id, b.uid, b.guest_name, b.guest_email, CASE b.time_version WHEN 1 THEN b.start_at ELSE rtrim(b.start_at, 'Z') END AS start_at, CASE b.time_version WHEN 1 THEN b.end_at ELSE rtrim(b.end_at, 'Z') END AS end_at, et.title, u.name, COALESCE(u.booking_email, u.email), COALESCE(b.guest_timezone, 'UTC'), et.id, b.guest_phone, et.sms_phone_mode, u.language, b.language, b.status
              FROM bookings b
              JOIN event_types et ON et.id = b.event_type_id
              JOIN accounts a ON a.id = et.account_id
              JOIN users u ON u.id = COALESCE(b.assigned_user_id, a.user_id)
-             WHERE b.cancel_token = ? AND b.status IN ('confirmed', 'pending')",
+             WHERE b.cancel_token = ? AND {}", active_booking_sql())
         )
         .bind(&token)
         .fetch_optional(&state.pool)
@@ -1211,17 +1252,25 @@ pub(super) async fn guest_cancel_booking(
         Some(status) => status,
         None => {
             // Lost the race: report what actually happened, as the GET form does.
-            let status: Option<(String,)> =
-                sqlx::query_as("SELECT status FROM bookings WHERE id = ?")
-                    .bind(&bid)
-                    .fetch_optional(&state.pool)
-                    .await
-                    .unwrap_or(None);
+            let status: Option<(String,)> = sqlx::query_as(&format!(
+                "SELECT {} FROM bookings b WHERE b.id = ?",
+                booking_status_sql()
+            ))
+            .bind(&bid)
+            .fetch_optional(&state.pool)
+            .await
+            .unwrap_or(None);
             let (title_key, message_key) = match status {
                 Some((status,)) if status == "declined" => {
                     ("bae-title-booking-declined", "bae-body-declined-by-host")
                 }
-                _ => ("bae-title-already-cancelled", "bae-body-already-cancelled"),
+                Some((status,)) if status == "cancelled" => {
+                    ("bae-title-already-cancelled", "bae-body-already-cancelled")
+                }
+                _ => (
+                    "bae-title-invalid-link",
+                    "bae-body-cancel-link-invalid-short",
+                ),
             };
             return render_booking_action_error_keys_in(&state, lang, title_key, message_key);
         }
@@ -1427,10 +1476,10 @@ pub(super) async fn guest_reschedule_slots(
 ) -> impl IntoResponse {
     let visitor = crate::i18n::detect_from_headers(&headers);
     // Look up booking by reschedule_token
-    let booking: Option<(String, String, String, String, String, String, Option<String>)> = sqlx::query_as(
+    let booking: Option<(String, String, String, String, String, String, Option<String>)> = sqlx::query_as(&format!(
         "SELECT b.id, b.guest_name, CASE b.time_version WHEN 1 THEN b.start_at ELSE rtrim(b.start_at, 'Z') END AS start_at, CASE b.time_version WHEN 1 THEN b.end_at ELSE rtrim(b.end_at, 'Z') END AS end_at, b.event_type_id, b.uid, b.language
              FROM bookings b
-             WHERE b.reschedule_token = ? AND b.status IN ('confirmed', 'pending')",
+             WHERE b.reschedule_token = ? AND {}", active_booking_sql())
     )
     .bind(&token)
     .fetch_optional(&state.pool)
@@ -1815,7 +1864,7 @@ pub(super) async fn guest_reschedule_booking(
         Option<String>,
         i32,
         i32,
-    )> = sqlx::query_as(
+    )> = sqlx::query_as(&format!(
         "SELECT b.id, b.uid, b.guest_name, b.guest_email, CASE b.time_version WHEN 1 THEN b.start_at ELSE rtrim(b.start_at, 'Z') END AS start_at, CASE b.time_version WHEN 1 THEN b.end_at ELSE rtrim(b.end_at, 'Z') END AS end_at,
                     et.id, et.title, u.id, u.name, et.duration_min,
                     COALESCE(NULLIF(b.meeting_url, ''), et.location_value),
@@ -1825,7 +1874,7 @@ pub(super) async fn guest_reschedule_booking(
              JOIN event_types et ON et.id = b.event_type_id
              JOIN accounts a ON a.id = et.account_id
              JOIN users u ON u.id = a.user_id
-             WHERE b.reschedule_token = ? AND b.status IN ('confirmed', 'pending')",
+             WHERE b.reschedule_token = ? AND {}", active_booking_sql())
     )
     .bind(&token)
     .fetch_optional(&state.pool)
@@ -2195,16 +2244,17 @@ pub(super) async fn guest_reschedule_booking(
     // The booking moves, so its invite's SEQUENCE grows (#267): the update
     // sent to the guest and the attendees, now or at approval, replaces their
     // copy rather than being ignored as no newer.
-    let update_result = sqlx::query(
-        "UPDATE bookings SET time_version = 1, start_at = ?, end_at = ?, status = ?,
+    let update_result = sqlx::query(&format!(
+        "UPDATE bookings AS b SET time_version = 1, start_at = ?, end_at = ?, status = ?,
                 reschedule_token = ?, cancel_token = ?, confirm_token = ?,
                 reminder_sent_at = NULL, guest_timezone = ?, reschedule_by_host = 0,
                 assigned_resource_id = ?,
                 pending_expires_at = ?, pending_since = ?, pending_reminder_sent_at = NULL,
                 ics_sequence = ics_sequence + 1
-         WHERE id = ? AND reschedule_token = ? AND status IN ('confirmed', 'pending')
+         WHERE id = ? AND reschedule_token = ? AND {}
            AND start_at = ? AND end_at = ?",
-    )
+        active_booking_sql()
+    ))
     .bind(&new_start_at)
     .bind(&new_end_at)
     .bind(new_status)
@@ -2678,12 +2728,12 @@ pub(super) async fn host_reschedule_slots(
     // translated this should switch to crate::i18n::resolve(...).
     let lang = user.language.as_deref().unwrap_or("en");
 
-    let booking: Option<(String, String, String, String, String, String)> = sqlx::query_as(
+    let booking: Option<(String, String, String, String, String, String)> = sqlx::query_as(&format!(
         "SELECT b.id, b.guest_name, b.guest_email, CASE b.time_version WHEN 1 THEN b.start_at ELSE rtrim(b.start_at, 'Z') END AS start_at, CASE b.time_version WHEN 1 THEN b.end_at ELSE rtrim(b.end_at, 'Z') END AS end_at, et.title
          FROM bookings b
          JOIN event_types et ON et.id = b.event_type_id
          JOIN accounts a ON a.id = et.account_id
-         WHERE b.id = ? AND a.user_id = ? AND b.status IN ('confirmed', 'pending')",
+         WHERE b.id = ? AND a.user_id = ? AND {}", active_booking_sql())
     )
     .bind(&booking_id)
     .bind(&user.id)
@@ -2810,13 +2860,13 @@ pub(super) async fn host_request_reschedule(
         String,
         String,
         String,
-    )> = sqlx::query_as(
+    )> = sqlx::query_as(&format!(
         "SELECT b.id, b.uid, b.guest_name, b.guest_email, CASE b.time_version WHEN 1 THEN b.start_at ELSE rtrim(b.start_at, 'Z') END AS start_at, CASE b.time_version WHEN 1 THEN b.end_at ELSE rtrim(b.end_at, 'Z') END AS end_at,
                     et.title, COALESCE(b.guest_timezone, 'UTC'), et.id
              FROM bookings b
              JOIN event_types et ON et.id = b.event_type_id
              JOIN accounts a ON a.id = et.account_id
-             WHERE b.id = ? AND a.user_id = ? AND b.status IN ('confirmed', 'pending')",
+             WHERE b.id = ? AND a.user_id = ? AND {}", active_booking_sql())
     )
     .bind(booking_id)
     .bind(&user.id)
@@ -2846,11 +2896,24 @@ pub(super) async fn host_request_reschedule(
     // emails the guest (the guest's reschedule clears the flag). It can be
     // resent instead, with the same link, at most once an hour.
     let now = Utc::now().timestamp();
+    // A failed write can mean the deadline elapsed while the form was
+    // being handled. Only an active request can have a resend conflict.
+    let active_request = || async {
+        sqlx::query_scalar::<_, bool>(&format!(
+            "SELECT reschedule_by_host = 1 FROM bookings b WHERE b.id = ? AND {}",
+            active_booking_sql()
+        ))
+        .bind(&bid)
+        .fetch_optional(&state.pool)
+        .await
+        .unwrap_or(None)
+    };
     let new_reschedule_token = if resend {
-        let token: Option<String> = sqlx::query_scalar(
-            "UPDATE bookings SET reschedule_requested_at = ? WHERE id = ? AND reschedule_by_host = 1
+        let token: Option<String> = sqlx::query_scalar(&format!(
+            "UPDATE bookings AS b SET reschedule_requested_at = ? WHERE id = ? AND reschedule_by_host = 1
                AND (reschedule_requested_at IS NULL OR reschedule_requested_at <= ?)
-             RETURNING reschedule_token",
+               AND {}
+             RETURNING reschedule_token", active_booking_sql())
         )
         .bind(now)
         .bind(&bid)
@@ -2861,24 +2924,18 @@ pub(super) async fn host_request_reschedule(
         match token {
             Some(token) => token,
             None => {
-                let pending: bool =
-                    sqlx::query_scalar("SELECT reschedule_by_host = 1 FROM bookings WHERE id = ?")
-                        .bind(&bid)
-                        .fetch_optional(&state.pool)
-                        .await
-                        .unwrap_or(None)
-                        .unwrap_or(false);
-                return if pending {
-                    HostReschedule::ResendTooSoon
-                } else {
-                    HostReschedule::NotRequested
+                return match active_request().await {
+                    Some(true) => HostReschedule::ResendTooSoon,
+                    Some(false) => HostReschedule::NotRequested,
+                    None => HostReschedule::NotFound,
                 };
             }
         }
     } else {
         let token = uuid::Uuid::new_v4().to_string();
-        let changed = sqlx::query(
-            "UPDATE bookings SET reschedule_token = ?, reschedule_by_host = 1, reschedule_requested_at = ? WHERE id = ? AND reschedule_by_host = 0",
+        let changed = sqlx::query(&format!(
+            "UPDATE bookings AS b SET reschedule_token = ?, reschedule_by_host = 1, reschedule_requested_at = ? WHERE id = ? AND reschedule_by_host = 0
+               AND {}", active_booking_sql())
         )
         .bind(&token)
         .bind(now)
@@ -2888,7 +2945,11 @@ pub(super) async fn host_request_reschedule(
         .map(|r| r.rows_affected())
         .unwrap_or(0);
         if changed == 0 {
-            return HostReschedule::AlreadyRequested;
+            return if active_request().await.is_some() {
+                HostReschedule::AlreadyRequested
+            } else {
+                HostReschedule::NotFound
+            };
         }
         token
     };

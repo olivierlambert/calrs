@@ -144,7 +144,7 @@ pub(super) async fn note_booking(
     user_id: &str,
 ) -> Result<Option<NoteBooking>, sqlx::Error> {
     let sql = format!(
-        "SELECT b.id, b.status, et.title, b.guest_name, b.guest_email, COALESCE(b.notes, ''),
+        "SELECT b.id, {}, et.title, b.guest_name, b.guest_email, COALESCE(b.notes, ''),
                 CASE b.time_version WHEN 1 THEN b.start_at ELSE rtrim(b.start_at, 'Z') END,
                 CASE b.time_version WHEN 1 THEN b.end_at ELSE rtrim(b.end_at, 'Z') END,
                 COALESCE(NULLIF(et.timezone, ''), u.timezone, 'UTC'),
@@ -157,7 +157,8 @@ pub(super) async fn note_booking(
          LEFT JOIN users u ON u.id = a.user_id
          LEFT JOIN users eu ON eu.id = b.host_notes_updated_by
          LEFT JOIN users ea ON ea.id = b.host_notes_updated_as
-         WHERE b.id = ? AND {NOTE_HOSTS}"
+         WHERE b.id = ? AND {NOTE_HOSTS}",
+        super::dashboard::booking_status_sql()
     );
     #[allow(clippy::type_complexity)]
     let row: Option<(
@@ -332,6 +333,7 @@ fn render_notes_page(
         "confirmed" => ("c", "overview-ruler-booked"),
         "pending" => ("p", "overview-ruler-pending"),
         "declined" => ("x", "admin-st-declined"),
+        "expired" => ("x", "admin-st-expired"),
         _ => ("x", "admin-st-cancelled"),
     };
     let (back, back_url, back_key) = back_target(view.back);

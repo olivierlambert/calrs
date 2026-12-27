@@ -79,6 +79,9 @@ async fn apply_migrations(pool: &SqlitePool, migrations: &[(&str, &str)]) -> Res
             // would otherwise leave startup permanently failing.
             let mut tx = pool.begin().await?;
             sqlx::raw_sql(sql).execute(&mut *tx).await?;
+            if *name == "20261227154018_expire_pending_at_start" {
+                migrate_legacy_pending_deadlines(&mut tx).await?;
+            }
             sqlx::query("INSERT INTO _migrations (name) VALUES (?)")
                 .bind(name)
                 .execute(&mut *tx)
@@ -91,6 +94,38 @@ async fn apply_migrations(pool: &SqlitePool, migrations: &[(&str, &str)]) -> Res
 
     if applied_count == 0 {
         tracing::debug!("database migrations up to date");
+    }
+    Ok(())
+}
+
+/// SQLite cannot resolve IANA time zones. Do the local-clock part of the
+/// one-time cleanup in the same transaction, before recording the migration.
+async fn migrate_legacy_pending_deadlines(conn: &mut sqlx::SqliteConnection) -> Result<()> {
+    let rows: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT b.id, b.start_at, COALESCE(NULLIF(et.timezone, ''), u.timezone, 'UTC')
+         FROM bookings b JOIN event_types et ON et.id = b.event_type_id
+         JOIN accounts a ON a.id = et.account_id LEFT JOIN users u ON u.id = a.user_id
+         WHERE b.status = 'pending' AND b.time_version = 0",
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    let now = chrono::Utc::now();
+    for (id, value, zone) in rows {
+        let Some(start) = crate::booking_time::legacy_start_utc(&value, &zone) else {
+            tracing::warn!(booking_id = %id, "cannot resolve legacy request start");
+            continue;
+        };
+        sqlx::query(
+            "UPDATE bookings SET pending_expires_at = MIN(COALESCE(pending_expires_at, ?1), ?1),
+                 status = CASE WHEN ?2 THEN 'declined' ELSE status END,
+                 pending_expired_at = CASE WHEN ?2 THEN MIN(COALESCE(pending_expires_at, ?1), ?1) END
+             WHERE id = ?3 AND status = 'pending'",
+        )
+        .bind(start.format("%Y-%m-%dT%H:%M:%SZ").to_string())
+        .bind(start <= now)
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
     }
     Ok(())
 }

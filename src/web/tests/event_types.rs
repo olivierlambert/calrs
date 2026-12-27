@@ -2893,3 +2893,71 @@ async fn create_error_keeps_the_chosen_team() {
     );
     assert!(page.contains(&format!("<option value=\"{team_id}\" selected>")));
 }
+
+#[tokio::test]
+async fn legacy_pending_deadline_follows_profile_and_event_timezone_changes() {
+    let (app, pool, session, et) = setup_test_app().await;
+    let (team, team_et) = seed_team_event_type(&pool).await;
+    let local = (Utc::now() + Duration::days(7)).naive_utc();
+    let wall = local.format("%Y-%m-%dT%H:%M:%S").to_string();
+    let end = (local + Duration::minutes(30))
+        .format("%Y-%m-%dT%H:%M:%S")
+        .to_string();
+    let (personal_id, _, _) = insert_test_booking(&pool, &et, &wall, &end, "pending").await;
+    let (team_id, _, _) = insert_test_booking(&pool, &team_et, &wall, &end, "pending").await;
+    sqlx::query("UPDATE event_types SET timezone = NULL")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE bookings SET pending_expires_at = start_at || 'Z'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let csrf = "expiry-profile";
+    let response = app
+        .clone()
+        .oneshot(post_form(
+            "/dashboard/settings",
+            &session,
+            csrf,
+            "_csrf=expiry-profile&name=Test+User&booking_email=&timezone=Asia%2FTokyo",
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200);
+    let read = |id: String| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, String>("SELECT pending_expires_at FROM bookings WHERE id = ?")
+                .bind(id)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+        }
+    };
+    assert_eq!(
+        read(personal_id.clone()).await,
+        utc_stamp(local.and_utc() - Duration::hours(9))
+    );
+    for (uri, slug, ty, id) in [
+        (
+            "/dashboard/event-types/test-meeting/edit".to_string(),
+            "test-meeting",
+            &et,
+            personal_id,
+        ),
+        (
+            format!("/dashboard/group-event-types/{team}/team-sync/edit"),
+            "team-sync",
+            &team_et,
+            team_id,
+        ),
+    ] {
+        for (zone, offset) in [("Pacific/Honolulu", -10), ("Pacific/Kiritimati", 14)] {
+            save_et_timezone(&app, &pool, &session, &uri, slug, ty, zone).await;
+            let deadline = utc_stamp(local.and_utc() - Duration::hours(offset));
+            assert_eq!(read(id.clone()).await, deadline);
+            assert_eq!(pending_decision_deadline(&pool, &id).await, Some(deadline));
+        }
+    }
+}

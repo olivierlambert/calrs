@@ -204,6 +204,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [2.0.4] - 2026-12-27
+
+This patch closes unanswered booking requests when the meeting starts, even on older event types that previously allowed requests to wait indefinitely.
+
+### Fixed
+
+- **Request expiry** (#493). Without a timeout, requests stay open until the meeting starts. Earlier deadlines still apply. The normal expiry notification invites the guest to book another time when a public link is available.
+- **Late decisions** (#494). The dashboard and email links stop accepting decisions at the deadline, including while a calendar refresh is in progress. A stale reschedule link cannot reopen an expired request.
+- **History and reporting** (#495). Expired requests leave the decision queue and appear as **Expired — No response** in booking history and statistics. The API continues to return `declined` for compatibility. Previously recorded declines keep their existing status.
+
+### Upgrading from 2.0.x
+
+Stop calrs and back up the entire data directory, including the database, uploaded files and key. Back up any externally supplied key separately. Install the matching binary and templates together or replace the container image. No configuration change is required.
+
+One automatic migration silently archives pending requests whose meeting has already started. This cleanup sends no email, SMS or webhook. For a past reschedule of a previously confirmed meeting, this also means no calendar cancellation is sent for the original invitation. Future requests keep any earlier deadline. To roll back, restore the pre-upgrade backup and the matching application version together.
+
 ## [2.0.3] - 2026-12-27
 
 This maintenance update fixes calendar source settings and background sync scheduling.
