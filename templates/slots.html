@@ -34,7 +34,7 @@
   .slots-info {
     flex: 0 0 260px;
     padding: 1.75rem 1.5rem;
-    border-right: 1px solid var(--border);
+    border-inline-end: 1px solid var(--border);
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
@@ -160,7 +160,7 @@
   .time-format-toggle button {
     padding: 0.3rem 0.625rem;
     border: none;
-    border-left: 1px solid var(--border);
+    border-inline-start: 1px solid var(--border);
     cursor: pointer;
     font-family: inherit;
     font-size: 0.775rem;
@@ -168,7 +168,7 @@
     transition: all 0.15s ease;
   }
   .time-format-toggle button:first-child {
-    border-left: none;
+    border-inline-start: none;
   }
 
   .slots-layout {
@@ -227,6 +227,8 @@
   }
   .cal-nav > :first-child::before { transform: translateX(2px) rotate(45deg); }
   .cal-nav > :last-child::before { transform: translateX(-2px) rotate(-135deg); }
+  [dir="rtl"] .cal-nav > :first-child::before { transform: translateX(-2px) rotate(-135deg); }
+  [dir="rtl"] .cal-nav > :last-child::before { transform: translateX(2px) rotate(45deg); }
   .cal-nav a:hover {
     border-color: var(--accent);
     background: var(--accent-subtle);
@@ -322,8 +324,7 @@
   .cal-month-tag {
     position: absolute;
     top: 14%;
-    left: 0;
-    right: 0;
+    inset-inline: 0;
     text-align: center;
     font-size: 0.55rem;
     font-weight: 600;
@@ -399,7 +400,7 @@
   .slot-offset-note {
     margin-bottom: 0.6rem;
     padding: 0.45rem 0.6rem;
-    border-left: 3px solid var(--accent);
+    border-inline-start: 3px solid var(--accent);
     border-radius: var(--radius);
     background: var(--accent-subtle);
     color: var(--text);
@@ -426,7 +427,7 @@
     }
     .slots-info {
       flex: none;
-      border-right: none;
+      border-inline-end: none;
       border-bottom: 1px solid var(--border);
       padding: 1.25rem;
     }
@@ -539,14 +540,14 @@
     height: 30px;
     padding: 0;
     border: none;
-    border-left: 1px solid var(--border);
+    border-inline-start: 1px solid var(--border);
     background: var(--surface);
     color: var(--text-muted);
     cursor: pointer;
     transition: all 0.15s ease;
   }
   .view-toggle button:first-child {
-    border-left: none;
+    border-inline-start: none;
   }
   .view-toggle button:hover {
     background: var(--surface-hover);
@@ -678,7 +679,7 @@
   }
   .column-day-label {
     flex: 0 0 60px;
-    text-align: right;
+    text-align: end;
     padding-top: 0.15rem;
   }
   .column-day-weekday {
@@ -784,12 +785,12 @@
         {% if team_members is defined and team_members %}
         <div style="display: flex; align-items: center; margin-top: 0.25rem;">
           {% for m in team_members %}
-          <span title="{{ m.name }}" style="width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 0.55rem; font-weight: 600; flex-shrink: 0; overflow: hidden; border: 2px solid var(--surface);{% if loop.index0 > 0 %} margin-left: -6px;{% endif %}">
+          <span title="{{ m.name }}" style="width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 0.55rem; font-weight: 600; flex-shrink: 0; overflow: hidden; border: 2px solid var(--surface);{% if loop.index0 > 0 %} margin-inline-start: -6px;{% endif %}">
             {% if m.has_avatar %}<img src="/avatar/{{ m.id }}" alt="" style="width:100%;height:100%;object-fit:cover;">{% else %}{{ m.initials }}{% endif %}
           </span>
           {% endfor %}
           {% if team_members_total > team_members | length %}
-          <span title="{{ t('teams-member-count', count=team_members_total) }}" style="width: 24px; height: 24px; border-radius: 50%; background: var(--surface-hover); color: var(--text-muted); display: inline-flex; align-items: center; justify-content: center; font-size: 0.55rem; font-weight: 600; flex-shrink: 0; border: 2px solid var(--surface); margin-left: -6px;">+{{ team_members_total - team_members | length }}</span>
+          <span title="{{ t('teams-member-count', count=team_members_total) }}" style="width: 24px; height: 24px; border-radius: 50%; background: var(--surface-hover); color: var(--text-muted); display: inline-flex; align-items: center; justify-content: center; font-size: 0.55rem; font-weight: 600; flex-shrink: 0; border: 2px solid var(--surface); margin-inline-start: -6px;">+{{ team_members_total - team_members | length }}</span>
           {% endif %}
         </div>
         {% endif %}
@@ -799,12 +800,12 @@
     <div style="display: flex; flex-direction: column; gap: 0.5rem;">
       <div style="display: flex; align-items: center;">
         {% for m in dg_members %}{% if loop.index0 < 4 %}
-        <span title="{{ m.name }}" style="width: 36px; height: 36px; border-radius: 50%; background: var(--accent); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 0.7rem; font-weight: 600; flex-shrink: 0; overflow: hidden; border: 2px solid var(--surface);{% if loop.index0 > 0 %} margin-left: -10px;{% endif %}">
+        <span title="{{ m.name }}" style="width: 36px; height: 36px; border-radius: 50%; background: var(--accent); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 0.7rem; font-weight: 600; flex-shrink: 0; overflow: hidden; border: 2px solid var(--surface);{% if loop.index0 > 0 %} margin-inline-start: -10px;{% endif %}">
           {% if m.has_avatar %}<img src="/avatar/{{ m.id }}" alt="" style="width:100%;height:100%;object-fit:cover;">{% else %}{{ m.initials }}{% endif %}
         </span>
         {% endif %}{% endfor %}
         {% if dg_members | length > 4 %}
-        <span style="width: 36px; height: 36px; border-radius: 50%; background: var(--surface-hover); color: var(--text-muted); display: inline-flex; align-items: center; justify-content: center; font-size: 0.7rem; font-weight: 600; flex-shrink: 0; border: 2px solid var(--surface); margin-left: -10px;">+{{ dg_members | length - 4 }}</span>
+        <span style="width: 36px; height: 36px; border-radius: 50%; background: var(--surface-hover); color: var(--text-muted); display: inline-flex; align-items: center; justify-content: center; font-size: 0.7rem; font-weight: 600; flex-shrink: 0; border: 2px solid var(--surface); margin-inline-start: -10px;">+{{ dg_members | length - 4 }}</span>
         {% endif %}
       </div>
       <div class="slots-info-name" style="font-size: 0.9rem;">{{ host_name }}</div>
@@ -979,14 +980,14 @@
       </div>
       <div class="cal-nav" id="main-cal-nav">
         {% if prev_month is defined and prev_month %}
-          <a href="{{ base }}?month={{ prev_month }}{% if guest_tz is defined and guest_tz %}&tz={{ guest_tz }}{% endif %}{% if invite_token is defined and invite_token %}&invite={{ invite_token }}{% endif %}" class="cal-nav-link">&larr;</a>
+          <a href="{{ base }}?month={{ prev_month }}{% if guest_tz is defined and guest_tz %}&tz={{ guest_tz }}{% endif %}{% if invite_token is defined and invite_token %}&invite={{ invite_token }}{% endif %}" class="cal-nav-link" aria-label="{{ t('pager-previous') }}">&larr;</a>
         {% else %}
-          <span class="disabled">&larr;</span>
+          <span class="disabled" aria-label="{{ t('pager-previous') }}">&larr;</span>
         {% endif %}
         {% if next_month is defined and next_month %}
-          <a href="{{ base }}?month={{ next_month }}{% if guest_tz is defined and guest_tz %}&tz={{ guest_tz }}{% endif %}{% if invite_token is defined and invite_token %}&invite={{ invite_token }}{% endif %}" class="cal-nav-link">&rarr;</a>
+          <a href="{{ base }}?month={{ next_month }}{% if guest_tz is defined and guest_tz %}&tz={{ guest_tz }}{% endif %}{% if invite_token is defined and invite_token %}&invite={{ invite_token }}{% endif %}" class="cal-nav-link" aria-label="{{ t('pager-next') }}">&rarr;</a>
         {% else %}
-          <span class="disabled">&rarr;</span>
+          <span class="disabled" aria-label="{{ t('pager-next') }}">&rarr;</span>
         {% endif %}
       </div>
     </div>
@@ -1087,6 +1088,8 @@
   // choice, and is never written back to localStorage.
   var format = {{ (embed_time_format | default("")) | tojson }} || localStorage.getItem('calrs_time_format') || '24';
   var i18n = calData.i18n || {};
+  var navPrevLabel = {{ t("pager-previous") | tojson }};
+  var navNextLabel = {{ t("pager-next") | tojson }};
   var dayLabels = i18n.weekdays || ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   var inviteTitle = String(i18n.inviteRequired || 'Booking requires an invite link').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
@@ -1518,6 +1521,7 @@
       var prev = document.createElement('a');
       prev.href = prevUrl;
       prev.innerHTML = '&larr;';
+      prev.setAttribute('aria-label', navPrevLabel);
       prev.addEventListener('click', function(e) {
         e.preventDefault();
         var parts = data.prevMonth.split('-');
@@ -1528,6 +1532,7 @@
       var span = document.createElement('span');
       span.className = 'disabled';
       span.innerHTML = '&larr;';
+      span.setAttribute('aria-label', navPrevLabel);
       nav.appendChild(span);
     }
     if (data.hasNextMonth && data.nextMonth) {
@@ -1538,6 +1543,7 @@
       var next = document.createElement('a');
       next.href = nextUrl;
       next.innerHTML = '&rarr;';
+      next.setAttribute('aria-label', navNextLabel);
       next.addEventListener('click', function(e) {
         e.preventDefault();
         var parts = data.nextMonth.split('-');
@@ -1548,6 +1554,7 @@
       var nspan = document.createElement('span');
       nspan.className = 'disabled';
       nspan.innerHTML = '&rarr;';
+      nspan.setAttribute('aria-label', navNextLabel);
       nav.appendChild(nspan);
     }
   }
@@ -1723,6 +1730,7 @@
       var prevBtn = document.createElement('a');
       prevBtn.href = '#';
       prevBtn.innerHTML = '&larr;';
+      prevBtn.setAttribute('aria-label', navPrevLabel);
       prevBtn.addEventListener('click', function(e) {
         e.preventDefault();
         var targetDate = new Date(dates[0].date);
@@ -1735,6 +1743,7 @@
       var s = document.createElement('span');
       s.className = 'disabled';
       s.innerHTML = '&larr;';
+      s.setAttribute('aria-label', navPrevLabel);
       nav.appendChild(s);
     }
 
@@ -1752,6 +1761,7 @@
       var nextBtn = document.createElement('a');
       nextBtn.href = '#';
       nextBtn.innerHTML = '&rarr;';
+      nextBtn.setAttribute('aria-label', navNextLabel);
       nextBtn.addEventListener('click', function(e) {
         e.preventDefault();
         weekStart = nextWeekStart;
@@ -1762,6 +1772,7 @@
       var n = document.createElement('span');
       n.className = 'disabled';
       n.innerHTML = '&rarr;';
+      n.setAttribute('aria-label', navNextLabel);
       nav.appendChild(n);
     }
   }
@@ -1871,6 +1882,7 @@
       var prev = document.createElement('a');
       prev.href = '#';
       prev.innerHTML = '&larr;';
+      prev.setAttribute('aria-label', navPrevLabel);
       prev.addEventListener('click', function(e) {
         e.preventDefault();
         var p = calData.prevMonth.split('-');
@@ -1881,6 +1893,7 @@
       var s = document.createElement('span');
       s.className = 'disabled';
       s.innerHTML = '&larr;';
+      s.setAttribute('aria-label', navPrevLabel);
       nav.appendChild(s);
     }
 
@@ -1888,6 +1901,7 @@
       var next = document.createElement('a');
       next.href = '#';
       next.innerHTML = '&rarr;';
+      next.setAttribute('aria-label', navNextLabel);
       next.addEventListener('click', function(e) {
         e.preventDefault();
         var n = calData.nextMonth.split('-');
@@ -1898,6 +1912,7 @@
       var ns = document.createElement('span');
       ns.className = 'disabled';
       ns.innerHTML = '&rarr;';
+      ns.setAttribute('aria-label', navNextLabel);
       nav.appendChild(ns);
     }
   }
