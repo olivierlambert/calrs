@@ -176,9 +176,10 @@ pub(super) async fn microsoft_callback(
         )
             .into_response();
     }
-    // Only the calendars are listed here, for the write-calendar choice. The
-    // events come from a background sync: a large mailbox can take longer
-    // than a reverse proxy waits for this response, and the state is spent.
+    // Only the calendars are listed here, all unsynced until their owner
+    // picks them. The events come from a background sync: a large mailbox
+    // can take longer than a reverse proxy waits for this response, and the
+    // state is spent.
     // Do not imply successful discovery when Graph rejects calendar access.
     let provider = match crate::microsoft_oauth::build_provider_for_source(
         &state.pool,
@@ -193,6 +194,8 @@ pub(super) async fn microsoft_callback(
             return microsoft_failure(&state, auth.lang, "microsoft-error-sync", Back::Sources);
         }
     };
+    let lock = crate::commands::sync::source_lock(&source_id).await;
+    let guard = lock.lock().await;
     if let Err(error) = crate::commands::sync::discover_provider_calendars(
         &state.pool,
         provider.as_ref(),
@@ -203,7 +206,22 @@ pub(super) async fn microsoft_callback(
         tracing::warn!(user_id = %auth.user.id, source_id = %source_id, error = %format!("{error:#}"), "could not list the calendars of a newly connected Microsoft account");
         return microsoft_failure(&state, auth.lang, "microsoft-error-sync", Back::Sources);
     }
+    drop(guard);
+    let (destination, has_selection) = match oauth_calendar_destination(&state.pool, &source_id)
+        .await
     {
+        Ok(result) => result,
+        Err(error) => {
+            tracing::warn!(user_id = %auth.user.id, source_id = %source_id, error = %error, "could not read the Microsoft calendar selection");
+            return microsoft_failure(
+                &state,
+                auth.lang,
+                "microsoft-error-selection",
+                Back::Sources,
+            );
+        }
+    };
+    if has_selection {
         let (pool, key, source_id) = (
             state.pool.clone(),
             state.secret_key.clone(),
@@ -213,29 +231,6 @@ pub(super) async fn microsoft_callback(
             crate::commands::sync::sync_source_by_id(&pool, &key, &source_id).await;
         });
     }
-    let selected: Option<String> = match sqlx::query_scalar(
-        "SELECT write_calendar_href FROM caldav_sources WHERE id = ?",
-    )
-    .bind(&source_id)
-    .fetch_one(&state.pool)
-    .await
-    {
-        Ok(selected) => selected,
-        Err(error) => {
-            tracing::warn!(user_id = %auth.user.id, source_id = %source_id, error = %error, "could not read the Microsoft source's write calendar");
-            return microsoft_failure(
-                &state,
-                auth.lang,
-                "microsoft-error-selection",
-                Back::Sources,
-            );
-        }
-    };
-    let destination = if selected.as_ref().is_some_and(|href| !href.is_empty()) {
-        "/dashboard/sources".to_string()
-    } else {
-        format!("/dashboard/sources/{source_id}/setup-write")
-    };
     (
         [
             ("Cache-Control", "no-store"),

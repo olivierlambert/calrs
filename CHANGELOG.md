@@ -204,6 +204,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Added
+
+- **Calendar selection before the first sync** (#448, by @bonzani). When you connect CalDAV, Google Calendar, personal Exchange or Microsoft 365, choose which calendars to sync before calrs fetches their events. Existing calendars keep their settings. Calendars discovered later start unchecked unless you opt in to automatic sync. Admin-managed Exchange keeps syncing new folders automatically.
+- **Calendar discovery from the CLI** (#448). Use `calrs source calendars <source> --discover` to list CalDAV calendars without fetching events. Use `--sync-new true` or `--sync-new false` to control automatic sync for calendars discovered later.
+
 ## [2.0.4] - 2026-12-27
 
 This patch closes unanswered booking requests when the meeting starts, even on older event types that previously allowed requests to wait indefinitely.

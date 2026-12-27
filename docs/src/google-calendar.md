@@ -86,6 +86,10 @@ For ongoing use, configure the application's production audience and review Goog
 
 After moving out of Testing, reconnect affected sources to obtain fresh authorization. Production tokens can still be revoked or expire for other reasons; check source errors rather than assuming a token lasts forever.
 
+## Choose calendars to sync
+
+After granting access, select the calendars you want calrs to read and click **Save and sync**. Select the primary calendar to include Google out-of-office events. You can then choose a calendar for booking write-back. Reconnecting the same account preserves these choices. See [Choosing which calendars are synced](./caldav.md#choosing-which-calendars-are-synced) to change them later.
+
 ## Out-of-office blocking
 
 calrs also reads Google Calendar's **Out of office** events through the Calendar

@@ -213,3 +213,74 @@ async fn force_sync_does_not_continue_after_a_failed_reset() {
     assert_failed(response).await;
     assert_original_calendars(&pool, &sid).await;
 }
+
+#[tokio::test]
+async fn refused_auto_sync_setting_rolls_back_selection_and_cached_events() {
+    for refusal in REFUSALS {
+        let (app, pool, session, _) = setup_test_app_with(1).await;
+        let sid = seed_source(&pool, "Work", "pw").await;
+        seed_two_calendars(&pool, &sid).await;
+        refuse(
+            &pool,
+            "UPDATE OF sync_new_calendars ON caldav_sources",
+            refusal,
+        )
+        .await;
+        let response = app
+            .oneshot(post_form(
+                &format!("/dashboard/sources/{sid}/calendars"),
+                &session,
+                "test",
+                "_csrf=test&sync_new=on&setup=1",
+            ))
+            .await
+            .unwrap();
+        assert_failed(response).await;
+        assert_original_calendars(&pool, &sid).await;
+        let automatic: bool =
+            sqlx::query_scalar("SELECT sync_new_calendars FROM caldav_sources WHERE id=?")
+                .bind(&sid)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert!(!automatic);
+    }
+}
+
+#[tokio::test]
+async fn caldav_password_rotation_keeps_choices_but_a_new_account_starts_unchecked() {
+    let (app, pool, session, _) = setup_test_app().await;
+    let sid = seed_source(&pool, "Work", "pw").await;
+    seed_two_calendars(&pool, &sid).await;
+    sqlx::query("UPDATE caldav_sources SET url='https://192.0.2.10/dav/', sync_new_calendars=1, write_calendar_href='/cals/mine/' WHERE id=?")
+        .bind(&sid)
+        .execute(&pool)
+        .await
+        .unwrap();
+    for username in ["olduser", "newuser"] {
+        let response = app.clone()
+            .oneshot(post_form(
+                &format!("/dashboard/sources/{sid}/edit"),
+                &session,
+                "test",
+                &format!("_csrf=test&name=Edited&url=https://192.0.2.10/dav/&username={username}&password=rotated&no_test=on"),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 303);
+        let row: (bool, Option<String>, i64) = sqlx::query_as(
+            "SELECT sync_new_calendars, write_calendar_href, (SELECT COUNT(*) FROM calendars WHERE source_id=cs.id)
+             FROM caldav_sources cs WHERE id=?",
+        )
+        .bind(&sid)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        if username == "olduser" {
+            assert_eq!(row, (true, Some("/cals/mine/".into()), 2));
+            assert_original_calendars(&pool, &sid).await;
+        } else {
+            assert_eq!(row, (false, None, 0));
+        }
+    }
+}

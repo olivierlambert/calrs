@@ -28,7 +28,7 @@ Run from the checkout root so calrs finds `templates/`.
 1. Open `http://localhost:3000` and register. The first registered user becomes admin.
 2. In **Profile & Settings**, check your username, timezone, language and default working hours.
 3. In **Calendar sources**, connect your provider. Use [CalDAV](./caldav.md), [Google Calendar](./google-calendar.md), [Microsoft 365 / Outlook](./microsoft-calendar.md), or [Exchange EWS](./exchange.md). Google and Microsoft require an administrator to configure an OAuth application first. Your administrator may instead provision a managed Exchange source.
-4. Sync the source and check the result. Choose which calendars to sync and a writable calendar for confirmed bookings. These are separate choices: a calendar can receive bookings without being read for availability.
+4. Check the calendars to read and click **Save and sync**. Managed Exchange sources sync new calendars automatically. You can choose a separate writable calendar for confirmed bookings.
 5. Create an **Event type**. Set its title, slug, duration, timezone, weekly hours and location. Decide whether requests need approval, how far ahead guests can book, and whether to ask [booking questions](./booking-questions.md).
 6. Configure and test [SMTP](./admin.md#smtp-configuration) if you want emails. Without SMTP, bookings still work and confirmed bookings have an `.ics` download.
 7. Open your booking link in another browser or a private window. Make a test booking, check the dashboard and calendar, then cancel it to verify cleanup.
@@ -45,6 +45,9 @@ calrs user create --email alice@example.com --name Alice --admin
 
 calrs source add --url https://nextcloud.example.com/remote.php/dav \
   --username alice --name 'My Calendar'
+# Replace SOURCE_ID and CALENDAR_ID with the IDs printed by the preceding commands.
+calrs source calendars SOURCE_ID --discover
+calrs source calendars SOURCE_ID --enable CALENDAR_ID
 calrs sync
 calrs event-type create --title '30-minute intro call' --slug intro --duration 30
 calrs event-type slots intro
