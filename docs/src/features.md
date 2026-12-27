@@ -51,7 +51,7 @@ This is the feature map for v2, including capabilities carried forward from v1. 
 | Email | Send translated HTML/plain-text messages, reminders and calendar invitations; use the host's display name and Reply-To, plus an optional guest footer. [Email notifications](./booking-flow.md#email-notifications), [SMTP](./admin.md#smtp-configuration) |
 | SMS | Send guest confirmations, cancellations, reschedules and reminders through Twilio, GatewayAPI, seven.io or a webhook gateway, with a daily segment limit. [SMS](./sms.md) |
 | Meeting locations | Use static video links, phone, in-person or custom locations, generated Jitsi rooms, Google Meet or a meeting-provider webhook. [Locations](./event-types.md#location) |
-| Localization and appearance | Use ten languages plus formal German, light/dark modes, preset/custom themes, company logos for each mode and a favicon. [Profile settings](./dashboard.md#profile-and-settings), [branding](./admin.md#branding) |
+| Localization and appearance | Use eleven languages plus formal German, light/dark modes, preset/custom themes, company logos for each mode and a favicon. [Profile settings](./dashboard.md#profile-and-settings), [branding](./admin.md#branding) |
 
 ## Administration and integrations
 

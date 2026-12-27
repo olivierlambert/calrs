@@ -30,6 +30,6 @@ Calendars and notifications are optional: calrs can schedule against its own boo
 
 Personal meetings, round-robin teams, collective meetings and ad-hoc groups use the same booking flow. Public, internal and private visibility control how meetings are found and shared. Shared resources can reserve a room or lab alongside the people attending.
 
-The interface and notifications support English, French, Spanish, Polish, German, Italian, Estonian, Brazilian Portuguese, Dutch and Russian, with a formal German option. Hosts set their own language and timezone; guests can view times in theirs.
+The interface and notifications support English, French, Spanish, Polish, German, Italian, Estonian, Brazilian Portuguese, Dutch, Russian and Arabic, with a formal German option. Hosts set their own language and timezone; guests can view times in theirs.
 
 Integrations include outgoing booking webhooks, a scoped REST API with an interactive OpenAPI reference, and an OAuth-protected MCP endpoint. See [Features in v2](./features.md) for the scope of each integration.

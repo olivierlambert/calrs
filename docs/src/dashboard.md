@@ -46,7 +46,7 @@ Use **Profile & Settings** to configure:
 - Whether colleagues may include you in dynamic group links.
 - [Two-factor authentication](./authentication.md#two-factor-authentication-totp), [API tokens](./api.md) and [connected apps](./mcp.md).
 
-Public pages normally follow the visitor's browser language, even if the visitor is signed in. **Always my language** makes your own booking pages use your saved language instead. Host emails follow each host's saved language; guest emails retain the language used to book. The ten languages are English, French, Spanish, Polish, German, Italian, Estonian, Brazilian Portuguese, Dutch and Russian. **Deutsch (Sie)** is also available for formal German.
+Public pages normally follow the visitor's browser language, even if the visitor is signed in. **Always my language** makes your own booking pages use your saved language instead. Host emails follow each host's saved language; guest emails retain the language used to book. The eleven languages are English, French, Spanish, Polish, German, Italian, Estonian, Brazilian Portuguese, Dutch, Russian and Arabic. **Deutsch (Sie)** is also available for formal German.
 
 Default availability supplies the initial schedule for a new event type and constrains your participation in team and dynamic-group scheduling. Changing it does not rewrite the weekly rules of existing event types. Use [Time off](./event-types.md#time-off) to block an absence across meetings you host.
 
