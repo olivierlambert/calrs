@@ -493,9 +493,13 @@ async fn managed_mailbox_change_rolls_back_if_calendar_cleanup_fails() {
         .unwrap();
     for retarget in [true, false] {
         if retarget {
-            assert!(crate::ews::global::retarget_managed_sources(&pool, None)
+            let (mut tx, _guards) = crate::ews::global::begin_settings_change(&pool, true)
+                .await
+                .unwrap();
+            assert!(crate::ews::global::retarget_managed_sources(&mut tx, None)
                 .await
                 .is_err());
+            tx.rollback().await.unwrap();
         } else {
             assert!(crate::ews::global::provision_managed_ews_source_for_user(
                 &pool, &cfg, &user_id
@@ -2273,6 +2277,113 @@ async fn calendar_count(pool: &SqlitePool, source: &str) -> i64 {
         .unwrap()
 }
 
+#[tokio::test]
+async fn global_ews_change_does_not_hold_the_database_while_waiting_for_a_sync() {
+    use crate::ews::global::{begin_settings_change, mailbox_lock};
+    use tokio::time::{sleep, timeout, Duration};
+    let pool = setup_test_db_with(1).await;
+    let (admin, _, _) = seed_test_data(&pool).await;
+    store_global_config(&pool, false, false).await;
+    let source = provision(&pool, &admin, "test@example.com").await;
+    let busy = mailbox_lock(&source).lock_owned().await;
+    let saving = {
+        let pool = pool.clone();
+        tokio::spawn(async move { begin_settings_change(&pool, true).await.unwrap() })
+    };
+    sleep(Duration::from_millis(50)).await;
+    assert!(!saving.is_finished());
+    // The sync holding the mailbox must be able to finish its database work.
+    timeout(
+        Duration::from_secs(5),
+        sqlx::query("SELECT 1").execute(&pool),
+    )
+    .await
+    .expect("waiting for a mailbox monopolized the pool")
+    .unwrap();
+    drop(busy);
+    let (tx, guards) = timeout(Duration::from_secs(5), saving)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(guards.len(), 1);
+    assert!(mailbox_lock(&source).try_lock().is_err());
+    tx.rollback().await.unwrap();
+    drop(guards);
+    assert!(mailbox_lock(&source).try_lock().is_ok());
+}
+
+/// If the cache reset fails after deleting the calendars, the old settings
+/// must still describe the surviving data. Reposting the same form retries it.
+#[tokio::test]
+async fn global_ews_change_and_calendar_cleanup_roll_back_and_retry_together() {
+    for change_domain in [true, false] {
+        let pool = setup_test_db().await;
+        let (admin, _, event_type) = seed_test_data(&pool).await;
+        store_global_config(&pool, false, false).await;
+        let source = provision(&pool, &admin, "test@example.com").await;
+        idp_verify(&pool, &admin).await;
+        seed_selected_calendar(&pool, &source, &event_type).await;
+        let (app, session) = admin_app(&pool, &admin).await;
+        let new_url = "https://192.0.2.10/EWS/Exchange.asmx";
+        let url = if change_domain { EWS_URL } else { new_url };
+        let mut fields = format!("_csrf=test&ews_global_enabled=on&ews_global_url={url}&ews_service_username=svc%40example.com&ews_service_password=pw");
+        if change_domain {
+            fields.push_str(
+                "&ews_impersonation_from_domain=example.com&ews_impersonation_domain=corp.example",
+            );
+        }
+        let save = || {
+            app.clone()
+                .oneshot(post_form("/dashboard/admin/ews", &session, "test", &fields))
+        };
+        sqlx::query(
+            "CREATE TRIGGER fail_reset BEFORE UPDATE OF write_calendar_href ON caldav_sources
+                     BEGIN SELECT RAISE(ABORT, 'private reset detail'); END",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let response = save().await.unwrap();
+        assert_eq!(response.status(), 500, "domain change: {change_domain}");
+        assert!(!body_string(response).await.contains("private reset detail"));
+        let config = crate::ews::global::load_ews_global_config(&pool, &[0; 32])
+            .await
+            .unwrap();
+        assert_eq!(config.url, EWS_URL);
+        assert!(config.domain_override.is_none());
+        assert_eq!(
+            managed_source_of(&pool, &admin).await.unwrap().1.as_deref(),
+            Some("test@example.com")
+        );
+        assert_eq!(calendar_count(&pool, &source).await, 1);
+
+        sqlx::query("DROP TRIGGER fail_reset")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let response = save().await.unwrap();
+        let location = response.headers()["location"].to_str().unwrap();
+        assert!(
+            location.contains("ews=saved") && location.contains("lost=1"),
+            "{location}"
+        );
+        assert_eq!(calendar_count(&pool, &source).await, 0);
+        let config = crate::ews::global::load_ews_global_config(&pool, &[0; 32])
+            .await
+            .unwrap();
+        assert_eq!(config.url, url);
+        let mailbox = if change_domain {
+            "test@corp.example"
+        } else {
+            "test@example.com"
+        };
+        assert_eq!(
+            managed_source_of(&pool, &admin).await.unwrap().1.as_deref(),
+            Some(mailbox)
+        );
+    }
+}
+
 /// Writing the endpoint differently (path case) on the same server keeps
 /// what the managed sources cached; another server resets them, and the
 /// notice counts the event types that lost a calendar selection.
@@ -2432,9 +2543,15 @@ async fn a_new_override_prefers_the_verified_owner_and_asks_for_reconfirmation()
         .await
         .unwrap();
     assert!(!ann_trusted);
-    crate::ews::global::retarget_managed_sources(&pool, new.as_ref())
-        .await
-        .unwrap();
+    {
+        let (mut tx, _guards) = crate::ews::global::begin_settings_change(&pool, true)
+            .await
+            .unwrap();
+        crate::ews::global::retarget_managed_sources(&mut tx, new.as_ref())
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    }
     assert_eq!(
         managed_source_of(&pool, &owner).await.unwrap().1.as_deref(),
         Some("jsmith@example.com"),
