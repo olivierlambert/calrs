@@ -1075,11 +1075,20 @@ async fn overview_links_only_the_bookings_the_bookings_page_lists() {
         .unwrap();
     let other = insert_role_user(&pool, "other@example.com", "user").await;
     let team_et = collective_with_excluded_member(&pool, &me, &other).await;
-    // Both on today's ruler: started ten minutes ago, or at midnight.
+    // The pending request must still be open. The team call is on today's ruler.
     let now = Utc::now();
     let midnight = now.date_naive().and_time(NaiveTime::MIN).and_utc();
     let start = (now - Duration::minutes(10)).max(midnight);
-    insert_stat_booking(&pool, &et_id, "Own Pending", start, "pending", None, None).await;
+    insert_stat_booking(
+        &pool,
+        &et_id,
+        "Own Pending",
+        now + Duration::hours(1),
+        "pending",
+        None,
+        None,
+    )
+    .await;
     insert_stat_booking(&pool, &team_et, "Team Call", start, "confirmed", None, None).await;
     let id_of = |guest: &'static str| {
         let pool = pool.clone();

@@ -96,6 +96,12 @@ pub fn naive(value: &str) -> Option<NaiveDateTime> {
         .ok()
 }
 
+/// Version 0 stored a local wall clock, even when it carried a trailing Z.
+/// Resolve the start like the availability grid, without rewriting the booking.
+pub(crate) fn legacy_start_utc(value: &str, zone: &str) -> Option<DateTime<Utc>> {
+    crate::time_off::to_utc(zone.parse().unwrap_or(Tz::UTC), naive(value)?, false)
+}
+
 /// UTC records ignore subsequent timezone-setting changes. Legacy records
 /// keep their previous interpretation; this never rewrites their timestamps.
 pub fn local(value: &str, legacy_tz: Tz, target: Tz) -> Option<NaiveDateTime> {

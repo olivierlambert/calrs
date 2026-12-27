@@ -1710,7 +1710,11 @@ async fn declining_or_expiring_a_reschedule_withdraws_every_copy() {
         sqlx::query(
             "UPDATE bookings SET status = 'pending', ics_sequence = 1, pending_expires_at = ? WHERE id = ?",
         )
-        .bind(utc_stamp(Utc::now() - Duration::minutes(1)))
+        .bind(utc_stamp(if path == "expiry" {
+            Utc::now() - Duration::minutes(1)
+        } else {
+            start
+        }))
         .bind(&id)
         .execute(&pool)
         .await

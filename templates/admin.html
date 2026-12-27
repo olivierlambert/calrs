@@ -38,6 +38,7 @@
 {%- elif key == "pending" -%}{{ t("admin-series-pending") }}
 {%- elif key == "cancelled" -%}{{ t("admin-st-cancelled") }}
 {%- elif key == "declined" -%}{{ t("admin-st-declined") }}
+{%- elif key == "expired" -%}{{ t("admin-st-expired") }}
 {%- endif -%}
 {%- endmacro %}
 {# One service on the overview: its name links to the tab that configures
@@ -112,8 +113,8 @@
           <div class="adm-gl adm-gl-base" style="bottom: 0;" aria-hidden="true"><span>0</span></div>
           {% for w in stats.weekly %}
           <div class="adm-bar-col{% if w.is_current %} is-current{% endif %}" tabindex="0" role="img"
-               aria-label="{{ t('admin-chart-bar-label', week=w.label, confirmed=w.confirmed, pending=w.pending, ended=w.ended) }}"
-               data-week="{{ w.label }}" data-confirmed="{{ w.confirmed }}" data-pending="{{ w.pending }}" data-ended="{{ w.ended }}" data-total="{{ w.total }}">
+               aria-label="{{ t('admin-chart-bar-label', week=w.label, confirmed=w.confirmed, pending=w.pending, ended=w.ended) }}, {{ t('admin-st-expired') }} {{ w.expired }}"
+               data-week="{{ w.label }}" data-confirmed="{{ w.confirmed }}" data-pending="{{ w.pending }}" data-ended="{{ w.ended }}" data-expired="{{ w.expired }}" data-total="{{ w.total }}">
             <div class="adm-bar" style="height: {{ w.height_pct }}%;">
               {% if w.active > 0 and (w.is_current or w.is_max) %}<span class="adm-tot" aria-hidden="true">{{ w.active }}</span>{% endif %}
               {% if w.pending > 0 %}<span class="adm-seg adm-seg-p" style="flex-grow: {{ w.pending }};"></span>{% endif %}
@@ -125,7 +126,7 @@
         </div>
         <div class="adm-xrow adm-xended" aria-hidden="true">
           <span class="adm-xrow-key"><i class="adm-g adm-g-x"></i></span>
-          {% for w in stats.weekly %}<span>{% if w.ended > 0 %}{{ w.ended }}{% endif %}</span>{% endfor %}
+          {% for w in stats.weekly %}<span>{% if w.ended + w.expired > 0 %}{{ w.ended + w.expired }}{% endif %}</span>{% endfor %}
         </div>
         <div class="adm-xrow adm-xax" aria-hidden="true">
           <span class="adm-xrow-key"></span>
@@ -143,10 +144,10 @@
         <summary>{{ t("admin-chart-table") }}</summary>
         <div class="adm-table-wrap">
           <table class="adm-table adm-table-compact">
-            <thead><tr><th>{{ t("admin-chart-week") }}</th><th class="adm-num">{{ t("admin-series-confirmed") }}</th><th class="adm-num">{{ t("admin-series-pending") }}</th><th class="adm-num">{{ t("admin-series-ended") }}</th><th class="adm-num">{{ t("admin-chart-total") }}</th></tr></thead>
+            <thead><tr><th>{{ t("admin-chart-week") }}</th><th class="adm-num">{{ t("admin-series-confirmed") }}</th><th class="adm-num">{{ t("admin-series-pending") }}</th><th class="adm-num">{{ t("admin-series-ended") }}</th><th class="adm-num">{{ t("admin-st-expired") }}</th><th class="adm-num">{{ t("admin-chart-total") }}</th></tr></thead>
             <tbody>
               {% for w in stats.weekly %}
-              <tr><td>{{ w.label }}</td><td class="adm-num">{{ w.confirmed }}</td><td class="adm-num">{{ w.pending }}</td><td class="adm-num">{{ w.ended }}</td><td class="adm-num"><strong>{{ w.total }}</strong></td></tr>
+              <tr><td>{{ w.label }}</td><td class="adm-num">{{ w.confirmed }}</td><td class="adm-num">{{ w.pending }}</td><td class="adm-num">{{ w.ended }}</td><td class="adm-num">{{ w.expired }}</td><td class="adm-num"><strong>{{ w.total }}</strong></td></tr>
               {% endfor %}
             </tbody>
           </table>
@@ -2017,6 +2018,7 @@ var ADMIN_I18N = {
   confirmed: {{ t('admin-series-confirmed') | tojson }},
   pending: {{ t('admin-series-pending') | tojson }},
   ended: {{ t('admin-series-ended') | tojson }},
+  expired: {{ t('admin-st-expired') | tojson }},
   total: {{ t('admin-chart-total') | tojson }}
 };
 
@@ -2144,6 +2146,7 @@ var ADMIN_I18N = {
       row('adm-g-c', ADMIN_I18N.confirmed, col.dataset.confirmed) +
       row('adm-g-p', ADMIN_I18N.pending, col.dataset.pending) +
       row('adm-g-x', ADMIN_I18N.ended, col.dataset.ended) +
+      row('adm-g-x', ADMIN_I18N.expired, col.dataset.expired) +
       '<div class="adm-tooltip-row"><i class="adm-g"></i>' + esc(ADMIN_I18N.total) + '<b>' + esc(col.dataset.total) + '</b></div>';
     tip.hidden = false;
     var c = chart.getBoundingClientRect();

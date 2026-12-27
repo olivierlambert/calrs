@@ -198,7 +198,7 @@
   .tip-title { font-weight: 600; color: var(--ink); margin-bottom: 0.25rem; }
   .tip-row { display: flex; align-items: center; gap: 0.45rem; line-height: 1.6; }
   .tip-row b { color: var(--ink); font-weight: 650; font-variant-numeric: tabular-nums; min-width: 1.4rem; }
-  .data-table { margin-top: 0.6rem; font-size: 12.5px; }
+  .data-table { margin-top: 0.6rem; font-size: 12.5px; overflow-x: auto; }
   .data-table summary { cursor: pointer; color: var(--text-secondary); width: max-content; }
   .data-table summary:hover { color: var(--ink); }
   .data-table table { width: 100%; border-collapse: collapse; margin-top: 0.5rem; font-variant-numeric: tabular-nums; }
@@ -432,7 +432,7 @@
           <div class="gl" style="bottom: 100%;"><span>{{ stats.axis_max }}</span></div>
           <div class="gl" style="bottom: 0; border: 0;"><span>0</span></div>
           {% for c in stats.columns %}
-          <div class="bar{% if c.current %} cur{% endif %}" tabindex="0" aria-label="{{ c.title }}: {{ t('overview-series-confirmed') }} {{ c.confirmed }}, {{ t('overview-series-pending') }} {{ c.pending }}, {{ t('overview-series-cancelled') }} {{ c.cancelled }}">
+          <div class="bar{% if c.current %} cur{% endif %}" tabindex="0" aria-label="{{ c.title }}: {{ t('overview-series-confirmed') }} {{ c.confirmed }}, {{ t('overview-series-pending') }} {{ c.pending }}, {{ t('overview-series-cancelled') }} {{ c.cancelled }}, {{ t('admin-st-expired') }} {{ c.expired }}">
             {% if c.label_total %}<span class="tot" aria-hidden="true">{{ c.total }}</span>{% endif %}
             {% if c.total > 0 %}
             <div class="stack" style="height: {{ c.total_pct }}%;">
@@ -445,6 +445,7 @@
               <div class="tip-row"><i class="g c"></i><b>{{ c.confirmed }}</b>{{ t("overview-series-confirmed") }}</div>
               <div class="tip-row"><i class="g p"></i><b>{{ c.pending }}</b>{{ t("overview-series-pending") }}</div>
               <div class="tip-row"><i class="g x"></i><b>{{ c.cancelled }}</b>{{ t("overview-series-cancelled") }}</div>
+              <div class="tip-row"><i class="g x"></i><b>{{ c.expired }}</b>{{ t("admin-st-expired") }}</div>
             </div>
           </div>
           {% endfor %}
@@ -456,9 +457,9 @@
       <details class="data-table">
         <summary>{{ t("overview-view-data") }}</summary>
         <table>
-          <thead><tr><th scope="col">{{ t("overview-table-week") }}</th><th scope="col">{{ t("overview-series-confirmed") }}</th><th scope="col">{{ t("overview-series-pending") }}</th><th scope="col">{{ t("overview-series-cancelled") }}</th></tr></thead>
+          <thead><tr><th scope="col">{{ t("overview-table-week") }}</th><th scope="col">{{ t("overview-series-confirmed") }}</th><th scope="col">{{ t("overview-series-pending") }}</th><th scope="col">{{ t("overview-series-cancelled") }}</th><th scope="col">{{ t("admin-st-expired") }}</th></tr></thead>
           <tbody>
-            {% for c in stats.columns %}<tr><td>{{ c.title }}</td><td>{{ c.confirmed }}</td><td>{{ c.pending }}</td><td>{{ c.cancelled }}</td></tr>{% endfor %}
+            {% for c in stats.columns %}<tr><td>{{ c.title }}</td><td>{{ c.confirmed }}</td><td>{{ c.pending }}</td><td>{{ c.cancelled }}</td><td>{{ c.expired }}</td></tr>{% endfor %}
           </tbody>
         </table>
       </details>

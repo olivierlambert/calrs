@@ -388,7 +388,7 @@ async fn approve_booking_via_email_token() {
     let cancel_tok = uuid::Uuid::new_v4().to_string();
     let resched_tok = uuid::Uuid::new_v4().to_string();
     let confirm_tok = uuid::Uuid::new_v4().to_string();
-    sqlx::query("INSERT INTO bookings (id, event_type_id, uid, guest_name, guest_email, guest_timezone, start_at, end_at, status, cancel_token, reschedule_token, confirm_token) VALUES (?, ?, 'uid-approve', 'Guest', 'guest@test.com', 'UTC', '2026-06-20T10:00:00', '2026-06-20T10:30:00', 'pending', ?, ?, ?)")
+    sqlx::query("INSERT INTO bookings (id, event_type_id, uid, guest_name, guest_email, guest_timezone, start_at, end_at, status, cancel_token, reschedule_token, confirm_token) VALUES (?, ?, 'uid-approve', 'Guest', 'guest@test.com', 'UTC', strftime('%Y-06-20T10:00:00', 'now', '+1 year'), strftime('%Y-06-20T10:30:00', 'now', '+1 year'), 'pending', ?, ?, ?)")
         .bind(&booking_id)
         .bind(&et_id)
         .bind(&cancel_tok)
@@ -461,7 +461,7 @@ async fn approve_booking_renders_time_in_guest_timezone() {
     let cancel_tok = uuid::Uuid::new_v4().to_string();
     let resched_tok = uuid::Uuid::new_v4().to_string();
     let confirm_tok = uuid::Uuid::new_v4().to_string();
-    sqlx::query("INSERT INTO bookings (id, event_type_id, uid, guest_name, guest_email, guest_timezone, start_at, end_at, status, cancel_token, reschedule_token, confirm_token) VALUES (?, ?, 'uid-approve-tz', 'Guest', 'guest@test.com', 'Europe/Paris', '2026-06-20T10:00:00', '2026-06-20T10:30:00', 'pending', ?, ?, ?)")
+    sqlx::query("INSERT INTO bookings (id, event_type_id, uid, guest_name, guest_email, guest_timezone, start_at, end_at, status, cancel_token, reschedule_token, confirm_token) VALUES (?, ?, 'uid-approve-tz', 'Guest', 'guest@test.com', 'Europe/Paris', strftime('%Y-06-20T10:00:00', 'now', '+1 year'), strftime('%Y-06-20T10:30:00', 'now', '+1 year'), 'pending', ?, ?, ?)")
         .bind(&booking_id)
         .bind(&et_id)
         .bind(&cancel_tok)
@@ -497,7 +497,7 @@ async fn decline_booking_via_email_token() {
     let cancel_tok = uuid::Uuid::new_v4().to_string();
     let resched_tok = uuid::Uuid::new_v4().to_string();
     let confirm_tok = uuid::Uuid::new_v4().to_string();
-    sqlx::query("INSERT INTO bookings (id, event_type_id, uid, guest_name, guest_email, guest_timezone, start_at, end_at, status, cancel_token, reschedule_token, confirm_token) VALUES (?, ?, 'uid-decline', 'Guest', 'guest@test.com', 'UTC', '2026-06-21T10:00:00', '2026-06-21T10:30:00', 'pending', ?, ?, ?)")
+    sqlx::query("INSERT INTO bookings (id, event_type_id, uid, guest_name, guest_email, guest_timezone, start_at, end_at, status, cancel_token, reschedule_token, confirm_token) VALUES (?, ?, 'uid-decline', 'Guest', 'guest@test.com', 'UTC', strftime('%Y-06-21T10:00:00', 'now', '+1 year'), strftime('%Y-06-21T10:30:00', 'now', '+1 year'), 'pending', ?, ?, ?)")
         .bind(&booking_id)
         .bind(&et_id)
         .bind(&cancel_tok)
@@ -608,7 +608,7 @@ async fn decline_booking_via_post() {
     let cancel_tok = uuid::Uuid::new_v4().to_string();
     let resched_tok = uuid::Uuid::new_v4().to_string();
     let confirm_tok = uuid::Uuid::new_v4().to_string();
-    sqlx::query("INSERT INTO bookings (id, event_type_id, uid, guest_name, guest_email, guest_timezone, start_at, end_at, status, cancel_token, reschedule_token, confirm_token) VALUES (?, ?, 'uid-dec-post', 'Guest', 'guest@test.com', 'UTC', '2026-07-01T10:00:00', '2026-07-01T10:30:00', 'pending', ?, ?, ?)")
+    sqlx::query("INSERT INTO bookings (id, event_type_id, uid, guest_name, guest_email, guest_timezone, start_at, end_at, status, cancel_token, reschedule_token, confirm_token) VALUES (?, ?, 'uid-dec-post', 'Guest', 'guest@test.com', 'UTC', strftime('%Y-07-01T10:00:00', 'now', '+1 year'), strftime('%Y-07-01T10:30:00', 'now', '+1 year'), 'pending', ?, ?, ?)")
         .bind(&booking_id)
         .bind(&et_id)
         .bind(&cancel_tok)

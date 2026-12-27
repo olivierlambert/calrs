@@ -1365,6 +1365,90 @@ async fn cancelled_bookings_lead_to_their_notes() {
     assert!(body_string(notes).await.contains(SECRET));
 }
 
+/// Waiting for the sweep must not leave the host a decision to make.
+/// A swept request and a manual refusal share a database status only.
+#[tokio::test]
+async fn expired_requests_leave_decisions_and_keep_their_reason_in_history() {
+    let (app, pool, session, et) = setup_test_app().await;
+    let now = Utc::now();
+    let expired = "Expired — No response";
+    let mut closed = Vec::new();
+    for (email, hours, status, extra) in [
+        ("started@t.com", -1, "pending", vec![]),
+        (
+            "overdue@t.com",
+            1,
+            "pending",
+            vec![("pending_expires_at", Some(utc_stamp(now)))],
+        ),
+        (
+            "swept@t.com",
+            2,
+            "declined",
+            vec![("pending_expired_at", Some(utc_stamp(now)))],
+        ),
+        ("declined@t.com", 3, "declined", vec![]),
+    ] {
+        let id = insert_v1_booking(
+            &pool,
+            &et,
+            email,
+            now + Duration::hours(hours),
+            30,
+            status,
+            &extra,
+        )
+        .await;
+        closed.push((
+            id,
+            if email == "declined@t.com" {
+                "Declined"
+            } else {
+                expired
+            },
+        ));
+    }
+    let open = insert_v1_booking(
+        &pool,
+        &et,
+        "open@t.com",
+        now + Duration::days(1),
+        30,
+        "pending",
+        &[],
+    )
+    .await;
+    let get = |path: &str| app.clone().oneshot(get_authed(path, &session));
+    let hints = body_string(get("/dashboard/sidebar-hints").await.unwrap()).await;
+    assert!(hints.contains("1 to decide"), "{hints}");
+    let overview = body_string(get("/dashboard").await.unwrap()).await;
+    let body = body_string(get("/dashboard/bookings").await.unwrap()).await;
+    for decisions in [
+        bookings_section(&overview, "ov-pending"),
+        bookings_section(&body, "bk-pending"),
+    ] {
+        assert!(decisions.contains(&open));
+        assert!(decisions.contains(r#"<span class="num">1</span>"#));
+        assert!(closed.iter().all(|(id, _)| !decisions.contains(id)));
+    }
+    let history = bookings_section(&body, "bk-cancelled");
+    assert!(!history.contains(&open));
+    for (id, label) in closed {
+        let row = history
+            .split("</li>")
+            .find(|row| row.contains(&id))
+            .unwrap();
+        assert!(row.contains(label), "{row}");
+        let page = body_string(
+            get(&format!("/dashboard/bookings/{id}/notes"))
+                .await
+                .unwrap(),
+        )
+        .await;
+        assert!(page.contains(label), "{label}");
+    }
+}
+
 /// The section follows the host-notes rule: the member a round-robin
 /// booking is assigned to sees its cancellation, the team's other members
 /// and a stranger do not, and someone with nothing cancelled gets no

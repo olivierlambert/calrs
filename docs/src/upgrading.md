@@ -1,6 +1,8 @@
 # Upgrading to v2
 
-**From 2.0.0, 2.0.1 or 2.0.2 to 2.0.3**, keep your data directory and key. Replace the container image or install the new binary and matching templates together. This update adds no database migrations or configuration requirements.
+**Upgrading to 2.0.4 from an earlier 2.0 release** requires one migration. Stop calrs and back up your full data directory and key before installing the matching binary and templates or replacing the container image. No configuration change is required.
+
+The migration runs automatically at startup. Pending requests whose meetings have already started are archived as expired without sending email, SMS or webhooks. Future requests keep any earlier deadline and otherwise expire at the meeting start. Existing declines stay unchanged. See [request expiry](./booking-flow.md#request-expiry).
 
 **From 1.x or a 2.0 prerelease**, review the changes below before upgrading. Choose a build from the [release list](https://github.com/olivierlambert/calrs/releases) and read its release notes.
 
@@ -10,7 +12,7 @@
 |---|---|
 | `latest` | Stable release tags only. Since 2.0.0 it is on the v2 line, so a 1.x installation that follows `latest` upgrades to v2 at its next pull |
 | `2.0` | The patch releases of 2.0 |
-| Exact version, such as `2.0.3` | That release; recommended when you need a repeatable deployment |
+| Exact version, such as `2.0.4` | That release; recommended when you need a repeatable deployment |
 | `next` | Prerelease tags only (betas and release candidates). It stays on the last release candidate until the next prerelease, so an instance that followed `next` during the 2.0 candidates should move to `latest` or an exact tag |
 | `main` | Builds from the main branch, which can contain unreleased changes |
 

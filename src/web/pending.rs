@@ -2,8 +2,47 @@
 
 use super::*;
 
+/// Shared by the decision queue and the final guarded write. Legacy wall
+/// clocks have their UTC deadline filled in on upgrade. Check the UTC start
+/// independently too, even if storing a configured timeout failed.
+pub(super) const PENDING_OPEN_SQL: &str =
+    "((b.pending_expires_at IS NULL OR datetime(b.pending_expires_at) > datetime('now'))
+      AND (b.time_version != 1 OR datetime(b.start_at) > datetime('now')))";
+
+/// Return an open decision's deadline, also used to guard the write after
+/// slow calendar checks. Never interpret a version 0 wall clock as UTC.
+pub(super) async fn pending_decision_deadline(pool: &SqlitePool, id: &str) -> Option<String> {
+    let (version, value, zone, timeout): (i32, String, String, Option<String>) = sqlx::query_as(
+        "SELECT b.time_version, b.start_at, COALESCE(NULLIF(et.timezone, ''), u.timezone, 'UTC'),
+                    b.pending_expires_at
+             FROM bookings b JOIN event_types et ON et.id = b.event_type_id
+             JOIN accounts a ON a.id = et.account_id LEFT JOIN users u ON u.id = a.user_id
+             WHERE b.id = ? AND b.status = 'pending'",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await
+    .ok()??;
+    let start = if version == 1 {
+        chrono::DateTime::parse_from_rfc3339(&value)
+            .ok()?
+            .with_timezone(&Utc)
+    } else {
+        crate::booking_time::legacy_start_utc(&value, &zone)?
+    };
+    let deadline = match timeout {
+        Some(t) => start.min(
+            chrono::DateTime::parse_from_rfc3339(&t)
+                .ok()?
+                .with_timezone(&Utc),
+        ),
+        None => start,
+    };
+    (deadline > Utc::now()).then(|| deadline.format("%Y-%m-%dT%H:%M:%SZ").to_string())
+}
+
 /// Request expiry choices offered by the event type form, in hours. `None`
-/// (stored as NULL) means a pending request never expires.
+/// (stored as NULL) lets a request wait until the meeting starts.
 pub(super) const PENDING_EXPIRY_CHOICES: [i32; 4] = [4, 24, 48, 72];
 
 /// Expiry given to event types created from the web form when the form does
@@ -37,35 +76,24 @@ pub(super) fn pending_expiry_deadline(
     Some(by_expiry.min(cap).max(now))
 }
 
-/// Store the expiry deadline of a just-inserted booking, inside the insert's
-/// transaction, computed from its event type. A booking that is not pending (or a legacy row without a UTC start)
-/// gets NULL, which never expires. Best-effort: a failure only means the
-/// request does not expire, which is the pre-#234 behaviour, so it is logged
-/// rather than failing the booking.
-/// `(pending_expires_at, pending_since)` for a booking entering pending at
-/// `now` with UTC start `start_at`, from its event type's `expiry_hours` and
-/// `min_notice_min`. Both `None` when requests never expire (or the start is
-/// not a UTC instant). `pending_since` anchors the halfway host nudge, so a
-/// request put back to pending by a reschedule is nudged halfway through its
-/// new window.
+/// All new requests expire by meeting start. Only an explicit timeout
+/// opts the host into a halfway reminder. Rescheduling resets both fields.
 pub(super) fn pending_window(
     now: chrono::DateTime<Utc>,
     start_at: &str,
     expiry_hours: Option<i32>,
     min_notice_min: i32,
 ) -> (Option<String>, Option<String>) {
-    let deadline = chrono::DateTime::parse_from_rfc3339(start_at)
-        .ok()
-        .and_then(|start| {
-            pending_expiry_deadline(now, start.with_timezone(&Utc), expiry_hours, min_notice_min)
-        });
-    match deadline {
-        Some(d) => (
-            Some(d.format("%Y-%m-%dT%H:%M:%SZ").to_string()),
-            Some(now.format("%Y-%m-%dT%H:%M:%SZ").to_string()),
-        ),
-        None => (None, None),
-    }
+    let Ok(start) = chrono::DateTime::parse_from_rfc3339(start_at) else {
+        return (None, None);
+    };
+    let start = start.with_timezone(&Utc);
+    let earlier = pending_expiry_deadline(now, start, expiry_hours, min_notice_min);
+    let deadline = earlier.unwrap_or(start).min(start);
+    (
+        Some(deadline.format("%Y-%m-%dT%H:%M:%SZ").to_string()),
+        earlier.map(|_| now.format("%Y-%m-%dT%H:%M:%SZ").to_string()),
+    )
 }
 
 pub(super) async fn stamp_pending_deadline(conn: &mut sqlx::SqliteConnection, booking_id: &str) {
@@ -138,7 +166,8 @@ pub(super) async fn sweep_pending_requests(
 
     let due: Vec<(String,)> = sqlx::query_as(
         "SELECT id FROM bookings
-         WHERE status = 'pending' AND pending_expires_at IS NOT NULL AND pending_expires_at <= ?",
+         WHERE status = 'pending' AND
+               (pending_expires_at <= ?1 OR (time_version = 1 AND start_at <= ?1))",
     )
     .bind(&now_s)
     .fetch_all(pool)
@@ -146,8 +175,12 @@ pub(super) async fn sweep_pending_requests(
     .unwrap_or_default();
     for (bid,) in &due {
         let flipped = sqlx::query(
-            "UPDATE bookings SET status = 'declined'
-             WHERE id = ? AND status = 'pending' AND pending_expires_at IS NOT NULL AND pending_expires_at <= ?",
+            "UPDATE bookings SET status = 'declined',
+                  pending_expired_at = CASE WHEN time_version = 1
+                      THEN MIN(COALESCE(pending_expires_at, start_at), start_at)
+                      ELSE pending_expires_at END
+             WHERE id = ?1 AND status = 'pending'
+               AND (pending_expires_at <= ?2 OR (time_version = 1 AND start_at <= ?2))",
         )
         .bind(bid)
         .bind(&now_s)
@@ -158,8 +191,6 @@ pub(super) async fn sweep_pending_requests(
         if flipped == 0 {
             continue;
         }
-        // Declines do not store a reason (the host's optional one only rides
-        // in the guest email); the log line is the record of why.
         tracing::info!(
             booking_id = %bid,
             reason = "expired: the host did not respond before the deadline",
@@ -195,16 +226,16 @@ pub(super) async fn sweep_pending_requests(
         "SELECT id, pending_since, pending_expires_at FROM bookings
          WHERE status = 'pending' AND pending_reminder_sent_at IS NULL
            AND pending_since IS NOT NULL AND pending_expires_at IS NOT NULL
-           AND pending_expires_at > ?",
+           AND pending_expires_at > ?1 AND (time_version != 1 OR start_at > ?1)",
     )
     .bind(&now_s)
     .fetch_all(pool)
     .await
     .unwrap_or_default();
-    for (bid, since, expires) in &candidates {
+    for (bid, since_s, expires_s) in &candidates {
         let (Ok(since), Ok(expires)) = (
-            chrono::DateTime::parse_from_rfc3339(since),
-            chrono::DateTime::parse_from_rfc3339(expires),
+            chrono::DateTime::parse_from_rfc3339(since_s),
+            chrono::DateTime::parse_from_rfc3339(expires_s),
         ) else {
             continue;
         };
@@ -215,10 +246,13 @@ pub(super) async fn sweep_pending_requests(
         // Claim first so a slow SMTP send can never produce a second nudge.
         let claimed = sqlx::query(
             "UPDATE bookings SET pending_reminder_sent_at = ?
-             WHERE id = ? AND status = 'pending' AND pending_reminder_sent_at IS NULL",
+             WHERE id = ? AND status = 'pending' AND pending_reminder_sent_at IS NULL
+               AND pending_since = ? AND pending_expires_at = ?",
         )
         .bind(&now_s)
         .bind(bid)
+        .bind(since_s)
+        .bind(expires_s)
         .execute(pool)
         .await
         .map(|r| r.rows_affected())
@@ -564,7 +598,7 @@ async fn send_pending_nudge(
 }
 
 /// The pending-request section of the event type form (#234): whether a
-/// pending request blocks the slot, and how long it may wait (`None` = never).
+/// pending request blocks the slot, and how long it may wait (`None` = until the meeting starts).
 /// The one place that maps between stored values, form values and the
 /// template, so the defaults and the "never" spelling live nowhere else.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

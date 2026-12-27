@@ -136,6 +136,56 @@ fn iso_utc_reads_both_stored_forms() {
     assert_eq!(iso_utc("garbage"), "");
 }
 
+/// The two weekly charts and the admin status breakdown close requests at
+/// the same instant, including when the sweep has not yet run.
+#[tokio::test]
+async fn stats_separate_expired_requests_from_declines() {
+    let pool = setup_test_db().await;
+    let (owner, _, et) = seed_test_data(&pool).await;
+    let now = at(2030, 1, 9, 12);
+    for (hours, status, marker) in [
+        (0, "pending", None),
+        (1, "pending", Some("pending_expires_at")),
+        (2, "declined", Some("pending_expired_at")),
+        (3, "declined", None),
+        (4, "pending", None),
+    ] {
+        let mut extra = vec![("created_at", Some(utc_stamp(now)))];
+        if let Some(column) = marker {
+            extra.push((column, Some(utc_stamp(now))));
+        }
+        insert_v1_booking(
+            &pool,
+            &et,
+            "guest@t.com",
+            now + Duration::hours(hours),
+            30,
+            status,
+            &extra,
+        )
+        .await;
+    }
+
+    let stats = load(&pool, now, WeekStart::Mon, "en").await;
+    let b = &stats.bookings;
+    assert_eq!((b.total, b.pending, b.expired, b.declined), (5, 1, 3, 1));
+    assert_eq!(b.pending_expiring_24h, 1);
+    assert!(stats
+        .status_segments
+        .iter()
+        .any(|s| s.key == "expired" && s.count == 3));
+    let week = stats.weekly.last().unwrap();
+    assert_eq!((week.pending, week.expired, week.ended), (1, 3, 1));
+
+    use crate::web::overview_stats as ov;
+    let rows = ov::fetch_stat_rows(&pool, &owner, Tz::UTC, now)
+        .await
+        .unwrap();
+    let host = ov::compute(&rows, now.naive_utc(), WeekStart::Mon);
+    let week = host.weeks.last().unwrap();
+    assert_eq!((week.pending, week.expired, week.cancelled), (1, 3, 1));
+}
+
 /// Every figure on the overview, against a database whose answer is known.
 #[tokio::test]
 async fn stats_count_a_seeded_instance() {

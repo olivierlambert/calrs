@@ -91,12 +91,14 @@ By default a pending request blocks its host's time exactly like a confirmed boo
 
 ### Request expiry
 
-**Request expiry** (never, 4, 24, 48 or 72 hours; 24 for new event types, never for event types that existed before the setting) bounds how long a request may wait. The deadline is set when the request is made. It never runs later than the latest moment another guest could still book the slot (start minus the minimum notice), since expiring after that point frees nothing. A request made inside that window (the guest booked right at the minimum notice) keeps the expiry, capped by the meeting start, rather than lapsing minutes later. A guest reschedule that puts the booking back to pending restarts it.
+Every request expires by the start of the meeting. **Until the meeting starts** replaces the old **Never** setting, including for existing event types. You can set an earlier timeout of 4, 24, 48 or 72 hours. New event types default to 24 hours.
 
-- Halfway to the deadline, the host gets one reminder with the Approve and Decline buttons.
-- At the deadline the request is **declined, never accepted**. The guest receives an email in the language they booked in (and an SMS when the event type collects phone numbers) asking them to pick another time, with a link to the booking page when the event type is public and `CALRS_BASE_URL` is set. The host gets a short notice.
+The deadline is set when the request is made. With a timeout, it is capped at the last moment another guest can book the slot (start minus minimum notice). If that moment has already passed, the cap is the meeting start. A reschedule that requires a new decision starts a fresh window.
 
-The check runs in the same background task as reminders, once a minute.
+- With a timeout, the host receives one email reminder halfway to the deadline.
+- At the deadline the request leaves the decision queue. The dashboard and emailed decision links reject late decisions, including while the background worker is between runs.
+- The worker checks once a minute. It records **Expired — No response**, sends the host a short notice and invites the guest to choose another time in their booking language. The guest receives an email and, when configured, an SMS. The email includes a link for public event types when available.
+- History and statistics distinguish automatic expiry from a host refusal. The API keeps the status `declined` for both. The automatic expiry webhook is `booking.expired`.
 
 > **Note:** The email action buttons require `CALRS_BASE_URL` to be set. Without it, the host must use the dashboard.
 

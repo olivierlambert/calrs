@@ -105,11 +105,13 @@ pub(super) async fn fetch_stat_rows(
     let created_lo = (now - Duration::days(62))
         .format("%Y-%m-%d %H:%M:%S")
         .to_string();
+    let status = booking_status_sql().replace("datetime('now')", "datetime(?1)");
+    let host_scope = HOST_SCOPE.replace('?', "?2");
     let sql = format!(
-        "SELECT {START_AT}, {END_AT}, b.status, b.created_at, {STORED_TZ}, et.id, et.title
+        "SELECT {START_AT}, {END_AT}, {status}, b.created_at, {STORED_TZ}, et.id, et.title
          {FROM_SCOPED}
-         WHERE {HOST_SCOPE}
-           AND ((b.start_at >= ? AND b.start_at < ?) OR b.created_at >= ?)"
+         WHERE {host_scope}
+           AND ((b.start_at >= ?3 AND b.start_at < ?4) OR b.created_at >= ?5)"
     );
     let rows: Vec<(
         String,
@@ -120,9 +122,7 @@ pub(super) async fn fetch_stat_rows(
         String,
         String,
     )> = sqlx::query_as(&sql)
-        .bind(user_id)
-        .bind(user_id)
-        .bind(user_id)
+        .bind(now.format("%Y-%m-%d %H:%M:%S").to_string())
         .bind(user_id)
         .bind(&start_lo)
         .bind(&start_hi)
@@ -158,6 +158,7 @@ pub(super) struct WeekBucket {
     pub confirmed: i64,
     pub pending: i64,
     pub cancelled: i64,
+    pub expired: i64,
     /// Minutes of confirmed meetings starting this week.
     pub minutes: i64,
 }
@@ -229,6 +230,7 @@ pub(super) fn compute(
                 }
                 "pending" => bucket.pending += 1,
                 "cancelled" | "declined" => bucket.cancelled += 1,
+                "expired" => bucket.expired += 1,
                 _ => {}
             }
             s.chart_total += 1;
@@ -467,6 +469,7 @@ pub(super) fn stats_context(s: &OverviewStats, lang: &str) -> minijinja::Value {
                 confirmed => w.confirmed,
                 pending => w.pending,
                 cancelled => w.cancelled,
+                expired => w.expired,
                 total_pct => pct(total, axis_max),
             }
         })
@@ -542,6 +545,7 @@ pub(super) async fn fetch_day_bookings(
                 {LISTED_ON_BOOKINGS_PAGE}
          {FROM_SCOPED}
          WHERE {HOST_SCOPE} AND +b.status IN ('confirmed', 'pending')
+           AND (+b.status != 'pending' OR {PENDING_OPEN_SQL})
            AND b.start_at < ? AND b.end_at > ?
          ORDER BY b.start_at"
     );
@@ -632,7 +636,8 @@ pub(super) async fn fetch_calendar_busy(
            AND (e.status IS NULL OR e.status != 'CANCELLED')
            AND (e.transp IS NULL OR e.transp != 'TRANSPARENT')
            AND NOT EXISTS (SELECT 1 {FROM_SCOPED} WHERE b.uid = e.uid
-               AND b.status IN ('confirmed', 'pending') AND {HOST_SCOPE})"
+               AND b.status IN ('confirmed', 'pending')
+               AND (b.status != 'pending' OR {PENDING_OPEN_SQL}) AND {HOST_SCOPE})"
     );
     let single: Vec<(String, String, Option<String>)> = sqlx::query_as(&format!(
         "SELECT e.start_at, e.end_at, e.timezone {scope}
