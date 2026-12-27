@@ -204,6 +204,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [2.0.3] - 2026-12-27
+
+This maintenance update fixes calendar source settings and background sync scheduling.
+
+**Upgrading from 2.0.2** requires no database migrations or configuration changes. Keep your data directory and key. Replace the container image or install the binary and templates together.
+
+### Fixed
+
+- **Exchange connections.** Editing a personal Exchange source shows the stored EWS protocol and checks the connection with Exchange, including when you keep the existing password. The protocol is fixed when you create the source.
+- **Calendar source settings.** The dashboard reports failed saves and removals. A source that could not be saved no longer starts a sync. Changes to synced calendars and per-event booking destinations on the Sources page are each saved as a single operation. If one change fails, the previous selection stays in place.
+- **Exchange mailbox changes.** Changing mailboxes and clearing the old calendars, busy events and write destination now succeed or fail together. If a calendar reset fails during a global Exchange domain or server change, the previous settings remain in effect and the administrator can retry the same change. A sync that started on the previous server can no longer restore its calendars after a switch.
+- **Forced refresh.** Requesting a full sync while another sync is busy leaves its progress markers intact until the refresh can start.
+- **Background sync** (#440). On instances with several calendar servers, a faster server could repeatedly take the last sync of the minute and delay older sources on another server. The scheduler now preserves their priority while keeping the same concurrency limits.
+
 ## [2.0.2] - 2026-12-27
 
 This update fixes two problems with booking notifications. It requires no new database migrations or configuration changes when upgrading from 2.0.1. Keep the existing data directory and key.

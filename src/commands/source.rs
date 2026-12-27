@@ -174,6 +174,49 @@ async fn resolve_source_id(pool: &SqlitePool, prefix: &str) -> Result<String> {
     pick_id_by_prefix(prefix, ids, "source")
 }
 
+/// Keep the source and its Exchange mailbox consistent even if clearing
+/// the old calendar selection fails. Both the CLI and the dashboard use this.
+pub(crate) async fn save_source_edit(
+    pool: &SqlitePool,
+    source_id: &str,
+    name: &str,
+    url: &str,
+    username: &str,
+    password_enc: Option<&str>,
+) -> Result<()> {
+    // Match the sync lock order. A fetch using the old credentials must
+    // finish before we discard the calendars belonging to that mailbox.
+    let _sync = super::sync::source_lock(source_id).await.lock_owned().await;
+    let _mailbox = crate::ews::global::mailbox_lock(source_id)
+        .lock_owned()
+        .await;
+    let mut tx = pool.begin().await?;
+    let (provider, old_url, old_user): (String, String, String) =
+        sqlx::query_as("SELECT provider_type, url, username FROM caldav_sources WHERE id = ?")
+            .bind(source_id)
+            .fetch_one(&mut *tx)
+            .await?;
+    let changed_mailbox = provider == factory::kinds::EWS
+        && (!old_user.trim().eq_ignore_ascii_case(username.trim())
+            || crate::resources::url_origin(&old_url) != crate::resources::url_origin(url));
+    let saved = sqlx::query(
+        "UPDATE caldav_sources SET name = ?, url = ?, username = ?, password_enc = COALESCE(?, password_enc) WHERE id = ?",
+    )
+    .bind(name)
+    .bind(url)
+    .bind(username)
+    .bind(password_enc)
+    .bind(source_id)
+    .execute(&mut *tx)
+    .await?;
+    anyhow::ensure!(saved.rows_affected() == 1, "source edit was not saved");
+    if changed_mailbox {
+        crate::ews::global::clear_mailbox(&mut tx, source_id).await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
 pub async fn run(pool: &SqlitePool, key: &[u8; 32], cmd: SourceCommands) -> Result<()> {
     // Honour the DB-stored private-host allowlist during URL validation (the
     // env var, if set, still takes precedence — see `crate::settings`).
@@ -376,59 +419,29 @@ pub async fn run(pool: &SqlitePool, key: &[u8; 32], cmd: SourceCommands) -> Resu
             }
 
             let url_or_username_changed = url.is_some() || username.is_some();
-            let previous_url = current_url.clone();
-            let previous_username = current_username.clone();
             let new_name = name.unwrap_or(current_name);
             let new_url = url.unwrap_or(current_url);
             let new_username = username.unwrap_or(current_username);
 
-            if password || password_stdin {
+            let new_enc = if password || password_stdin {
                 let new_pw = read_secret("New password", password_stdin)?;
                 if new_pw.is_empty() {
                     bail!("Password is required when --password or --password-stdin is set");
                 }
-                let new_enc = crate::crypto::encrypt_password(key, &new_pw)?;
-                sqlx::query(
-                    "UPDATE caldav_sources SET name = ?, url = ?, username = ?, password_enc = ? WHERE id = ?",
-                )
-                .bind(&new_name)
-                .bind(&new_url)
-                .bind(&new_username)
-                .bind(&new_enc)
-                .bind(&full_id)
-                .execute(pool)
-                .await?;
+                Some(crate::crypto::encrypt_password(key, &new_pw)?)
             } else {
-                sqlx::query(
-                    "UPDATE caldav_sources SET name = ?, url = ?, username = ? WHERE id = ?",
-                )
-                .bind(&new_name)
-                .bind(&new_url)
-                .bind(&new_username)
-                .bind(&full_id)
-                .execute(pool)
-                .await?;
-            }
-
+                None
+            };
+            save_source_edit(
+                pool,
+                &full_id,
+                &new_name,
+                &new_url,
+                &new_username,
+                new_enc.as_deref(),
+            )
+            .await?;
             println!("{} Source updated: {}", "✓".green(), new_name);
-
-            // An EWS source pointed at another account or server reads
-            // another mailbox, whose folder ids are not the old one's: what
-            // it cached goes now rather than at the next sync.
-            let provider_type: String =
-                sqlx::query_scalar("SELECT provider_type FROM caldav_sources WHERE id = ?")
-                    .bind(&full_id)
-                    .fetch_one(pool)
-                    .await?;
-            if provider_type == factory::kinds::EWS
-                && (!previous_username
-                    .trim()
-                    .eq_ignore_ascii_case(new_username.trim())
-                    || crate::resources::url_origin(&previous_url)
-                        != crate::resources::url_origin(&new_url))
-            {
-                crate::ews::global::forget_mailbox(pool, &full_id).await?;
-            }
 
             if url_or_username_changed {
                 println!(
@@ -467,19 +480,12 @@ pub async fn run(pool: &SqlitePool, key: &[u8; 32], cmd: SourceCommands) -> Resu
             for wanted in &disable {
                 changes.push((find_calendar(&calendars, wanted)?.to_string(), false));
             }
-            for (calendar_id, enabled) in &changes {
-                crate::commands::sync::set_calendar_sync_enabled(
-                    pool,
-                    &source_id,
-                    calendar_id,
-                    *enabled,
-                )
-                .await?;
-            }
-
             let calendars = if changes.is_empty() {
                 calendars
             } else {
+                if !super::sync::save_calendar_selection(pool, &source_id, &changes).await? {
+                    bail!("Calendar selection changed while saving. Please try again.");
+                }
                 list_source_calendars(pool, &source_id).await?
             };
             let rows: Vec<CalendarRow> = calendars

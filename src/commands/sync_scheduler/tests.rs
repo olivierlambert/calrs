@@ -403,7 +403,11 @@ async fn sources_in_the_database_each_sync_hourly_and_fully_on_time() {
         let now = start + chrono::Duration::minutes(tick);
         clock.store(now.timestamp(), Ordering::SeqCst);
         let report = run_tick(&pool, &cfg, now, quota, sync_fn.clone()).await;
-        assert_eq!(report.synced.len(), quota);
+        assert_eq!(
+            report.synced.len(),
+            quota,
+            "tick {tick} at {now}: {report:?}"
+        );
     }
 
     let log = log.lock().unwrap();
@@ -413,17 +417,122 @@ async fn sources_in_the_database_each_sync_hourly_and_fully_on_time() {
         let full_due = start.timestamp() - 79_300 - (i * 31) % 7000 + 86_400;
         let fulls: Vec<i64> = syncs.iter().filter(|s| s.1).map(|s| s.0).collect();
         if i % 5 == 0 {
-            assert_eq!(fulls.len(), 1, "{id}: one full resync");
-            assert!(fulls[0] <= full_due + 120, "{id}: full resync late");
+            assert_eq!(fulls.len(), 1, "{id}: one full resync, got {fulls:?}");
+            assert!(
+                fulls[0] <= full_due + 120,
+                "{id}: full resync at {} due {full_due}",
+                fulls[0]
+            );
         } else {
             assert!(fulls.is_empty(), "{id}: no full resync due");
         }
         let mut last = start.timestamp() - (i * 37) % 3600;
         for &(at, _) in syncs {
-            assert!(at - last <= 62 * 60, "{id}: {}s without a sync", at - last);
+            assert!(
+                at - last <= 62 * 60,
+                "{id} on dav{}: {}s without a sync at tick {}, history {syncs:?}",
+                i % 3,
+                at - last,
+                (at - start.timestamp()) / 60,
+            );
             last = at;
         }
+        assert!(
+            start.timestamp() + TICKS * 60 - last <= 62 * 60,
+            "{id}: not synced at the end, history {syncs:?}"
+        );
     }
+}
+
+/// #440: with more starts than servers, the first server to finish
+/// used to take the extra start even when another had an older source.
+#[tokio::test]
+async fn a_fast_server_does_not_take_an_older_sources_turn() {
+    let pool = setup_pool().await;
+    let (_, account) = seed_account(&pool).await;
+    let first = add_source(&pool, &account, "https://a.example.com/").await;
+    let older = add_source(&pool, &account, "https://a.example.com/").await;
+    let fast = add_source(&pool, &account, "https://b.example.com/").await;
+    let younger = add_source(&pool, &account, "https://b.example.com/").await;
+    let now = Utc::now();
+    for (minutes, id) in [(60, &first), (59, &older), (58, &fast), (57, &younger)] {
+        sqlx::query("UPDATE caldav_sources SET last_synced = ? WHERE id = ?")
+            .bind(stamp(now - chrono::Duration::minutes(minutes)))
+            .bind(id)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+
+    let release = Arc::new(tokio::sync::Notify::new());
+    let sync_fn: SyncFn = {
+        let release = release.clone();
+        Arc::new(move |id| {
+            let wait = id == first;
+            let release = release.clone();
+            Box::pin(async move {
+                if wait {
+                    release.notified().await;
+                }
+            })
+        })
+    };
+    let mut scheduler = Scheduler::new(pool, [0u8; 32], config(2), sync_fn);
+    scheduler.begin_tick(now, 3).await;
+    assert_eq!(scheduler.running(), 2);
+    scheduler.next_done().await;
+    assert_eq!(scheduler.report.synced, vec![fast.clone()]);
+    release.notify_one();
+    scheduler.settle().await;
+    assert_eq!(scheduler.report.synced.len(), 3);
+    assert!(
+        scheduler.report.synced.contains(&older),
+        "{:?}",
+        scheduler.report
+    );
+
+    // Same setup, but this time the first sync on A lasts across ticks.
+    // It must not keep reserving a start while B has work to do.
+    scheduler
+        .begin_tick(now + chrono::Duration::minutes(1), 3)
+        .await;
+    scheduler.next_done().await;
+    assert_eq!(scheduler.running(), 1);
+    scheduler
+        .begin_tick(now + chrono::Duration::minutes(2), 2)
+        .await;
+    scheduler.next_done().await;
+    assert_eq!(scheduler.report.synced, vec![fast]);
+    assert_eq!(
+        scheduler.running(),
+        2,
+        "B starts its second sync while A waits"
+    );
+    release.notify_one();
+    scheduler.settle().await;
+    assert!(scheduler.report.synced.contains(&younger));
+
+    // A lower-priority third server must not jump past both waiting
+    // full syncs when B finishes first and A has the oldest source.
+    let third = add_source(&scheduler.pool, &account, "https://c.example.com/").await;
+    sqlx::query("UPDATE caldav_sources SET last_full_sync = ? WHERE id = ?")
+        .bind(stamp(now))
+        .bind(&third)
+        .execute(&scheduler.pool)
+        .await
+        .unwrap();
+    scheduler
+        .begin_tick(now + chrono::Duration::minutes(3), 3)
+        .await;
+    scheduler.next_done().await;
+    release.notify_one();
+    scheduler.settle().await;
+    assert!(
+        scheduler.report.synced.contains(&older),
+        "{:?}",
+        scheduler.report
+    );
+    assert!(!scheduler.report.synced.contains(&third));
 }
 
 /// One sync at a time per server, at most the concurrency overall, and

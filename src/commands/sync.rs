@@ -531,8 +531,8 @@ async fn sync_stale_sources(pool: &SqlitePool, key: &[u8; 32], user_id: &str, wa
     // Must match SQLite datetime('now') format: "YYYY-MM-DD HH:MM:SS" (space, not T)
     let cutoff_str = cutoff.format("%Y-%m-%d %H:%M:%S").to_string();
 
-    let stale_sources: Vec<(String, String, String, Option<String>, String, Option<String>, Option<String>, String)> = sqlx::query_as(&format!(
-        "SELECT cs.id, cs.url, cs.username, cs.password_enc, cs.auth_type, cs.access_token_enc, cs.token_expires_at, cs.provider_type
+    let stale_sources: Vec<String> = sqlx::query_scalar(&format!(
+        "SELECT cs.id
          FROM caldav_sources cs
          JOIN accounts a ON a.id = cs.account_id
          WHERE a.user_id = ?1 AND cs.enabled = 1 AND {}
@@ -553,17 +553,7 @@ async fn sync_stale_sources(pool: &SqlitePool, key: &[u8; 32], user_id: &str, wa
 
     tracing::debug!(user_id = %user_id, "on-demand CalDAV sync triggered (stale >5min)");
 
-    for (
-        source_id,
-        url,
-        username,
-        password_enc,
-        auth_type,
-        access_token_enc,
-        token_expires_at,
-        provider_type,
-    ) in &stale_sources
-    {
+    for source_id in &stale_sources {
         // One sync per source at a time. If another task (a booking page,
         // the background sync, the dashboard's Sync button) is syncing this
         // source, skip it and serve the cache, which that sync is about to
@@ -582,39 +572,42 @@ async fn sync_stale_sources(pool: &SqlitePool, key: &[u8; 32], user_id: &str, wa
             guard
         };
 
-        // MAX() of the two: whichever of the last success and the last
-        // failure is more recent says whether the source was just tried.
-        let last_attempt: Option<String> = sqlx::query_scalar::<_, Option<String>>(
-            "SELECT MAX(COALESCE(last_synced, ''), COALESCE(last_sync_error_at, '')) \
-             FROM caldav_sources WHERE id = ?",
-        )
-        .bind(source_id)
-        .fetch_optional(pool)
-        .await
-        .unwrap_or(None)
-        .flatten();
-        if last_attempt
-            .as_deref()
-            .is_some_and(|ls| ls >= cutoff_str.as_str())
-        {
-            tracing::debug!(
-                source_id = %source_id,
-                "skipping on-demand sync, another task already tried this source"
-            );
+        // A previous sync may have refreshed this source, or its owner
+        // may have moved it to another mailbox while we waited. Re-read
+        // the connection details under the lock before contacting it.
+        let source: Option<(String, String, Option<String>, String, Option<String>, Option<String>, String)> =
+            sqlx::query_as(&format!(
+                "SELECT cs.url, cs.username, cs.password_enc, cs.auth_type, cs.access_token_enc, cs.token_expires_at, cs.provider_type
+                 FROM caldav_sources cs JOIN accounts a ON a.id = cs.account_id
+                 WHERE cs.id = ?1 AND a.user_id = ?2 AND cs.enabled = 1 AND {}
+                   AND (cs.last_synced IS NULL OR cs.last_synced < ?3)
+                   AND (cs.last_sync_error_at IS NULL OR cs.last_sync_error_at < ?3)
+                   AND {NOT_SUSPENDED_MICROSOFT}", crate::ews::global::ACTIVE_SOURCE_SQL
+            )).bind(source_id).bind(user_id).bind(&cutoff_str).fetch_optional(pool).await.unwrap_or(None);
+        let Some((
+            url,
+            username,
+            password_enc,
+            auth_type,
+            access_token_enc,
+            token_expires_at,
+            provider_type,
+        )) = source
+        else {
             continue;
-        }
+        };
 
         let _ = sync_one_source(
             pool,
             key,
             source_id,
-            url,
-            username,
+            &url,
+            &username,
             password_enc.as_deref(),
-            auth_type,
+            &auth_type,
             access_token_enc.as_deref(),
             token_expires_at.as_deref(),
-            provider_type,
+            &provider_type,
         )
         .await;
     }
@@ -957,7 +950,7 @@ async fn sync_ews_calendars(
             .await
             .unwrap_or_default();
     // A source that has no calendar yet is meeting its mailbox for the first
-    // time (or again, after `forget_mailbox`): the moment to pick where
+    // time (or again, after `clear_mailbox`): the moment to pick where
     // bookings go.
     let first_discovery: bool =
         sqlx::query_scalar("SELECT COUNT(*) = 0 FROM calendars WHERE source_id = ?")
@@ -990,22 +983,34 @@ async fn sync_ews_calendars(
         None
     };
 
-    // Phase 2: keep it, under the source's mailbox lock, and only if the
-    // source still reads the mailbox this client impersonated. Otherwise the
-    // old mailbox's calendars would come back after `forget_mailbox`.
+    // Phase 2: do not undo clear_mailbox if the mailbox or server changed
+    // during the fetch. The global URL is authoritative for managed sources.
     let lock = crate::ews::global::mailbox_lock(source_id);
     let _guard = lock.lock().await;
-    let row: Option<Option<String>> =
-        sqlx::query_scalar("SELECT impersonate_email FROM caldav_sources WHERE id = ?")
-            .bind(source_id)
-            .fetch_optional(pool)
-            .await?;
-    let Some(target) = row else {
+    let row: Option<(Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT cs.impersonate_email, ac.ews_global_url FROM caldav_sources cs
+         LEFT JOIN auth_config ac ON cs.managed = 1 AND ac.id = 'singleton'
+         WHERE cs.id = ?",
+    )
+    .bind(source_id)
+    .fetch_optional(pool)
+    .await?;
+    let Some((target, server)) = row else {
         tracing::info!(source_id = %source_id, "EWS sync discarded: the source was removed meanwhile");
         return Ok(());
     };
-    if target.as_deref() != provider.impersonated_mailbox() {
-        tracing::warn!(source_id = %source_id, "EWS sync discarded: the source now reads another mailbox");
+    let current = match provider.impersonation_target() {
+        Some((email, endpoint)) => {
+            target.as_deref() == Some(email)
+                && server
+                    .as_deref()
+                    .and_then(crate::resources::url_origin)
+                    .is_some_and(|origin| Some(origin) == crate::resources::url_origin(endpoint))
+        }
+        None => target.is_none() && server.is_none(),
+    };
+    if !current {
+        tracing::warn!(source_id = %source_id, "EWS sync discarded: the mailbox or server changed");
         return Ok(());
     }
 
@@ -2929,56 +2934,74 @@ async fn forget_calendar_events(pool: &SqlitePool, cal_id: &str) {
         .await;
 }
 
-/// Turn syncing of one calendar of `source_id` on or off (#324). Returns
-/// whether the calendar was found under that source. Turning it off drops
-/// its cached events at once, so they stop blocking availability before the
-/// next sync; turning it on clears the sync state, so the next sync fetches
-/// it in full rather than trusting a ctag recorded before it was skipped.
-pub(crate) async fn set_calendar_sync_enabled(
+/// A submitted calendar selection and the corresponding availability cache
+/// must change together. Never discard half of the user's busy events.
+pub(crate) async fn save_calendar_selection(
+    pool: &SqlitePool,
+    source_id: &str,
+    choices: &[(String, bool)],
+) -> Result<bool> {
+    let mut tx = pool.begin().await?;
+    let mut changed = Vec::new();
+    for (id, enabled) in choices {
+        let current: Option<bool> =
+            sqlx::query_scalar("SELECT sync_enabled FROM calendars WHERE id = ? AND source_id = ?")
+                .bind(id)
+                .bind(source_id)
+                .fetch_optional(&mut *tx)
+                .await?;
+        let Some(current) = current else {
+            return Ok(false);
+        };
+        if current == *enabled {
+            continue;
+        }
+        let updated = sqlx::query(
+            "UPDATE calendars SET sync_enabled = ?, ctag = NULL, sync_token = NULL, \
+             sync_generation = sync_generation + 1 WHERE id = ? AND source_id = ?",
+        )
+        .bind(enabled)
+        .bind(id)
+        .bind(source_id)
+        .execute(&mut *tx)
+        .await?;
+        anyhow::ensure!(
+            updated.rows_affected() == 1,
+            "calendar change was not saved"
+        );
+        if !enabled {
+            sqlx::query("DELETE FROM events WHERE calendar_id = ?")
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
+        }
+        changed.push((id, *enabled));
+    }
+    if changed.iter().any(|(_, enabled)| *enabled) {
+        // Fetch newly enabled calendars before serving the next slot page.
+        let reset = sqlx::query("UPDATE caldav_sources SET last_synced = NULL WHERE id = ?")
+            .bind(source_id)
+            .execute(&mut *tx)
+            .await?;
+        anyhow::ensure!(reset.rows_affected() == 1, "source was not marked stale");
+    }
+    tx.commit().await?;
+    for (id, enabled) in changed {
+        // A newly enabled calendar needs a fresh out-of-office fetch.
+        crate::google_calendar::forget_refresh(id);
+        tracing::info!(%source_id, calendar_id = %id, enabled, "calendar sync setting changed");
+    }
+    Ok(true)
+}
+
+#[cfg(test)]
+async fn set_calendar_sync_enabled(
     pool: &SqlitePool,
     source_id: &str,
     calendar_id: &str,
     enabled: bool,
 ) -> Result<bool> {
-    let current: Option<bool> =
-        sqlx::query_scalar("SELECT sync_enabled FROM calendars WHERE id = ? AND source_id = ?")
-            .bind(calendar_id)
-            .bind(source_id)
-            .fetch_optional(pool)
-            .await?;
-    match current {
-        None => return Ok(false),
-        Some(current) if current == enabled => return Ok(true),
-        Some(_) => {}
-    }
-    sqlx::query(
-        "UPDATE calendars SET sync_enabled = ?, ctag = NULL, sync_token = NULL, \
-         sync_generation = sync_generation + 1 WHERE id = ?",
-    )
-    .bind(enabled)
-    .bind(calendar_id)
-    .execute(pool)
-    .await?;
-    if enabled {
-        // Mark the source stale, so the next slot page fetches the
-        // calendar instead of serving availability without it.
-        sqlx::query("UPDATE caldav_sources SET last_synced = NULL WHERE id = ?")
-            .bind(source_id)
-            .execute(pool)
-            .await?;
-    }
-    if !enabled {
-        sqlx::query("DELETE FROM events WHERE calendar_id = ?")
-            .bind(calendar_id)
-            .execute(pool)
-            .await?;
-    }
-    // Its out-of-office rows went with the events (or never came while it
-    // was off), so the next sync must read them again rather than trust a
-    // refresh from the last five minutes, as `forget_calendar_events` does.
-    crate::google_calendar::forget_refresh(calendar_id);
-    tracing::info!(source_id = %source_id, calendar_id = %calendar_id, enabled, "calendar sync setting changed");
-    Ok(true)
+    save_calendar_selection(pool, source_id, &[(calendar_id.to_string(), enabled)]).await
 }
 
 /// The calendar's sync generation, read when a sync starts on it.
