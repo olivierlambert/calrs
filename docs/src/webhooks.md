@@ -65,6 +65,10 @@ receives events added in later versions of calrs.
 | `booking.claimed` | A member of a watcher team claimed the booking. `claimed_by` names them. |
 | `ping` | The **Send test** button. `test` is `true`, the booking is made up. |
 
+When a host moves a pending request directly, calrs queues
+`booking.confirmed` followed by `booking.rescheduled` for the same booking.
+Moving an already confirmed booking queues only `booking.rescheduled`.
+
 Bookings and cancellations made with the CLI (`calrs booking create`,
 `calrs booking cancel`) are queued too and delivered by the running
 `calrs serve`.

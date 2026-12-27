@@ -890,3 +890,77 @@ async fn a_resource_series_started_years_ago_blocks_the_window() {
         "the cancelled Thursday is free: {busy:?}"
     );
 }
+
+/// A blocked room refuses the move without changing the existing request.
+/// Once another room is attached the move can reserve it and confirm.
+#[tokio::test]
+async fn host_direct_move_rechecks_resources_before_approval() {
+    let (app, pool, session, et) = setup_test_app().await;
+    sqlx::query("UPDATE event_types SET resource_scheduling_mode = 'round_robin', requires_confirmation = 1 WHERE id = ?")
+        .bind(&et).execute(&pool).await.unwrap();
+    let room = insert_resource(&pool, "Busy room").await;
+    attach_resource(&pool, &et, &room).await;
+    let day = NaiveDate::parse_from_str(&far_future_monday(), "%Y-%m-%d").unwrap();
+    insert_resource_event(
+        &pool,
+        &room,
+        &day.format("%Y%m%d").to_string(),
+        &(day + Duration::days(1)).format("%Y%m%d").to_string(),
+        None,
+        None,
+    )
+    .await;
+    let start = (day + Duration::days(1))
+        .and_hms_opt(14, 0, 0)
+        .unwrap()
+        .and_utc();
+    let id = insert_v1_booking(
+        &pool,
+        &et,
+        "guest@test.com",
+        start,
+        30,
+        "pending",
+        &[
+            ("assigned_resource_id", Some(room.clone())),
+            ("pending_expires_at", Some(utc_stamp(start))),
+        ],
+    )
+    .await;
+    let uri = format!("/dashboard/bookings/{id}/move");
+    let body = format!("_csrf=good&host_revision=pending-0&date={day}&time=10%3A00&tz=UTC");
+    let read = || async {
+        sqlx::query_as::<_, (String, String, String, Option<String>, i64)>(
+            "SELECT status, start_at, assigned_resource_id, pending_expires_at, ics_sequence FROM bookings WHERE id = ?")
+            .bind(&id).fetch_one(&pool).await.unwrap()
+    };
+    app.clone()
+        .oneshot(post_form(&uri, &session, "good", &body))
+        .await
+        .unwrap();
+    assert_eq!(
+        read().await,
+        (
+            "pending".into(),
+            utc_stamp(start),
+            room,
+            Some(utc_stamp(start)),
+            0
+        )
+    );
+    let free = insert_resource(&pool, "Free room").await;
+    attach_resource(&pool, &et, &free).await;
+    app.oneshot(post_form(&uri, &session, "good", &body))
+        .await
+        .unwrap();
+    assert_eq!(
+        read().await,
+        (
+            "confirmed".into(),
+            format!("{day}T10:00:00Z"),
+            free,
+            None,
+            1
+        )
+    );
+}

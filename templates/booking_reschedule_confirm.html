@@ -24,6 +24,7 @@
 
 <div class="card">
   <form method="post">
+    {% if host_revision %}<input type="hidden" name="host_revision" value="{{ host_revision }}">{% endif %}
     <input type="hidden" name="date" value="{{ date }}">
     <input type="hidden" name="time" value="{{ time }}">
     <input type="hidden" name="tz" value="{{ tz }}">
