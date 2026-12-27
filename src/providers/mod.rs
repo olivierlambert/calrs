@@ -166,10 +166,9 @@ pub trait CalendarProvider: Send + Sync {
         Ok(None)
     }
 
-    /// The mailbox this client acts as through impersonation (EWS with the
-    /// global service account), `None` otherwise. A sync compares it with the
-    /// source's stored target before keeping what it fetched.
-    fn impersonated_mailbox(&self) -> Option<&str> {
+    /// Mailbox and server URL for EWS service account impersonation. A sync
+    /// checks both against the current settings before keeping fetched data.
+    fn impersonation_target(&self) -> Option<(&str, &str)> {
         None
     }
 }

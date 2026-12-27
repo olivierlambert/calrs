@@ -950,7 +950,7 @@ async fn sync_ews_calendars(
             .await
             .unwrap_or_default();
     // A source that has no calendar yet is meeting its mailbox for the first
-    // time (or again, after `forget_mailbox`): the moment to pick where
+    // time (or again, after `clear_mailbox`): the moment to pick where
     // bookings go.
     let first_discovery: bool =
         sqlx::query_scalar("SELECT COUNT(*) = 0 FROM calendars WHERE source_id = ?")
@@ -983,22 +983,34 @@ async fn sync_ews_calendars(
         None
     };
 
-    // Phase 2: keep it, under the source's mailbox lock, and only if the
-    // source still reads the mailbox this client impersonated. Otherwise the
-    // old mailbox's calendars would come back after `forget_mailbox`.
+    // Phase 2: do not undo clear_mailbox if the mailbox or server changed
+    // during the fetch. The global URL is authoritative for managed sources.
     let lock = crate::ews::global::mailbox_lock(source_id);
     let _guard = lock.lock().await;
-    let row: Option<Option<String>> =
-        sqlx::query_scalar("SELECT impersonate_email FROM caldav_sources WHERE id = ?")
-            .bind(source_id)
-            .fetch_optional(pool)
-            .await?;
-    let Some(target) = row else {
+    let row: Option<(Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT cs.impersonate_email, ac.ews_global_url FROM caldav_sources cs
+         LEFT JOIN auth_config ac ON cs.managed = 1 AND ac.id = 'singleton'
+         WHERE cs.id = ?",
+    )
+    .bind(source_id)
+    .fetch_optional(pool)
+    .await?;
+    let Some((target, server)) = row else {
         tracing::info!(source_id = %source_id, "EWS sync discarded: the source was removed meanwhile");
         return Ok(());
     };
-    if target.as_deref() != provider.impersonated_mailbox() {
-        tracing::warn!(source_id = %source_id, "EWS sync discarded: the source now reads another mailbox");
+    let current = match provider.impersonation_target() {
+        Some((email, endpoint)) => {
+            target.as_deref() == Some(email)
+                && server
+                    .as_deref()
+                    .and_then(crate::resources::url_origin)
+                    .is_some_and(|origin| Some(origin) == crate::resources::url_origin(endpoint))
+        }
+        None => target.is_none() && server.is_none(),
+    };
+    if !current {
+        tracing::warn!(source_id = %source_id, "EWS sync discarded: the mailbox or server changed");
         return Ok(());
     }
 

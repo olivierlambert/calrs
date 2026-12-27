@@ -2120,6 +2120,46 @@ async fn provisioning_rechecks_the_feature_when_it_writes() {
     assert!(managed_source_of(&pool, &admin_id).await.is_none());
 }
 
+#[tokio::test]
+async fn a_sync_of_the_previous_exchange_server_cannot_restore_cleared_calendars() {
+    let pool = setup_test_db().await;
+    let (admin, _, _) = seed_test_data(&pool).await;
+    let (endpoint, _ews) = spawn_mock_ews().await;
+    store_config_for(&pool, &endpoint, None).await;
+    let source = provision(&pool, &admin, "test@example.com").await;
+    let old_client =
+        crate::ews::global::provider_for_source(&pool, &[0; 32], &source, &endpoint, "svc", None)
+            .await
+            .unwrap()
+            .unwrap();
+    let sync =
+        || crate::commands::sync::sync_ews_source(&pool, &[0; 32], old_client.as_ref(), &source);
+    sync().await.unwrap();
+    assert_eq!(calendar_count(&pool, &source).await, 1);
+
+    // Keep the address unchanged and switch servers while the old client exists.
+    let (app, session) = admin_app(&pool, &admin).await;
+    let fields = "_csrf=test&ews_global_enabled=on&ews_global_url=https://192.0.2.10/EWS/Exchange.asmx&ews_service_username=svc%40example.com&ews_service_password=pw";
+    let response = app
+        .oneshot(post_form("/dashboard/admin/ews", &session, "test", fields))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 303);
+    assert_eq!(calendar_count(&pool, &source).await, 0);
+
+    sync().await.unwrap();
+    assert_eq!(calendar_count(&pool, &source).await, 0);
+    let cleared: bool = sqlx::query_scalar(
+        "SELECT write_calendar_href IS NULL AND last_synced IS NULL AND last_full_sync IS NULL
+         FROM caldav_sources WHERE id = ?",
+    )
+    .bind(&source)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(cleared);
+}
+
 /// A sync whose client still impersonates the mailbox the source read when
 /// it started stores nothing once the source points elsewhere; a calendar
 /// the mailbox no longer lists is dropped; folder names are not stored.
