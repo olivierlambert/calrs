@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-c3b5df95.js";
+            window.path_to_searchindex_js = "searchindex-ec327538.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-43543355.js"></script>
@@ -1316,12 +1316,14 @@ Host email text and calendar attachments use the exact UTC endpoints for new row
 <h3 id="pending-requests-hold-the-slot"><a class="header" href="#pending-requests-hold-the-slot">Pending requests hold the slot</a></h3>
 <p>By default a pending request blocks its host’s time exactly like a confirmed booking: the slot disappears from the booking page, and overlapping slots on the host’s other event types disappear too, so a second guest is never offered a time that is already requested. Uncheck <strong>Pending requests block the time slot</strong> in the event type form to let other guests request the same time (the first approved wins; the database still refuses two bookings on the exact same slot).</p>
 <h3 id="request-expiry"><a class="header" href="#request-expiry">Request expiry</a></h3>
-<p><strong>Request expiry</strong> (never, 4, 24, 48 or 72 hours; 24 for new event types, never for event types that existed before the setting) bounds how long a request may wait. The deadline is set when the request is made. It never runs later than the latest moment another guest could still book the slot (start minus the minimum notice), since expiring after that point frees nothing. A request made inside that window (the guest booked right at the minimum notice) keeps the expiry, capped by the meeting start, rather than lapsing minutes later. A guest reschedule that puts the booking back to pending restarts it.</p>
+<p>Every request expires by the start of the meeting. <strong>Until the meeting starts</strong> replaces the old <strong>Never</strong> setting, including for existing event types. You can set an earlier timeout of 4, 24, 48 or 72 hours. New event types default to 24 hours.</p>
+<p>The deadline is set when the request is made. With a timeout, it is capped at the last moment another guest can book the slot (start minus minimum notice). If that moment has already passed, the cap is the meeting start. A reschedule that requires a new decision starts a fresh window.</p>
 <ul>
-<li>Halfway to the deadline, the host gets one reminder with the Approve and Decline buttons.</li>
-<li>At the deadline the request is <strong>declined, never accepted</strong>. The guest receives an email in the language they booked in (and an SMS when the event type collects phone numbers) asking them to pick another time, with a link to the booking page when the event type is public and <code>CALRS_BASE_URL</code> is set. The host gets a short notice.</li>
+<li>With a timeout, the host receives one email reminder halfway to the deadline.</li>
+<li>At the deadline the request leaves the decision queue. The dashboard and emailed decision links reject late decisions, including while the background worker is between runs.</li>
+<li>The worker checks once a minute. It records <strong>Expired — No response</strong>, sends the host a short notice and invites the guest to choose another time in their booking language. The guest receives an email and, when configured, an SMS. The email includes a link for public event types when available.</li>
+<li>History and statistics distinguish automatic expiry from a host refusal. The API keeps the status <code>declined</code> for both. The automatic expiry webhook is <code>booking.expired</code>.</li>
 </ul>
-<p>The check runs in the same background task as reminders, once a minute.</p>
 <blockquote>
 <p><strong>Note:</strong> The email action buttons require <code>CALRS_BASE_URL</code> to be set. Without it, the host must use the dashboard.</p>
 </blockquote>
@@ -2112,7 +2114,7 @@ receives events added in later versions of calrs.</p>
 <h2 id="the-request"><a class="header" href="#the-request">The request</a></h2>
 <pre><code>POST /your/endpoint HTTP/1.1
 Content-Type: application/json
-User-Agent: calrs-webhook/2.0.3
+User-Agent: calrs-webhook/2.0.4
 X-Calrs-Event: booking.created
 X-Calrs-Delivery: 5b0f2c1e-8d0e-4a8e-9a43-6a1d1c7f3e21
 X-Calrs-Signature: sha256=4f0c...e9
@@ -3741,7 +3743,7 @@ and the <a href="#admin-dashboard">Admin Dashboard</a> reference.</p>
 <blockquote>
 <p><strong>Podman</strong> works as a drop-in replacement — just use <code>podman</code> instead of <code>docker</code> in all commands. The Containerfile (Dockerfile) is compatible with both runtimes.</p>
 </blockquote>
-<p><code>latest</code> follows stable releases; <code>next</code> follows prereleases. An exact tag looks like <code>ghcr.io/olivierlambert/calrs:2.0.3</code>, and <code>2.0</code> follows the patch releases of 2.0. The loopback port binding above assumes a reverse proxy on the host; adapt it if your proxy runs in a separate container.</p>
+<p><code>latest</code> follows stable releases; <code>next</code> follows prereleases. An exact tag looks like <code>ghcr.io/olivierlambert/calrs:2.0.4</code>, and <code>2.0</code> follows the patch releases of 2.0. The loopback port binding above assumes a reverse proxy on the host; adapt it if your proxy runs in a separate container.</p>
 <p>The image uses a multi-stage build:</p>
 <ul>
 <li><strong>Builder:</strong> <code>rust:slim-trixie</code> — compiles the release binary</li>
@@ -3987,7 +3989,8 @@ docker logs -f calrs
 <p>Also copy the key and uploaded assets, and retain service/environment configuration and the deployed version. For a filesystem backup of the whole data directory, stop calrs first and copy the directory, preserving ownership and any WAL files. Do not copy only a live SQLite main file while writes continue. Restore into a stopped instance with the matching key, then check access and calendar sync. See <a href="#upgrading-to-v2">Upgrading to v2</a> for rollback.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="upgrading-to-v2"><a class="header" href="#upgrading-to-v2">Upgrading to v2</a></h1>
-<p><strong>From 2.0.0, 2.0.1 or 2.0.2 to 2.0.3</strong>, keep your data directory and key. Replace the container image or install the new binary and matching templates together. This update adds no database migrations or configuration requirements.</p>
+<p><strong>Upgrading to 2.0.4 from an earlier 2.0 release</strong> requires one migration. Stop calrs and back up your full data directory and key before installing the matching binary and templates or replacing the container image. No configuration change is required.</p>
+<p>The migration runs automatically at startup. Pending requests whose meetings have already started are archived as expired without sending email, SMS or webhooks. For past reschedule requests, this leaves any existing invitation in the recipients’ calendars. Future requests keep any earlier deadline and otherwise expire at the meeting start. Existing declines stay unchanged. See <a href="#request-expiry">request expiry</a>.</p>
 <p><strong>From 1.x or a 2.0 prerelease</strong>, review the changes below before upgrading. Choose a build from the <a href="https://github.com/olivierlambert/calrs/releases">release list</a> and read its release notes.</p>
 <h2 id="choose-a-container-channel"><a class="header" href="#choose-a-container-channel">Choose a container channel</a></h2>
 <div class="table-wrapper">
@@ -3998,7 +4001,7 @@ docker logs -f calrs
 <tbody>
 <tr><td><code>latest</code></td><td>Stable release tags only. Since 2.0.0 it is on the v2 line, so a 1.x installation that follows <code>latest</code> upgrades to v2 at its next pull</td></tr>
 <tr><td><code>2.0</code></td><td>The patch releases of 2.0</td></tr>
-<tr><td>Exact version, such as <code>2.0.3</code></td><td>That release; recommended when you need a repeatable deployment</td></tr>
+<tr><td>Exact version, such as <code>2.0.4</code></td><td>That release; recommended when you need a repeatable deployment</td></tr>
 <tr><td><code>next</code></td><td>Prerelease tags only (betas and release candidates). It stays on the last release candidate until the next prerelease, so an instance that followed <code>next</code> during the 2.0 candidates should move to <code>latest</code> or an exact tag</td></tr>
 <tr><td><code>main</code></td><td>Builds from the main branch, which can contain unreleased changes</td></tr>
 </tbody>

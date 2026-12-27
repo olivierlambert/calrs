@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-c3b5df95.js";
+            window.path_to_searchindex_js = "searchindex-ec327538.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-43543355.js"></script>
@@ -263,12 +263,14 @@ Host email text and calendar attachments use the exact UTC endpoints for new row
 <h3 id="pending-requests-hold-the-slot"><a class="header" href="#pending-requests-hold-the-slot">Pending requests hold the slot</a></h3>
 <p>By default a pending request blocks its host’s time exactly like a confirmed booking: the slot disappears from the booking page, and overlapping slots on the host’s other event types disappear too, so a second guest is never offered a time that is already requested. Uncheck <strong>Pending requests block the time slot</strong> in the event type form to let other guests request the same time (the first approved wins; the database still refuses two bookings on the exact same slot).</p>
 <h3 id="request-expiry"><a class="header" href="#request-expiry">Request expiry</a></h3>
-<p><strong>Request expiry</strong> (never, 4, 24, 48 or 72 hours; 24 for new event types, never for event types that existed before the setting) bounds how long a request may wait. The deadline is set when the request is made. It never runs later than the latest moment another guest could still book the slot (start minus the minimum notice), since expiring after that point frees nothing. A request made inside that window (the guest booked right at the minimum notice) keeps the expiry, capped by the meeting start, rather than lapsing minutes later. A guest reschedule that puts the booking back to pending restarts it.</p>
+<p>Every request expires by the start of the meeting. <strong>Until the meeting starts</strong> replaces the old <strong>Never</strong> setting, including for existing event types. You can set an earlier timeout of 4, 24, 48 or 72 hours. New event types default to 24 hours.</p>
+<p>The deadline is set when the request is made. With a timeout, it is capped at the last moment another guest can book the slot (start minus minimum notice). If that moment has already passed, the cap is the meeting start. A reschedule that requires a new decision starts a fresh window.</p>
 <ul>
-<li>Halfway to the deadline, the host gets one reminder with the Approve and Decline buttons.</li>
-<li>At the deadline the request is <strong>declined, never accepted</strong>. The guest receives an email in the language they booked in (and an SMS when the event type collects phone numbers) asking them to pick another time, with a link to the booking page when the event type is public and <code>CALRS_BASE_URL</code> is set. The host gets a short notice.</li>
+<li>With a timeout, the host receives one email reminder halfway to the deadline.</li>
+<li>At the deadline the request leaves the decision queue. The dashboard and emailed decision links reject late decisions, including while the background worker is between runs.</li>
+<li>The worker checks once a minute. It records <strong>Expired — No response</strong>, sends the host a short notice and invites the guest to choose another time in their booking language. The guest receives an email and, when configured, an SMS. The email includes a link for public event types when available.</li>
+<li>History and statistics distinguish automatic expiry from a host refusal. The API keeps the status <code>declined</code> for both. The automatic expiry webhook is <code>booking.expired</code>.</li>
 </ul>
-<p>The check runs in the same background task as reminders, once a minute.</p>
 <blockquote>
 <p><strong>Note:</strong> The email action buttons require <code>CALRS_BASE_URL</code> to be set. Without it, the host must use the dashboard.</p>
 </blockquote>
