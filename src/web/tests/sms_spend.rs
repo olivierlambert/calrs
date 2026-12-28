@@ -8,7 +8,7 @@ use super::*;
 /// concurrent sends really overlap. Answers every request with `status`
 /// after `delay`, and counts the requests it received. A `status` of 0
 /// reads the request and hangs up without answering.
-async fn spawn_gateway(
+pub(super) async fn spawn_gateway(
     status: u16,
     delay: std::time::Duration,
 ) -> (String, Arc<std::sync::atomic::AtomicUsize>) {
@@ -471,4 +471,54 @@ async fn the_credential_check_is_free_and_records_nothing() {
     assert!(location(&response).contains("sms_test=error"));
     assert_eq!(received.load(std::sync::atomic::Ordering::SeqCst), 0);
     assert_eq!(crate::sms::sent_today(&pool).await, 0);
+}
+
+/// A direct move approves a pending request and changes its time, but the
+/// guest only needs one message. A browser retry must not send it again.
+#[tokio::test]
+async fn host_direct_move_notifies_once_even_if_the_form_is_replayed() {
+    let _env = crate::test_support::ENV_LOCK.lock().await;
+    let (app, pool, session, et) = setup_test_app().await;
+    let (url, received) = spawn_gateway(200, std::time::Duration::ZERO).await;
+    configure_webhook(&pool, &url, 10).await;
+    let (port, mails) = spawn_capturing_mta().await;
+    use_capturing_mta(&pool, port).await;
+    sqlx::query("UPDATE event_types SET sms_phone_mode = 'optional', requires_confirmation = 1 WHERE id = ?")
+        .bind(&et).execute(&pool).await.unwrap();
+    let id = insert_v1_booking(
+        &pool,
+        &et,
+        "guest@test.com",
+        Utc::now() + Duration::days(2),
+        30,
+        "pending",
+        &[
+            ("language", Some("fr".into())),
+            ("guest_timezone", Some("Asia/Tokyo".into())),
+            ("guest_phone", Some("+33612345678".into())),
+        ],
+    )
+    .await;
+    let uri = format!("/dashboard/bookings/{id}/move");
+    let body = format!(
+        "_csrf=good&host_revision=pending-0&date={}&time=10%3A00&tz=UTC",
+        far_future_monday()
+    );
+    for _ in 0..2 {
+        app.clone()
+            .oneshot(post_form(&uri, &session, "good", &body))
+            .await
+            .unwrap();
+    }
+    let events: Vec<String> = sqlx::query_scalar("SELECT event FROM sms_usage")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(events, ["rescheduled"]);
+    assert_eq!(received.load(std::sync::atomic::Ordering::SeqCst), 1);
+    let guest = settled_mails_to(&mails, "guest@test.com").await;
+    assert_eq!(guest.len(), 1);
+    assert!(guest[0].contains(r#"<html lang="fr">"#), "{}", guest[0]);
+    assert!(guest[0].contains("19:00"), "{}", guest[0]);
+    assert_eq!(settled_mails_to(&mails, "test@example.com").await.len(), 1);
 }

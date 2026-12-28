@@ -6,9 +6,9 @@
 {% import "partials/card_list.html" as cl %}
 <style>
 .action-menu { position: relative; }
-.action-menu-dropdown { display: none; position: absolute; right: 0; top: calc(100% + 4px); background: var(--paper); border: 1px solid var(--rule); border-radius: var(--r-float); box-shadow: var(--shadow-float); z-index: 20; min-width: 190px; padding: 0.3rem; }
+.action-menu-dropdown { display: none; position: absolute; inset-inline-end: 0; top: calc(100% + 4px); background: var(--paper); border: 1px solid var(--rule); border-radius: var(--r-float); box-shadow: var(--shadow-float); z-index: 20; min-width: 190px; padding: 0.3rem; }
 .action-menu-dropdown.open { display: block; }
-.action-menu-dropdown a, .action-menu-dropdown button { display: block; width: 100%; text-align: left; padding: 0.45rem 0.65rem; border-radius: 3px; font-size: 13.5px; color: var(--ink); background: none; border: none; cursor: pointer; text-decoration: none; font-family: inherit; }
+.action-menu-dropdown a, .action-menu-dropdown button { display: block; width: 100%; text-align: start; padding: 0.45rem 0.65rem; border-radius: 3px; font-size: 13.5px; color: var(--ink); background: none; border: none; cursor: pointer; text-decoration: none; font-family: inherit; }
 .action-menu-dropdown a:hover, .action-menu-dropdown button:hover, .action-menu-dropdown a:focus-visible, .action-menu-dropdown button:focus-visible { background: var(--surface-hover); outline: none; }
 .action-menu-dropdown .danger { color: var(--error-text); }
 .action-menu-dropdown .danger.is-armed { color: var(--paper); }

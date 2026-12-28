@@ -78,9 +78,8 @@ API as a second resource:
 
 Registration, consent, PKCE, token lifetimes (one-hour access tokens, rotating
 refresh tokens, 30-day grants) and revocation work as described for MCP. A
-grant is bound to its resource: an MCP token does not open the API, an API
-token does not open `/mcp`, and the scopes of one resource cannot be requested
-for the other. When the API is closed to a user, the consent page says so and
+grant is bound to its resource: each token works only for its intended resource,
+even for permission names such as `bookings:read` that both support. When the API is closed to a user, the consent page says so and
 offers no Allow button. API grants appear under **Profile & Settings → Connected apps**
 with their permissions, and are revoked there.
 
@@ -446,11 +445,11 @@ already ended answers 409 `booking_not_active`.
 
 Body: none, or `{}`.
 
-What the dashboard's reschedule button does: the guest gets a new link and the
-"pick a new time" email, and the booking keeps its time until they choose
-one. 409 `no_bookable_dates` when the event type has no bookable day left.
-This is the only reschedule v1 offers, as on the dashboard: moving a booking
-to a time you choose is not in v1. While the guest has not answered an
+Like **Send reschedule request** on the dashboard, this sends the guest a
+new link to choose a time. The booking keeps its time until they choose
+one. The server returns 409 `no_bookable_dates` when the event type has no
+bookable day left. To choose the time yourself, use **Reschedule** on the
+dashboard. While the guest has not answered an
 earlier request, another one is refused (409 `reschedule_already_requested`),
 so no second link is made. To remind the guest, send `{"resend": true}`: the
 same request is emailed again, with the same link, at most once an hour (409

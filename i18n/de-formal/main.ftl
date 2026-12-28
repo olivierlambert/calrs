@@ -122,10 +122,13 @@ invite-links-empty-link-label = Legen Sie eine Terminart an
 # Dashboard calendar sources (templates/dashboard_sources.html)
 
 sources-no-write-calendar = Kein Schreibkalender ausgewählt. Bestätigte Buchungen bleiben in calrs und werden nicht in diesen Kalender übertragen. Wählen Sie unten einen aus, um das Rückschreiben zu aktivieren.
+sources-sync-check-password = Der Kalenderserver hat Ihre Anmeldedaten abgelehnt. Klicken Sie auf „{ $edit }“, prüfen Sie Ihren Benutzernamen und speichern Sie Ihr aktuelles Passwort.
 sources-write-calendar-read-only = Der Kalender, in den Buchungen geschrieben werden, ist jetzt schreibgeschützt, sie kommen dort nicht mehr an. Wählen Sie unten einen beschreibbaren aus.
 sources-write-calendar-refused = Dieser Kalender kann keine Buchungen aufnehmen: Er gehört nicht zu dieser Quelle oder das Konto darf nicht hineinschreiben. Wählen Sie einen anderen.
 sources-microsoft-not-ready = calrs hat diesen Kalender noch nicht fertig gelesen. Bis dahin zeigen Ihre Buchungsseiten keine freie Zeit. Das dauert nach dem Verbinden bis zu etwa einer Minute; dauert es länger, nennt der Synchronisierungsfehler oben den Grund.
 sources-empty-link-label = Fügen Sie eine hinzu
+sources-no-calendar-synced = Kein Kalender dieser Quelle wird synchronisiert, sie blockiert Ihre Verfügbarkeit also nicht. Wählen Sie unter „Kalender“ die Kalender, die synchronisiert werden sollen.
+source-calendars-setup-help = Die Verbindung zu { $name } funktioniert. Wählen Sie die Kalender, die calrs synchronisiert: Bis Sie speichern, wird nichts abgerufen, und nicht ausgewählte Kalender blockieren Ihre Verfügbarkeit nie.
 source-calendars-help = Wählen Sie, welche Kalender von { $name } calrs synchronisiert. Nicht ausgewählte Kalender werden nie abgerufen und blockieren Ihre Verfügbarkeit nicht.
 source-calendars-saved = Gespeichert. Neu ausgewählte Kalender werden bei der nächsten Synchronisierung abgerufen; mit „Synchronisieren“ auf der Seite der Quellen holen Sie sie sofort.
 source-calendars-empty = Für diese Quelle wurden noch keine Kalender gefunden. Starten Sie eine Synchronisierung, um sie zu finden.
@@ -133,6 +136,18 @@ source-calendars-empty = Für diese Quelle wurden noch keine Kalender gefunden. 
 # Dashboard event types listing (templates/dashboard_event_types.html)
 
 event-types-empty-link-label = Legen Sie eine an
+
+# Host notification settings and phone verification
+host-settings-help = Wählen Sie, wie Sie über Ihre Buchungen informiert werden möchten. Diese Einstellungen gelten nur für Ihre eigenen Benachrichtigungen.
+host-settings-quiet = Zwischen 21 und 8 Uhr in der Zeitzone Ihres Profils erhalten Sie keine SMS-Erinnerungen. Andere SMS-Benachrichtigungen können jederzeit eintreffen.
+host-settings-unavailable = SMS sind für Ihr Konto nicht verfügbar.
+host-settings-verified = Nummer bestätigt. Wählen Sie Ihre SMS-Benachrichtigungen aus und speichern Sie die Einstellungen.
+host-settings-invalid = Geben Sie eine gültige Mobilnummer mit Ländervorwahl ein.
+host-settings-expired = Der Code ist falsch oder abgelaufen. Prüfen Sie ihn oder fordern Sie einen neuen an.
+host-settings-limited = Warten Sie mindestens eine Minute, bevor Sie einen neuen Code anfordern. Sie können bis zu fünf Codes pro Stunde anfordern.
+host-settings-stale = Ihre Mobilnummer hat sich geändert. Prüfen Sie Ihre Einstellungen und versuchen Sie es erneut.
+host-settings-failed = Der Code konnte nicht gesendet werden. Versuchen Sie es später erneut.
+host-settings-text = Ihr calrs-Code ist { $code }. 10 Minuten gültig. Nicht weitergeben.
 
 # Profile and settings (templates/settings.html)
 
@@ -213,6 +228,7 @@ source-form-help-zimbra = <strong>Zimbra</strong> — Verwenden Sie den DAV-Endp
 source-form-help-sogo = <strong>SOGo</strong> — Verwenden Sie den DAV-Endpunkt von SOGo.<br> Üblicherweise: <code>https://mail.example.com/SOGo/dav/</code>
 source-form-help-radicale = <strong>Radicale</strong> — Verwenden Sie die Wurzel-URL des Servers.<br> Üblicherweise: <code>https://cal.example.com/</code>
 source-form-help-baikal = <strong>Baikal</strong>: Verwenden Sie den DAV-Endpunkt Ihres Baikal-Servers.<br> Üblicherweise: <code>https://cal.example.com/dav.php/</code>
+source-form-help-kerio = <strong>Kerio Connect</strong>: Verwenden Sie den CalDAV-Endpunkt Ihres Kerio-Connect-Servers.<br> Üblicherweise: <code>https://mail.example.com/caldav/</code><br> Kerio listet alle Kalender auf, die Sie abonniert haben. Wählen Sie nach dem Hinzufügen der Quelle über die Schaltfläche <em>Kalender</em> aus, welche synchronisiert werden.
 source-form-help-exchange = <strong>Microsoft Exchange (EWS)</strong>. Verwenden Sie den SOAP-Endpunkt:<br> <code>https://mail.example.com/EWS/Exchange.asmx</code><br> Der Benutzername ist die Postfachadresse; das Passwort muss HTTP Basic über TLS zulassen (bei deaktiviertem Basic im Tenant an einem Dienstpostfach aktivieren).<br> Wählen Sie außerdem oben im Backend-Menü <strong>Microsoft Exchange (EWS)</strong>.
 source-form-help-other = Geben Sie die <strong>DAV-Wurzel-URL</strong> Ihres CalDAV-Servers an — nicht die eines einzelnen Kalenders oder einen öffentlichen Link.<br> calrs findet Ihre Kalender automatisch per PROPFIND (RFC 4791).
 
@@ -326,12 +342,15 @@ guests-too-many =
        *[other] Sie können höchstens { $max } zusätzliche Gäste hinzufügen.
     }
 
+# Host SMS alerts. The dashboard link is appended when available.
+sms-host-reminder = Eine Buchungsanfrage wartet auf Ihre Entscheidung.
+
 # Pending requests: slot hold, expiry and approval re-check (#234)
 
 sms-expired = Anfrage abgelaufen: { $event }, { $date } um { $time } ({ $tz }). Keine Antwort erhalten, bitte wählen Sie einen anderen Termin.
 email-pending-expired-headline = Ihre Buchungsanfrage ist abgelaufen: Der Gastgeber hat nicht rechtzeitig geantwortet. Bitte wählen Sie einen anderen Termin.
 etf-pending-blocks-slot-help = Solange eine Anfrage auf Ihre Antwort wartet, kann niemand sonst diese Zeit buchen, weder bei dieser noch bei Ihren anderen Terminarten.
-etf-pending-expiry-help = Eine Anfrage, die Sie bis dahin nicht beantwortet haben, wird automatisch abgelehnt und der Gast wird gebeten, einen anderen Termin zu wählen. Sie endet früher, wenn der Termin zu nah ist, als dass jemand anderes ihn noch buchen könnte. Zur Halbzeit bekommen Sie eine Erinnerung.
+etf-pending-expiry-help = Unbeantwortete Anfragen laufen zu Beginn des Termins ab. Sie können eine kürzere Frist festlegen. Diese kann sich weiter verkürzen, wenn der Termin früher nicht mehr buchbar ist. In beiden Fällen können Sie bis zu zwei Erinnerungen im Abstand von mindestens zwei Stunden erhalten. Bei Ablauf wird der Gast gebeten, einen anderen Termin zu wählen.
 
 # Host, watcher and remaining guest emails (src/email.rs, #209)
 
@@ -388,6 +407,7 @@ embed-preview-element-hint = Demo-Auslöser — fügen Sie auf Ihrer Website die
 embed-preview-text-link = oder klicken Sie auf diesen Textlink
 embed-snippet-attr-comment = Fügen Sie diese Attribute einem beliebigen klickbaren Element Ihrer Seite hinzu:
 admin-logo-refused = Das Logo wurde nicht gespeichert. Laden Sie ein PNG-, JPEG-, GIF- oder WebP-Bild mit höchstens 2 MB hoch.
+admin-favicon-saved = Ihr Favicon wurde gespeichert.
 admin-favicon-refused = Das Favicon wurde nicht gespeichert. Laden Sie ein PNG-, JPEG-, GIF- oder WebP-Bild mit höchstens 512 KB hoch.
 admin-smtp-from-invalid = Geben Sie eine gültige Absender-E-Mail-Adresse ein.
 admin-sms-switch-needs-secret = Beim Wechsel des SMS-Gateways müssen Sie die Zugangsdaten dieses Gateways eingeben.
@@ -473,6 +493,7 @@ troubleshoot-microsoft-not-ready = Ihr Microsoft-Kalender ist noch nicht zum ers
 # OAuth connection consent (templates/auth/consent.html)
 
 oauth-intro = Dieser Anwendung Zugriff auf calrs als { $email } erlauben? Der Name wird vom Entwickler angegeben. Prüfen Sie die Rückrufadresse, bevor Sie zustimmen.
+oauth-profile-read = Ihre Konto-ID, Ihre E-Mail-Adresse, den Bestätigungsstatus der Adresse und Ihre Zeitzone lesen
 oauth-events = Terminarten lesen, auf die Sie Zugriff haben
 oauth-blocks = Ihre belegten Kalenderzeiten lesen
 oauth-invites = Einladungslinks mit Ihren Berechtigungen erstellen

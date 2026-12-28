@@ -156,10 +156,32 @@ pub async fn stored_booking_language(pool: &SqlitePool, booking_id: &str) -> Opt
         .and_then(supported_language)
 }
 
+/// The event type's current, explicitly shared description (#474). Read it
+/// when building the invitation, including retries, moves and downloads.
+/// A missing setting or a failed lookup must never opt a host in.
+pub(crate) async fn invitation_description(pool: &SqlitePool, booking_uid: &str) -> Option<String> {
+    match sqlx::query_scalar(
+        "SELECT et.description FROM bookings b JOIN event_types et ON et.id = b.event_type_id
+         WHERE b.uid = ? AND et.include_description_in_calendar = 1 AND et.description IS NOT NULL",
+    )
+    .bind(booking_uid)
+    .fetch_optional(pool)
+    .await
+    {
+        Ok(description) => description,
+        Err(e) => {
+            tracing::warn!(error = %e, "could not load the invitation description");
+            None
+        }
+    }
+}
+
 #[derive(Clone, Default)]
 pub struct BookingDetails {
     /// Exact UTC endpoints for new bookings; legacy records use wall-clock fields.
     pub utc_times: Option<(String, String)>,
+    /// Event type Markdown for everyone invited, independent of guest input.
+    pub invitation_description: Option<String>,
     pub event_title: String,
     pub date: String,
     pub start_time: String,
@@ -207,10 +229,10 @@ pub struct BookingDetails {
     /// `guest_footer`. Host emails never carry it.
     pub guest_footer: Option<String>,
     /// The guest's answers to the booking questions (#210), in form order.
-    /// Shown in the host emails, the guest's confirmation and pending
-    /// emails, and (`in_calendar` only) the host's calendar copy; never in
-    /// a subject, an attendee copy, the emailed .ics or an SMS. Read them
-    /// with `booking_guest_input` when rebuilding from the row.
+    /// Shown in the host emails, the guest's confirmation email and
+    /// (`in_calendar` only) the host's calendar copy. Never in a pending
+    /// receipt, subject, attendee copy, emailed .ics or SMS. Read them with
+    /// `booking_guest_input` when rebuilding from the row.
     pub answers: Vec<BookingAnswer>,
 }
 
@@ -313,6 +335,8 @@ pub struct RescheduleDetails {
     pub old_utc_times: Option<(String, String)>,
     /// Exact UTC endpoints for new bookings; legacy records use wall-clock fields.
     pub utc_times: Option<(String, String)>,
+    /// Event type Markdown for everyone invited, independent of guest input.
+    pub invitation_description: Option<String>,
     pub event_title: String,
     pub old_date: String,
     pub old_start_time: String,

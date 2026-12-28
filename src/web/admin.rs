@@ -1218,6 +1218,7 @@ pub(super) async fn admin_dashboard(
             logo_bg_light => logo_bg_light,
             logo_bg_dark => logo_bg_dark,
             has_favicon => state.data_dir.join(FAVICON_FILE).exists(),
+            favicon_saved => query.get("favicon_saved").is_some_and(|v| v == "1"),
             company_link => get_company_link(&state.pool).await.unwrap_or_default(),
             current_theme => get_theme_name(&state.pool).await,
             custom_colors => {
@@ -3339,7 +3340,7 @@ pub(super) async fn admin_upload_favicon(
             return admin_upload_refused("favicon-save");
         }
         tracing::info!(admin = %admin.user.email, "admin: favicon uploaded");
-        return Redirect::to("/dashboard/admin").into_response();
+        return Redirect::to("/dashboard/admin?favicon_saved=1#favicon").into_response();
     }
     admin_upload_refused("favicon")
 }

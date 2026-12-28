@@ -251,6 +251,7 @@ pub(super) struct EventTypeForm {
     pub(super) title: String,
     pub(super) slug: String,
     pub(super) description: Option<String>,
+    include_description_in_calendar: Option<String>,
     #[serde(default)]
     pub(super) duration_min: String,
     #[serde(default)]
@@ -352,7 +353,7 @@ pub(super) struct EventTypeForm {
 
 /// Longest event type title accepted, the same limit as team names.
 const MAX_EVENT_TYPE_TITLE: usize = 255;
-/// Longest meeting accepted: a day. The form's own control stops at 8 hours.
+/// Longest meeting accepted by the form and the server: a day.
 const MAX_EVENT_TYPE_DURATION: i32 = 24 * 60;
 
 /// Server-side checks on an event type form (personal or team, create or
@@ -391,9 +392,18 @@ pub(super) fn validate_event_type_form(form: &EventTypeForm) -> Result<String, &
         Ok(Some(d)) if (1..=MAX_EVENT_TYPE_DURATION).contains(&d) => {}
         _ => return Err("form-error-event-type-duration"),
     }
+    match (
+        optional_number(&form.buffer_before),
+        optional_number(&form.buffer_after),
+    ) {
+        (Ok(before), Ok(after))
+            if crate::booking_window::valid_buffers(
+                before.unwrap_or_default(),
+                after.unwrap_or_default(),
+            ) => {}
+        _ => return Err("form-error-event-type-number"),
+    }
     for field in [
-        &form.buffer_before,
-        &form.buffer_after,
         &form.min_notice_min,
         &form.reminder_minutes,
         &form.max_additional_guests,
@@ -779,6 +789,7 @@ pub(super) async fn new_event_type_form(
             form_title => "",
             form_slug => "",
             form_description => "",
+            form_include_description_in_calendar => false,
             form_duration => 30,
             form_slot_interval => 0,
             form_buffer_before => 0,
@@ -1026,14 +1037,15 @@ pub(super) async fn create_event_type(
     let written = async {
         let mut tx = state.pool.begin().await?;
         sqlx::query(
-            "INSERT INTO event_types (id, account_id, slug, title, description, duration_min, slot_interval_min, buffer_before, buffer_after, min_notice_min, requires_confirmation, location_type, location_value, team_id, created_by_user_id, reminder_minutes, visibility, max_additional_guests, scheduling_mode, default_calendar_view, first_slot_only, timezone, cancel_notice_min, reschedule_notice_min, meeting_pattern_override, sms_phone_mode, guest_email_footer, booking_horizon_days, bookable_from, bookable_until, week_start)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO event_types (id, account_id, slug, title, description, include_description_in_calendar, duration_min, slot_interval_min, buffer_before, buffer_after, min_notice_min, requires_confirmation, location_type, location_value, team_id, created_by_user_id, reminder_minutes, visibility, max_additional_guests, scheduling_mode, default_calendar_view, first_slot_only, timezone, cancel_notice_min, reschedule_notice_min, meeting_pattern_override, sms_phone_mode, guest_email_footer, booking_horizon_days, bookable_from, bookable_until, week_start)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(&et_id)
         .bind(&account_id)
         .bind(&slug)
         .bind(form.title.trim())
         .bind(form.description.as_deref().filter(|s| !s.trim().is_empty()))
+        .bind(form.include_description_in_calendar.as_deref() == Some("on"))
         .bind(parse_int_field(&form.duration_min, 30))
         .bind(parse_optional_positive_int(&form.slot_interval_min))
         .bind(parse_int_field(&form.buffer_before, 0))
@@ -1232,12 +1244,16 @@ pub(super) async fn edit_event_type_form(
             .await
             .unwrap_or_else(|_| "month".to_string());
 
-    let first_slot_only: i32 =
-        sqlx::query_scalar("SELECT first_slot_only FROM event_types WHERE id = ?")
-            .bind(&et_id)
-            .fetch_one(&state.pool)
-            .await
-            .unwrap_or(0);
+    let (first_slot_only, include_description_in_calendar): (i32, bool) = match sqlx::query_as(
+        "SELECT first_slot_only, include_description_in_calendar FROM event_types WHERE id = ?",
+    )
+    .bind(&et_id)
+    .fetch_one(&state.pool)
+    .await
+    {
+        Ok(flags) => flags,
+        Err(e) => return internal_error_html("load event type options", &e),
+    };
 
     // With no timezone of its own the event type follows its owner's, so
     // show that one: posted back unchanged, the save keeps the column NULL.
@@ -1429,6 +1445,7 @@ pub(super) async fn edit_event_type_form(
             form_title => et_title,
             form_slug => et_slug,
             form_description => et_desc.unwrap_or_default(),
+            form_include_description_in_calendar => include_description_in_calendar,
             form_duration => duration,
             form_slot_interval => slot_interval.unwrap_or(0),
             form_buffer_before => buf_before,
@@ -1707,11 +1724,12 @@ pub(super) async fn update_event_type(
     let written = async {
         let mut tx = state.pool.begin().await?;
         sqlx::query(
-            "UPDATE event_types SET slug = ?, title = ?, description = ?, duration_min = ?, slot_interval_min = ?, buffer_before = ?, buffer_after = ?, min_notice_min = ?, requires_confirmation = ?, location_type = ?, location_value = ?, reminder_minutes = ?, visibility = ?, max_additional_guests = ?, scheduling_mode = ?, default_calendar_view = ?, first_slot_only = ?, timezone = ?, cancel_notice_min = ?, reschedule_notice_min = ?, meeting_pattern_override = ?, sms_phone_mode = ?, guest_email_footer = CASE WHEN ? THEN ? ELSE guest_email_footer END, booking_horizon_days = ?, bookable_from = ?, bookable_until = ?, week_start = CASE WHEN ? THEN ? ELSE week_start END WHERE id = ?",
+            "UPDATE event_types SET slug = ?, title = ?, description = ?, include_description_in_calendar = ?, duration_min = ?, slot_interval_min = ?, buffer_before = ?, buffer_after = ?, min_notice_min = ?, requires_confirmation = ?, location_type = ?, location_value = ?, reminder_minutes = ?, visibility = ?, max_additional_guests = ?, scheduling_mode = ?, default_calendar_view = ?, first_slot_only = ?, timezone = ?, cancel_notice_min = ?, reschedule_notice_min = ?, meeting_pattern_override = ?, sms_phone_mode = ?, guest_email_footer = CASE WHEN ? THEN ? ELSE guest_email_footer END, booking_horizon_days = ?, bookable_from = ?, bookable_until = ?, week_start = CASE WHEN ? THEN ? ELSE week_start END WHERE id = ?",
         )
         .bind(&new_slug)
         .bind(form.title.trim())
         .bind(form.description.as_deref().filter(|s| !s.trim().is_empty()))
+        .bind(form.include_description_in_calendar.as_deref() == Some("on"))
         .bind(parse_int_field(&form.duration_min, 30))
         .bind(parse_optional_positive_int(&form.slot_interval_min))
         .bind(parse_int_field(&form.buffer_before, 0))
@@ -1742,6 +1760,7 @@ pub(super) async fn update_event_type(
         .bind(&et_id)
         .execute(&mut *tx)
         .await?;
+        refresh_legacy_deadlines(&mut tx, Some(&et_id), None).await?;
         questions::save_in(
             &mut tx,
             &et_id,
@@ -2607,10 +2626,11 @@ async fn render_event_type_form_error(
             form_title => form.title.as_str(),
             form_slug => form.slug.as_str(),
             form_description => form.description.as_deref().unwrap_or(""),
+            form_include_description_in_calendar => form.include_description_in_calendar.as_deref() == Some("on"),
             form_duration => parse_int_field(&form.duration_min, 30),
             form_slot_interval => parse_optional_positive_int(&form.slot_interval_min).unwrap_or(0),
-            form_buffer_before => parse_int_field(&form.buffer_before, 0),
-            form_buffer_after => parse_int_field(&form.buffer_after, 0),
+            form_buffer_before => form.buffer_before.as_str(),
+            form_buffer_after => form.buffer_after.as_str(),
             form_min_notice => parse_int_field(&form.min_notice_min, 60),
             form_requires_confirmation => form.requires_confirmation.as_deref() == Some("on"),
             form_sms_phone_mode => crate::sms::phone_mode::parse(form.sms_phone_mode.as_deref().unwrap_or("")),
@@ -2929,6 +2949,7 @@ pub(super) async fn new_group_event_type_form(
             form_title => "",
             form_slug => "",
             form_description => "",
+            form_include_description_in_calendar => false,
             form_duration => 30,
             form_slot_interval => 0,
             form_buffer_before => 0,
@@ -3149,14 +3170,15 @@ pub(super) async fn create_group_event_type(
     let written = async {
         let mut tx = state.pool.begin().await?;
         sqlx::query(
-            "INSERT INTO event_types (id, account_id, slug, title, description, duration_min, slot_interval_min, buffer_before, buffer_after, min_notice_min, requires_confirmation, location_type, location_value, team_id, created_by_user_id, reminder_minutes, visibility, max_additional_guests, scheduling_mode, default_calendar_view, first_slot_only, timezone, cancel_notice_min, reschedule_notice_min, meeting_pattern_override, sms_phone_mode, guest_email_footer, booking_horizon_days, bookable_from, bookable_until, week_start)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO event_types (id, account_id, slug, title, description, include_description_in_calendar, duration_min, slot_interval_min, buffer_before, buffer_after, min_notice_min, requires_confirmation, location_type, location_value, team_id, created_by_user_id, reminder_minutes, visibility, max_additional_guests, scheduling_mode, default_calendar_view, first_slot_only, timezone, cancel_notice_min, reschedule_notice_min, meeting_pattern_override, sms_phone_mode, guest_email_footer, booking_horizon_days, bookable_from, bookable_until, week_start)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(&et_id)
         .bind(&account_id)
         .bind(&slug)
         .bind(form.title.trim())
         .bind(form.description.as_deref().filter(|s| !s.trim().is_empty()))
+        .bind(form.include_description_in_calendar.as_deref() == Some("on"))
         .bind(parse_int_field(&form.duration_min, 30))
         .bind(parse_optional_positive_int(&form.slot_interval_min))
         .bind(parse_int_field(&form.buffer_before, 0))
@@ -3365,12 +3387,16 @@ pub(super) async fn edit_group_event_type_form(
             .await
             .unwrap_or_else(|_| "month".to_string());
 
-    let first_slot_only: i32 =
-        sqlx::query_scalar("SELECT first_slot_only FROM event_types WHERE id = ?")
-            .bind(&et_id)
-            .fetch_one(&state.pool)
-            .await
-            .unwrap_or(0);
+    let (first_slot_only, include_description_in_calendar): (i32, bool) = match sqlx::query_as(
+        "SELECT first_slot_only, include_description_in_calendar FROM event_types WHERE id = ?",
+    )
+    .bind(&et_id)
+    .fetch_one(&state.pool)
+    .await
+    {
+        Ok(flags) => flags,
+        Err(e) => return internal_error_html("load event type options", &e),
+    };
 
     // With no timezone of its own the event type follows its owner's, so
     // show that one: posted back unchanged, the save keeps the column NULL.
@@ -3548,6 +3574,7 @@ pub(super) async fn edit_group_event_type_form(
             form_title => et_title,
             form_slug => et_slug,
             form_description => et_desc.unwrap_or_default(),
+            form_include_description_in_calendar => include_description_in_calendar,
             form_duration => duration,
             form_slot_interval => slot_interval.unwrap_or(0),
             form_buffer_before => buf_before,
@@ -3851,11 +3878,12 @@ pub(super) async fn update_group_event_type(
     let written = async {
         let mut tx = state.pool.begin().await?;
         sqlx::query(
-            "UPDATE event_types SET slug = ?, title = ?, description = ?, duration_min = ?, slot_interval_min = ?, buffer_before = ?, buffer_after = ?, min_notice_min = ?, requires_confirmation = ?, location_type = ?, location_value = ?, reminder_minutes = ?, visibility = ?, max_additional_guests = ?, scheduling_mode = ?, default_calendar_view = ?, first_slot_only = ?, timezone = ?, cancel_notice_min = ?, reschedule_notice_min = ?, meeting_pattern_override = ?, sms_phone_mode = ?, guest_email_footer = CASE WHEN ? THEN ? ELSE guest_email_footer END, booking_horizon_days = ?, bookable_from = ?, bookable_until = ?, week_start = CASE WHEN ? THEN ? ELSE week_start END WHERE id = ?",
+            "UPDATE event_types SET slug = ?, title = ?, description = ?, include_description_in_calendar = ?, duration_min = ?, slot_interval_min = ?, buffer_before = ?, buffer_after = ?, min_notice_min = ?, requires_confirmation = ?, location_type = ?, location_value = ?, reminder_minutes = ?, visibility = ?, max_additional_guests = ?, scheduling_mode = ?, default_calendar_view = ?, first_slot_only = ?, timezone = ?, cancel_notice_min = ?, reschedule_notice_min = ?, meeting_pattern_override = ?, sms_phone_mode = ?, guest_email_footer = CASE WHEN ? THEN ? ELSE guest_email_footer END, booking_horizon_days = ?, bookable_from = ?, bookable_until = ?, week_start = CASE WHEN ? THEN ? ELSE week_start END WHERE id = ?",
         )
         .bind(&new_slug)
         .bind(form.title.trim())
         .bind(form.description.as_deref().filter(|s| !s.trim().is_empty()))
+        .bind(form.include_description_in_calendar.as_deref() == Some("on"))
         .bind(parse_int_field(&form.duration_min, 30))
         .bind(parse_optional_positive_int(&form.slot_interval_min))
         .bind(parse_int_field(&form.buffer_before, 0))
@@ -3885,6 +3913,7 @@ pub(super) async fn update_group_event_type(
         .bind(&et_id)
         .execute(&mut *tx)
         .await?;
+        refresh_legacy_deadlines(&mut tx, Some(&et_id), None).await?;
         questions::save_in(
             &mut tx,
             &et_id,

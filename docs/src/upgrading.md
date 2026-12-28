@@ -1,14 +1,39 @@
 # Upgrading to v2
 
-This page is for installations coming from 1.x, or from a 2.0 beta or release candidate. Use the [release list](https://github.com/olivierlambert/calrs/releases) to select a build and read its release notes.
+## From 2.0.x to 2.1.0
+
+Stop calrs and [back up the entire data directory and key](#back-up-and-test-the-upgrade).
+Use the matching binary and templates from the same tag, or replace the
+container image. Six migrations run automatically on startup from 2.0.4.
+No configuration change is required.
+
+- Existing calendar selections stay in place. Newly discovered calendars
+  start unchecked unless the source has automatic sync enabled. Admin-managed
+  Exchange continues syncing new folders. Review **Calendar sources** if
+  you add calendars regularly.
+- [Decision reminders](./booking-flow.md#request-expiry) are on by email
+  by default for open requests, including those without a timeout. The
+  worker may send a due reminder after startup. A previous halfway reminder
+  counts toward the limit of two. Older rescheduled requests may show
+  the original booking date.
+- [Host SMS](./sms.md#host-notifications) and sharing event descriptions
+  in calendar invitations start off. Host verification codes and alerts
+  use the instance SMS budget. Existing invitations are unchanged.
+- MCP clients keep their existing permissions. Authorize the new
+  [read scopes](./mcp.md#oauth-behavior) explicitly for account identity,
+  bookings or available slots.
+
+**From 2.0.0–2.0.3**, the 2.0.4 migration also runs. Pending requests whose meetings have already started are archived as expired without sending email, SMS or webhooks. For past reschedule requests, this leaves any existing invitation in the recipients’ calendars. Future requests keep any earlier deadline and otherwise expire at the meeting start. Existing declines stay unchanged. See [request expiry](./booking-flow.md#request-expiry).
+
+**From 1.x or a 2.0 prerelease**, review the changes below before upgrading. Choose a build from the [release list](https://github.com/olivierlambert/calrs/releases) and read its release notes.
 
 ## Choose a container channel
 
 | Tag | Tracks |
 |---|---|
 | `latest` | Stable release tags only. Since 2.0.0 it is on the v2 line, so a 1.x installation that follows `latest` upgrades to v2 at its next pull |
-| `2.0` | The patch releases of 2.0 |
-| Exact version, such as `2.0.0` | That release; recommended when you need a repeatable deployment |
+| `2.1` or `2.0` | The patch releases of the selected minor version |
+| Exact version, such as `2.1.0` | That release; recommended when you need a repeatable deployment |
 | `next` | Prerelease tags only (betas and release candidates). It stays on the last release candidate until the next prerelease, so an instance that followed `next` during the 2.0 candidates should move to `latest` or an exact tag |
 | `main` | Builds from the main branch, which can contain unreleased changes |
 

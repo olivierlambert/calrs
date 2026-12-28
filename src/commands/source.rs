@@ -90,6 +90,14 @@ pub enum SourceCommands {
         /// href or display name; repeatable)
         #[arg(long)]
         disable: Vec<String>,
+        /// CalDAV only: read the calendar list from the server again,
+        /// without fetching any event
+        #[arg(long)]
+        discover: bool,
+        /// Whether calendars the source lists later start synced (true) or
+        /// not (false, the default)
+        #[arg(long, value_name = "BOOL")]
+        sync_new: Option<bool>,
     },
 }
 
@@ -172,6 +180,72 @@ async fn resolve_source_id(pool: &SqlitePool, prefix: &str) -> Result<String> {
         .fetch_all(pool)
         .await?;
     pick_id_by_prefix(prefix, ids, "source")
+}
+
+/// Return whether the connection moved to another account. The old
+/// selection and automatic sync setting must never apply to new credentials
+/// for another mailbox, even when both servers use the same calendar hrefs.
+pub(crate) async fn save_source_edit(
+    pool: &SqlitePool,
+    source_id: &str,
+    name: &str,
+    url: &str,
+    username: &str,
+    password_enc: Option<&str>,
+) -> Result<bool> {
+    // Match the sync lock order. A fetch using the old credentials must
+    // finish before we discard the calendars belonging to that mailbox.
+    let _sync = super::sync::source_lock(source_id).await.lock_owned().await;
+    let _mailbox = crate::ews::global::mailbox_lock(source_id)
+        .lock_owned()
+        .await;
+    let mut tx = pool.begin().await?;
+    let (provider, old_url, old_user): (String, String, String) =
+        sqlx::query_as("SELECT provider_type, url, username FROM caldav_sources WHERE id = ?")
+            .bind(source_id)
+            .fetch_one(&mut *tx)
+            .await?;
+    let changed_mailbox = if provider == factory::kinds::EWS {
+        !old_user.trim().eq_ignore_ascii_case(username.trim())
+            || crate::resources::url_origin(&old_url) != crate::resources::url_origin(url)
+    } else {
+        old_user.trim() != username.trim()
+            || old_url.trim().trim_end_matches('/') != url.trim().trim_end_matches('/')
+    };
+    let saved = sqlx::query(
+        "UPDATE caldav_sources SET name = ?, url = ?, username = ?, password_enc = COALESCE(?, password_enc) WHERE id = ?",
+    )
+    .bind(name)
+    .bind(url)
+    .bind(username)
+    .bind(password_enc)
+    .bind(source_id)
+    .execute(&mut *tx)
+    .await?;
+    anyhow::ensure!(saved.rows_affected() == 1, "source edit was not saved");
+    if changed_mailbox {
+        crate::ews::global::clear_mailbox(&mut tx, source_id).await?;
+        let reset = sqlx::query("UPDATE caldav_sources SET sync_new_calendars = 0 WHERE id = ?")
+            .bind(source_id)
+            .execute(&mut *tx)
+            .await?;
+        anyhow::ensure!(
+            reset.rows_affected() == 1,
+            "new calendar setting was not reset"
+        );
+    }
+    tx.commit().await?;
+    Ok(changed_mailbox)
+}
+
+fn print_calendar_setup(source_id: &str, provider: &str) {
+    let prefix = &source_id[..8.min(source_id.len())];
+    if provider == factory::kinds::CALDAV {
+        println!("List calendars with `calrs source calendars {prefix} --discover`.");
+    } else {
+        println!("Run `calrs sync` to discover folders, then `calrs source calendars {prefix}` to list them.");
+    }
+    println!("Enable each calendar with `calrs source calendars {prefix} --enable <calendar>`, then run `calrs sync` to fetch events.");
 }
 
 pub async fn run(pool: &SqlitePool, key: &[u8; 32], cmd: SourceCommands) -> Result<()> {
@@ -305,6 +379,8 @@ pub async fn run(pool: &SqlitePool, key: &[u8; 32], cmd: SourceCommands) -> Resu
                 factory::label(&provider),
                 &id[..8]
             );
+
+            print_calendar_setup(&id, &provider);
         }
         SourceCommands::List => {
             let sources: Vec<(String, String, String, String, Option<String>, String)> =
@@ -376,59 +452,29 @@ pub async fn run(pool: &SqlitePool, key: &[u8; 32], cmd: SourceCommands) -> Resu
             }
 
             let url_or_username_changed = url.is_some() || username.is_some();
-            let previous_url = current_url.clone();
-            let previous_username = current_username.clone();
             let new_name = name.unwrap_or(current_name);
             let new_url = url.unwrap_or(current_url);
             let new_username = username.unwrap_or(current_username);
 
-            if password || password_stdin {
+            let new_enc = if password || password_stdin {
                 let new_pw = read_secret("New password", password_stdin)?;
                 if new_pw.is_empty() {
                     bail!("Password is required when --password or --password-stdin is set");
                 }
-                let new_enc = crate::crypto::encrypt_password(key, &new_pw)?;
-                sqlx::query(
-                    "UPDATE caldav_sources SET name = ?, url = ?, username = ?, password_enc = ? WHERE id = ?",
-                )
-                .bind(&new_name)
-                .bind(&new_url)
-                .bind(&new_username)
-                .bind(&new_enc)
-                .bind(&full_id)
-                .execute(pool)
-                .await?;
+                Some(crate::crypto::encrypt_password(key, &new_pw)?)
             } else {
-                sqlx::query(
-                    "UPDATE caldav_sources SET name = ?, url = ?, username = ? WHERE id = ?",
-                )
-                .bind(&new_name)
-                .bind(&new_url)
-                .bind(&new_username)
-                .bind(&full_id)
-                .execute(pool)
-                .await?;
-            }
-
+                None
+            };
+            save_source_edit(
+                pool,
+                &full_id,
+                &new_name,
+                &new_url,
+                &new_username,
+                new_enc.as_deref(),
+            )
+            .await?;
             println!("{} Source updated: {}", "✓".green(), new_name);
-
-            // An EWS source pointed at another account or server reads
-            // another mailbox, whose folder ids are not the old one's: what
-            // it cached goes now rather than at the next sync.
-            let provider_type: String =
-                sqlx::query_scalar("SELECT provider_type FROM caldav_sources WHERE id = ?")
-                    .bind(&full_id)
-                    .fetch_one(pool)
-                    .await?;
-            if provider_type == factory::kinds::EWS
-                && (!previous_username
-                    .trim()
-                    .eq_ignore_ascii_case(new_username.trim())
-                    || crate::resources::url_origin(&previous_url)
-                        != crate::resources::url_origin(&new_url))
-            {
-                crate::ews::global::forget_mailbox(pool, &full_id).await?;
-            }
 
             if url_or_username_changed {
                 println!(
@@ -442,20 +488,69 @@ pub async fn run(pool: &SqlitePool, key: &[u8; 32], cmd: SourceCommands) -> Resu
             id,
             enable,
             disable,
+            discover,
+            sync_new,
         } => {
             let source_id = resolve_source_id(pool, &id).await?;
-            let (source_name,): (String,) =
-                sqlx::query_as("SELECT name FROM caldav_sources WHERE id = ?")
-                    .bind(&source_id)
-                    .fetch_one(pool)
-                    .await?;
+            #[allow(clippy::type_complexity)]
+            let (
+                source_name,
+                url,
+                username,
+                password_enc,
+                auth_type,
+                access_token_enc,
+                token_expires_at,
+                provider_type,
+            ): (
+                String,
+                String,
+                String,
+                Option<String>,
+                String,
+                Option<String>,
+                Option<String>,
+                String,
+            ) = sqlx::query_as(
+                "SELECT name, url, username, password_enc, auth_type, access_token_enc, \
+                     token_expires_at, provider_type FROM caldav_sources WHERE id = ?",
+            )
+            .bind(&source_id)
+            .fetch_one(pool)
+            .await?;
+
+            if discover {
+                if provider_type != factory::kinds::CALDAV {
+                    bail!("--discover works with CalDAV sources only; run `calrs sync` instead");
+                }
+                let client = crate::oauth2_caldav::build_client_for_source(
+                    pool,
+                    key,
+                    &source_id,
+                    &url,
+                    &auth_type,
+                    &username,
+                    password_enc.as_deref(),
+                    access_token_enc.as_deref(),
+                    token_expires_at.as_deref(),
+                )
+                .await?;
+                crate::commands::sync::discover_caldav_calendars(pool, &client, &source_id).await?;
+            }
 
             let calendars = list_source_calendars(pool, &source_id).await?;
             if calendars.is_empty() {
-                println!(
-                    "No calendars discovered for '{}' yet. Run `calrs sync` first.",
-                    source_name
-                );
+                if !enable.is_empty() || !disable.is_empty() {
+                    bail!(
+                        "'{}' has no calendars yet, so none can be enabled or disabled",
+                        source_name
+                    );
+                }
+                if sync_new.is_some() {
+                    super::sync::save_calendar_selection(pool, &source_id, &[], sync_new).await?;
+                }
+                println!("No calendars discovered for '{source_name}' yet.");
+                print_calendar_setup(&source_id, &provider_type);
                 return Ok(());
             }
 
@@ -467,19 +562,14 @@ pub async fn run(pool: &SqlitePool, key: &[u8; 32], cmd: SourceCommands) -> Resu
             for wanted in &disable {
                 changes.push((find_calendar(&calendars, wanted)?.to_string(), false));
             }
-            for (calendar_id, enabled) in &changes {
-                crate::commands::sync::set_calendar_sync_enabled(
-                    pool,
-                    &source_id,
-                    calendar_id,
-                    *enabled,
-                )
-                .await?;
-            }
-
-            let calendars = if changes.is_empty() {
+            let calendars = if changes.is_empty() && sync_new.is_none() {
                 calendars
             } else {
+                if !super::sync::save_calendar_selection(pool, &source_id, &changes, sync_new)
+                    .await?
+                {
+                    bail!("Calendar selection changed while saving. Please try again.");
+                }
                 list_source_calendars(pool, &source_id).await?
             };
             let rows: Vec<CalendarRow> = calendars
@@ -493,6 +583,20 @@ pub async fn run(pool: &SqlitePool, key: &[u8; 32], cmd: SourceCommands) -> Resu
                 })
                 .collect();
             println!("{}", Table::new(rows));
+            let syncs_new: bool = sqlx::query_scalar(
+                "SELECT sync_new_calendars = 1 OR managed = 1 FROM caldav_sources WHERE id = ?",
+            )
+            .bind(&source_id)
+            .fetch_one(pool)
+            .await?;
+            println!(
+                "  Calendars found later: {}",
+                if syncs_new {
+                    "synced"
+                } else {
+                    "not synced (turn on with --sync-new true)"
+                }
+            );
             if changes.iter().any(|(_, enabled)| *enabled) {
                 println!(
                     "{}",
@@ -737,7 +841,7 @@ pub async fn run(pool: &SqlitePool, key: &[u8; 32], cmd: SourceCommands) -> Resu
                 &id[..8],
                 username
             );
-            println!("Run `calrs sync` to fetch your calendars.");
+            print_calendar_setup(&id, factory::kinds::CALDAV);
         }
     }
 
@@ -774,6 +878,8 @@ mod tests {
                 id: "ab".to_string(),
                 enable: vec![],
                 disable: vec![],
+                discover: false,
+                sync_new: None,
             },
         )
         .await
@@ -828,5 +934,50 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(left, ["ab34-two"]);
+    }
+
+    /// `--sync-new` with a calendar name that does not resolve fails and
+    /// leaves the source's setting as it was.
+    #[tokio::test]
+    async fn a_typo_in_a_calendar_name_keeps_the_sync_new_setting() {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(SqliteConnectOptions::from_str("sqlite::memory:").unwrap())
+            .await
+            .unwrap();
+        crate::db::migrate(&pool).await.unwrap();
+        sqlx::query("INSERT INTO accounts (id, name, email, timezone) VALUES ('acc', 'A', 'a@example.com', 'UTC')")
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO caldav_sources (id, account_id, name, url, username) VALUES ('src-1', 'acc', 'Kerio', 'https://dav.example.com/', 'u')")
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO calendars (id, source_id, href, display_name, sync_enabled) VALUES ('cal-1', 'src-1', '/cals/mine/', 'Mine', 0)")
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        assert!(run(
+            &pool,
+            &[0u8; 32],
+            SourceCommands::Calendars {
+                id: "src-1".to_string(),
+                enable: vec!["DoesNotExist".to_string()],
+                disable: vec![],
+                discover: false,
+                sync_new: Some(true),
+            },
+        )
+        .await
+        .is_err());
+
+        let sync_new: bool =
+            sqlx::query_scalar("SELECT sync_new_calendars FROM caldav_sources WHERE id = 'src-1'")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert!(!sync_new, "the failed command must not store --sync-new");
     }
 }

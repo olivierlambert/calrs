@@ -2,7 +2,7 @@ use super::*;
 use axum::http::{Request, StatusCode};
 use serde_json::{json, Value};
 
-fn rpc(token: &str, value: Value) -> Request<Body> {
+pub(super) fn rpc(token: &str, value: Value) -> Request<Body> {
     Request::builder()
         .method("POST")
         .uri("/mcp")
@@ -14,7 +14,7 @@ fn rpc(token: &str, value: Value) -> Request<Body> {
         .unwrap()
 }
 
-async fn call(app: &Router, token: &str, name: &str, args: Value) -> Value {
+pub(super) async fn call(app: &Router, token: &str, name: &str, args: Value) -> Value {
     let response = app.clone().oneshot(rpc(token, json!({"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":name,"arguments":args}}))).await.unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     let value: Value = serde_json::from_str(&body_string(response).await).unwrap();
@@ -68,7 +68,7 @@ async fn mcp_transport_auth_discovery_lifecycle_and_errors() {
         .await
         .unwrap();
     let value: Value = serde_json::from_str(&body_string(response).await).unwrap();
-    assert_eq!(value["result"]["tools"].as_array().unwrap().len(), 3);
+    assert_eq!(value["result"]["tools"].as_array().unwrap().len(), 9);
     for method in ["GET", "DELETE"] {
         let response = app
             .clone()

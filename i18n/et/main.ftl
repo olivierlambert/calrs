@@ -132,6 +132,13 @@ sms-cancelled = Broneering tühistatud: { $event }, { $date } kell { $time } ({ 
 sms-rescheduled = Broneering tõstetud: { $event } toimub nüüd { $date } kell { $time } ({ $tz }).
 sms-reminder = Meeldetuletus: { $event } algab { $date } kell { $time } ({ $tz }).
 
+# Host SMS alerts. The dashboard link is appended when available.
+sms-host-request = Uus broneerimistaotlus.
+sms-host-confirmed = Broneering kinnitatud.
+sms-host-reminder = Taotlus ootab sinu vastust.
+sms-host-cancelled = Broneering tühistatud.
+sms-host-rescheduled = Broneeringu aeg muutus.
+
 # Shared labels used across the cancel / decline / approve / reschedule / claim flows
 
 common-detail-guest = Külaline:
@@ -504,6 +511,10 @@ overview-week-short = N{ $week }
 overview-time-range = { $from } kuni { $to }
 overview-until = kuni { $time }
 overview-expires = Aegub { $when }
+overview-received = Saabunud { $when }
+overview-until-start = Kohtumise alguseni
+overview-decision-time = Otsustamiseks aega
+overview-urgent = Kiire
 overview-guest-and-more = { $name } ja veel { $count }
 overview-greeting-night = Tere, { $name }
 overview-greeting-morning = Tere hommikust, { $name }
@@ -606,7 +617,7 @@ bookings-empty = Tulevasi broneeringuid veel pole.<br>Jaga oma { $link }, et tei
 bookings-empty-link-label = sündmuse tüüpide linke
 bookings-search-placeholder = Otsi külalisi, e-posti või kohtumisi
 bookings-recent = Viimased 30 päeva
-bookings-cancelled = Tühistatud ja tagasi lükatud
+bookings-cancelled = Tühistatud, tagasi lükatud ja aegunud
 
 # Host notes on a booking (templates/booking_notes.html, bookings page, overview, host emails)
 
@@ -674,6 +685,7 @@ sources-heading = Kalendriallikad
 sources-add = Lisa
 sources-last-sync = Viimane sünkroonimine:
 sources-sync-failing = Sünkroonimine ebaõnnestub alates { $since } UTC: { $error }
+sources-sync-check-password = Kalendriserver lükkas sinu sisselogimisandmed tagasi. Vali „{ $edit }“, kontrolli kasutajanime ja salvesta praegune parool.
 sources-sync = Sünkrooni
 sources-full-resync = Täielik uuestisünkroonimine
 sources-full-resync-title = Tühjenda vahemälu ja lae kõik sündmused serverist uuesti
@@ -695,6 +707,10 @@ sources-subtitle = Kalendrid, mida calrs loeb, et teada, millal sa oled hõivatu
 sources-never-synced = Pole kunagi sünkroonitud
 sources-calendars = Kalendrid
 sources-calendars-synced = Sünkroonitud kalendrid: { $synced } / { $total }
+sources-no-calendar-synced = Ühtegi selle allika kalendrit ei sünkroonita, seega ei blokeeri see sinu saadavust. Vali nupu Kalendrid alt need, mida sünkroonida.
+source-calendars-setup-help = Ühendus allikaga { $name } töötab. Vali kalendrid, mida calrs sünkroonib: enne salvestamist ei laadita midagi alla ja märkimata kalendrid ei blokeeri kunagi sinu saadavust.
+source-calendars-setup-save = Salvesta ja sünkrooni
+source-calendars-sync-new = Sünkrooni ka kalendrid, mis sellesse allikasse hiljem lisanduvad
 source-calendars-page-title = Sünkroonitavad kalendrid
 source-calendars-heading = Sünkroonitavad kalendrid
 source-calendars-back = Tagasi kalendriallikate juurde
@@ -751,6 +767,38 @@ editor-code = Kood tekstis
 editor-link = Lisa link (Ctrl+K)
 editor-toggle-preview = Näita või peida eelvaade
 editor-preview = Eelvaade
+
+# Host notification settings and phone verification
+host-settings-heading = Broneeringute teavitused
+host-settings-help = Vali, kuidas soovid oma broneeringute kohta teateid saada. Need seaded mõjutavad ainult sinu teavitusi.
+host-settings-event = Broneeringuga seotud tegevus
+host-settings-email = E-post
+host-settings-sms = SMS
+host-settings-request = Kinnitust vajav taotlus
+host-settings-confirmed = Automaatselt kinnitatud broneering
+host-settings-reminder = Ootel taotluste meeldetuletused
+host-settings-cancelled = Tühistatud broneering
+host-settings-rescheduled = Muudetud broneeringu aeg
+host-settings-quiet = Sinu profiili ajavööndi järgi kell 21.00–8.00 SMS-meeldetuletusi ei saadeta. Muud SMS-teavitused võivad saabuda igal ajal.
+host-settings-unavailable = Sinu kontol ei saa SMS-teavitusi kasutada.
+host-settings-phone = Mobiilinumber
+host-settings-send = Saada kinnituskood
+host-settings-code = Kuuekohaline kood
+host-settings-verify = Kinnita number
+host-settings-verified-number = Kinnitatud numbri lõpp on { $digits }
+host-settings-remove = Eemalda number ja lülita SMS-teavitused välja
+host-settings-reset = Katkesta kinnitamine
+host-settings-save = Salvesta teavituste seaded
+host-settings-saved = Teavituste seaded on salvestatud.
+host-settings-sent = Kood on saadetud. See kehtib 10 minutit.
+host-settings-verified = Number on kinnitatud. Vali SMS-teavitused ja salvesta seaded.
+host-settings-removed = Number on eemaldatud. SMS-teavitused on välja lülitatud.
+host-settings-invalid = Sisesta kehtiv mobiilinumber koos riigi suunakoodiga.
+host-settings-expired = Kood on vale või aegunud. Kontrolli koodi või küsi uus.
+host-settings-limited = Oota enne uue koodi küsimist vähemalt minut. Tunnis saad küsida kuni viis koodi.
+host-settings-stale = Sinu mobiilinumber on muutunud. Kontrolli seadeid ja proovi uuesti.
+host-settings-failed = Koodi saatmine ebaõnnestus. Proovi hiljem uuesti.
+host-settings-text = Sinu calrs-kood on { $code }. Kehtib 10 minutit. Ära jaga seda.
 
 # Profile and settings (templates/settings.html)
 
@@ -1034,6 +1082,7 @@ source-form-help-zimbra = <strong>Zimbra</strong> — Kasuta oma Zimbra serveri 
 source-form-help-sogo = <strong>SOGo</strong> — Kasuta SOGo DAV-lõpp-punkti.<br> Tavaliselt: <code>https://mail.example.com/SOGo/dav/</code>
 source-form-help-radicale = <strong>Radicale</strong> — Kasuta serveri juuraadressi.<br> Tavaliselt: <code>https://cal.example.com/</code>
 source-form-help-baikal = <strong>Baikal</strong>: Kasuta oma Baikali serveri DAV-lõpp-punkti.<br> Tavaliselt: <code>https://cal.example.com/dav.php/</code>
+source-form-help-kerio = <strong>Kerio Connect</strong>: Kasuta oma Kerio Connecti serveri CalDAV-lõpp-punkti.<br> Tavaliselt: <code>https://mail.example.com/caldav/</code><br> Kerio loetleb kõik kalendrid, mida tellid. Pärast allika lisamist vali nupuga <em>Kalendrid</em>, milliseid sünkroonida.
 source-form-help-exchange = <strong>Microsoft Exchange (EWS)</strong>. Kasuta SOAP-lõpp-punkti:<br> <code>https://mail.example.com/EWS/Exchange.asmx</code><br> Kasutajanimi on postkasti aadress; parool peab lubama HTTP Basicut üle TLS-i (kui teie keskkonnas on Basic keelatud, luba see teeninduspostkastil).<br> Vali kindlasti ka ülalolevast taustsüsteemi menüüst <strong>Microsoft Exchange (EWS)</strong>.
 source-form-help-google = <strong>Google’i kalender</strong>: ühendus OAuth2 kaudu. Parooli pole vaja.<br>
 source-form-help-other = Sisesta oma CalDAV-serveri <strong>DAV-i juuraadress</strong> — mitte üksiku kalendri oma ega avalikku linki.<br> calrs leiab sinu kalendrid ise PROPFINDi abil (RFC 4791).
@@ -1111,6 +1160,7 @@ etf-slug = Identifikaator
 etf-slug-placeholder = luuakse pealkirja järgi
 etf-description-placeholder = Lühike tutvumisvestlus, et arutada...
 etf-description-help = Kuvatakse broneerimislehel. Toetab **rasvast**, *kaldkirja* ja [linke](url).
+etf-include-description-in-calendar = Lisa sündmuse tüübi kirjeldus kalendrikutsetesse
 etf-location = Asukoht
 etf-location-link = Videokõne (püsiv aadress)
 etf-location-jitsi = Jitsi (automaatselt loodud ruum)
@@ -1276,6 +1326,7 @@ admin-logo-dark-help = Valikuline. Kuvatakse, kui külastaja kasutab tumedat tee
 admin-logo-refused = Logo jäi salvestamata. Laadi üles PNG-, JPEG-, GIF- või WebP-pilt suurusega kuni 2 MB.
 admin-favicon = Favicon
 admin-favicon-help = Kuvatakse brauseri vahekaartidel ja järjehoidjates. Soovitatav: ruudukujuline PNG, vähemalt 32×32 pikslit, kuni 512 KB. Kui seda pole, kuvatakse calrsi krabi.
+admin-favicon-saved = Favicon on salvestatud.
 admin-favicon-refused = Favicon jäi salvestamata. Laadi üles PNG-, JPEG-, GIF- või WebP-pilt suurusega kuni 512 KB.
 admin-upload-save-failed = Faili ei õnnestunud serveri andmekataloogi kirjutada. Üksikasjad leiad serveri logist.
 
@@ -1439,7 +1490,7 @@ admin-send-test-email-btn = Saada testkiri
 admin-smtp-clear-confirm = Kas kustutada andmebaasi salvestatud SMTP seadistus?
 admin-clear-db-config = Kustuta andmebaasi seadistus
 admin-sms = SMS-i seaded
-admin-sms-help = Valikuline. Lühisõnumeid saadetakse ainult nende sündmuse tüüpide broneeringute puhul, kus „SMS-teavitused“ on sisse lülitatud, ja ainult siis, kui külaline jättis telefoninumbri.
+admin-sms-help = Külalised saavad SMS-e, kui nad sisestavad oma telefoninumbri ja sündmuse tüübil on SMS-teavitused lubatud. Korraldajad saavad pärast mobiilinumbri kinnitamist valida oma teavitused.
 admin-sms-test-sent = Testsõnum saadetud.
 admin-sms-test-checked = Pääsuandmed aktsepteeritud.
 admin-sms-test-error = SMS-lüüs lükkas päringu tagasi.
@@ -1467,8 +1518,8 @@ admin-send-test-sms-hint-check = (jäta tühjaks, et kontrollida ainult pääsua
 admin-send-test-sms-hint-e164 = (E.164 vormingus)
 admin-test-gateway = Testi lüüsi
 admin-sms-clear-confirm = Kas kustutada andmebaasi salvestatud SMS-i seadistus?
-admin-sms-allow-all = Luba igal kasutajal oma sündmuse tüüpidel SMS sisse lülitada
-admin-sms-allow-all-help = Vaikimisi väljas: lühisõnumid kulutavad siin seadistatud konto krediiti, seega tohivad sündmuse tüübi SMS-režiimi lülitada ainult haldajad.
+admin-sms-allow-all = Luba kõigil kasutajatel SMS-teavitused külalistele ja endale sisse lülitada
+admin-sms-allow-all-help = Vaikimisi saavad SMS-teavitusi sisse lülitada ainult haldajad. Kõik sõnumid kulutavad siin seadistatud konto krediiti.
 admin-save-policy = Salvesta reegel
 admin-guest-footer = Külalistele saadetavate e-kirjade jalus
 admin-guest-footer-help = Lühike tekst, mis lisatakse igale külalistele ja osalejatele saadetavale e-kirjale: kinnitused, meeldetuletused, tühistamised jne. Võõrustajale ja broneeringu üle võtnud meeskonnaliikmele saadetavaid e-kirju see ei muuda.
@@ -1514,7 +1565,7 @@ admin-sev-stale = Vananenud
 admin-fig-title = Põhinäitajad
 admin-chart-week-short = Näd { $week }
 admin-chart-now = praegu
-admin-chart-ended-key = Tühistatud või tagasi lükatud, loetud iga nädala all
+admin-chart-ended-key = Tühistatud, tagasi lükatud või aegunud, loetud iga nädala all
 admin-pct = { $value }%
 admin-att-review = Vaata üle
 admin-att-smtp-error = Keskkonnast tulev SMTP seadistus on vigane: ühtegi e-kirja ei saadeta.
@@ -1551,6 +1602,7 @@ admin-status-title = Broneeringud oleku järgi
 admin-status-empty = Broneeringuid veel pole.
 admin-st-cancelled = Tühistatud
 admin-st-declined = Tagasi lükatud
+admin-st-expired = Aegunud — Vastuseta
 admin-svc-title = Teenused
 admin-svc-email = E-post (SMTP)
 admin-svc-sms = SMS
@@ -1802,8 +1854,8 @@ troubleshoot-detail-unsupported-recurrence = { $calendar } (kordusreegel, mida c
 etf-pending-blocks-slot = Ootel taotlused blokeerivad aja
 etf-pending-blocks-slot-help = Kuni taotlus ootab sinu vastust, ei saa keegi teine seda aega broneerida, ei selles ega sinu teistes sündmuse tüüpides.
 etf-pending-expiry = Taotluste aegumine
-etf-pending-expiry-help = Taotlus, millele sa selleks ajaks vastanud pole, lükatakse automaatselt tagasi ja külalisel palutakse valida muu aeg. Tähtaeg saabub varem, kui kohtumine on liiga lähedal, et keegi teine saaks seda aega veel broneerida. Poole aja peal saad ühe meeldetuletuse.
-etf-pending-expiry-never = Mitte kunagi
+etf-pending-expiry-help = Vastuseta taotlus aegub kohtumise alguses. Võid määrata varasema tähtaja, mis võib veelgi lüheneda, kui broneerimine lõpeb varem. Mõlemal juhul võid saada kuni kaks meeldetuletust vähemalt kahetunnise vahega. Taotluse aegumisel palutakse külalisel valida muu aeg.
+etf-pending-expiry-never = Kohtumise alguseni
 
 etf-pending-expiry-hours =
     { $hours ->
@@ -2200,6 +2252,7 @@ admin-figures-cached = Broneeringute arvud arvutati { $seconds } s tagasi.
 # OAuth connection consent (templates/auth/consent.html)
 oauth-title = Ühenda rakendus
 oauth-intro = Kas lubad sellel rakendusel kasutada calrs-i kasutajana { $email }? Nime määrab rakenduse arendaja. Kontrolli enne lubamist tagasisuunamise aadressi.
+oauth-profile-read = Loe oma konto ID-d, e-posti aadressi, selle kinnitamise olekut ja ajavööndit
 oauth-events = Loe sündmuste tüüpe, millele sul on juurdepääs
 oauth-blocks = Loe oma kalendri hõivatud aegu
 oauth-invites = Loo broneerimiskutse linke oma õigustega

@@ -6,7 +6,7 @@ This is the feature map for v2, including capabilities carried forward from v1. 
 
 | Capability | What you can do |
 |---|---|
-| CalDAV | Connect Nextcloud, BlueMind, Fastmail, iCloud, SOGo, Zimbra, Radicale, Baikal and other CalDAV servers; discover calendars, sync changes and write bookings back. [CalDAV](./caldav.md) |
+| CalDAV | Connect Nextcloud, BlueMind, Fastmail, iCloud, SOGo, Zimbra, Radicale, Baikal, Kerio Connect and other CalDAV servers; discover calendars, sync changes and write bookings back. [CalDAV](./caldav.md) |
 | Google Calendar | Connect with OAuth2, block out-of-office events, write bookings and create host-owned Google Meet links. [Google Calendar](./google-calendar.md) |
 | Microsoft 365 / Outlook.com | Connect with delegated OAuth2 through Microsoft Graph; select calendars and a writable destination. [Microsoft Calendar](./microsoft-calendar.md) |
 | On-premises Exchange | Connect individual mailboxes through EWS, or provision managed calendars with a service account and trusted mailbox addresses. [Exchange](./exchange.md), [EWS impersonation](./ews-impersonation.md) |
@@ -51,7 +51,7 @@ This is the feature map for v2, including capabilities carried forward from v1. 
 | Email | Send translated HTML/plain-text messages, reminders and calendar invitations; use the host's display name and Reply-To, plus an optional guest footer. [Email notifications](./booking-flow.md#email-notifications), [SMTP](./admin.md#smtp-configuration) |
 | SMS | Send guest confirmations, cancellations, reschedules and reminders through Twilio, GatewayAPI, seven.io or a webhook gateway, with a daily segment limit. [SMS](./sms.md) |
 | Meeting locations | Use static video links, phone, in-person or custom locations, generated Jitsi rooms, Google Meet or a meeting-provider webhook. [Locations](./event-types.md#location) |
-| Localization and appearance | Use ten languages plus formal German, light/dark modes, preset/custom themes, company logos for each mode and a favicon. [Profile settings](./dashboard.md#profile-and-settings), [branding](./admin.md#branding) |
+| Localization and appearance | Use eleven languages plus formal German, light/dark modes, preset/custom themes, company logos for each mode and a favicon. [Profile settings](./dashboard.md#profile-and-settings), [branding](./admin.md#branding) |
 
 ## Administration and integrations
 
@@ -61,7 +61,7 @@ This is the feature map for v2, including capabilities carried forward from v1. 
 | Administration | Manage users, groups and instance policies, impersonate users for troubleshooting, inspect booking and calendar health. [Admin dashboard](./admin.md) |
 | Webhooks | Deliver signed booking lifecycle events with retries and stable delivery IDs. [Webhooks](./webhooks.md) |
 | REST API and OpenAPI | Use scoped OAuth or personal access tokens for event types, slots and booking operations, including optional question answers; use `/api/docs` for the interactive reference. [REST API](./api.md) |
-| MCP | Authorize an OAuth-capable Streamable HTTP client to list event types, create invites and read cached busy intervals. [MCP](./mcp.md) |
+| MCP | Authorize an OAuth-capable Streamable HTTP client to read pending approvals, bookings, available slots, public links and busy intervals, or create invites. [MCP](./mcp.md) |
 | Operator CLI | Manage sources, sync, event types, bookings, users, time off and configuration; import calendar OAuth credentials and export non-secret configuration. [CLI reference](./cli-reference.md) |
 | Self-hosting | Run a container or systemd service, keep SQLite and credential-key backups, configure trusted proxies and private calendar hosts. [Deployment](./deployment.md), [security](./security.md) |
 

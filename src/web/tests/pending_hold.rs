@@ -76,10 +76,18 @@ fn pending_expiry_deadline_is_never_in_the_past() {
 }
 
 #[test]
-fn pending_expiry_deadline_is_none_when_requests_never_expire() {
+fn no_timeout_uses_the_start_without_enabling_halfway_reminders() {
     let now = utc(2030, 1, 1, 0, 0);
     let start = utc(2030, 1, 10, 10, 0);
-    assert_eq!(pending_expiry_deadline(now, start, None, 60), None);
+    let stamp = utc_stamp(start);
+    assert_eq!(
+        pending_window(now, &stamp, None, 60),
+        (Some(stamp.clone()), None)
+    );
+    assert_eq!(
+        pending_window(now, &stamp, Some(0), 60),
+        (Some(stamp), None)
+    );
     assert_eq!(pending_expiry_deadline(now, start, Some(0), 60), None);
 }
 
@@ -326,7 +334,9 @@ async fn sweep_declines_expired_requests_once_and_emails_the_guest_in_their_lang
     assert_eq!(booking_status(&pool, &confirmed).await, "confirmed");
 
     let guest = mail_to(&mails, "expired@test.com").await;
-    assert!(guest.contains("Bonjour Guest,"), "{guest}");
+    assert_eq!(mail_header(&guest, "To"), Some("expired@test.com"));
+    assert!(guest.contains("Bonjour,"), "{guest}");
+    assert!(!guest.contains("Bonjour Guest,"), "{guest}");
     assert!(
         guest.contains("Votre demande de réservation a expiré"),
         "{guest}"
@@ -741,7 +751,10 @@ async fn approved_then_rescheduled_request_is_not_expired_by_the_old_deadline() 
         30,
         "pending",
         &[
-            ("pending_expires_at", past.clone()),
+            (
+                "pending_expires_at",
+                Some(utc_stamp(Utc::now() + Duration::minutes(10))),
+            ),
             ("pending_since", past),
         ],
     )
@@ -785,7 +798,18 @@ async fn approved_then_rescheduled_request_is_not_expired_by_the_old_deadline() 
     assert_eq!(response.status(), 200);
     assert_eq!(booking_status(&pool, &id).await, "pending");
 
-    let sweep = sweep_pending_requests(&pool, &[0u8; 32], Utc::now()).await;
+    let received: String =
+        sqlx::query_scalar("SELECT pending_received_at FROM bookings WHERE id = ?")
+            .bind(&id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(
+        crate::booking_time::naive(&received).unwrap()
+            > (Utc::now() - Duration::minutes(1)).naive_utc()
+    );
+
+    let sweep = sweep_pending_requests(&pool, &[0u8; 32], Utc::now() + Duration::minutes(11)).await;
     assert_eq!(sweep.expired, 0);
     assert_eq!(booking_status(&pool, &id).await, "pending");
 }
@@ -841,10 +865,13 @@ async fn guest_reschedule_back_to_pending_restarts_the_expiry_clock() {
         30,
         "pending",
         &[
-            ("pending_expires_at", Some("2000-01-01T00:00:00Z".into())),
+            (
+                "pending_expires_at",
+                Some(utc_stamp(Utc::now() + Duration::hours(2))),
+            ),
             (
                 "pending_reminder_sent_at",
-                Some("2000-01-01T00:00:00Z".into()),
+                Some(utc_stamp(Utc::now() - Duration::hours(1))),
             ),
         ],
     )
@@ -1178,11 +1205,9 @@ async fn sweep_does_not_wait_for_a_stalled_mail_relay() {
     }
 }
 
-/// Review finding on #234: a public event type on a private team linked to
-/// /team/{team}/{slug} without the team invite, which lands the guest on
-/// "event type not found".
+/// Rebooking must never put a private team's invitation into an expiry email.
 #[tokio::test]
-async fn rebook_link_carries_the_private_team_invite() {
+async fn expiry_links_only_to_public_booking_pages() {
     let _env = crate::test_support::ENV_LOCK.lock().await;
     let _guard = crate::test_support::EnvGuard::new();
     std::env::set_var("CALRS_BASE_URL", "https://cal.example.com");
@@ -1209,10 +1234,7 @@ async fn rebook_link_carries_the_private_team_invite() {
         Some("https://cal.example.com/team/horizon-team/team-sync")
     );
     set_team("private", Some("tok-123")).await;
-    assert_eq!(
-        event_type_rebook_url(&pool, &team_et).await.as_deref(),
-        Some("https://cal.example.com/team/horizon-team/team-sync?invite=tok-123")
-    );
+    assert_eq!(event_type_rebook_url(&pool, &team_et).await, None);
     set_team("private", None).await;
     assert_eq!(event_type_rebook_url(&pool, &team_et).await, None);
 }
@@ -1438,5 +1460,145 @@ async fn approval_waits_for_a_sync_of_the_hosts_source_in_progress() {
     assert_eq!(
         error, None,
         "it read the fresh source rather than syncing it again"
+    );
+}
+
+/// A missing timeout (or a failed stamp) cannot leave a request waiting.
+/// Two concurrent sweeps must not both claim the same expiry.
+#[tokio::test]
+async fn meeting_start_is_a_hard_limit_even_without_a_timeout() {
+    let pool = setup_test_db().await;
+    let (_, _, et) = seed_test_data(&pool).await;
+    let start = utc(2032, 1, 5, 10, 0);
+    for timeout in [None, Some(utc_stamp(start + Duration::hours(2)))] {
+        let id = insert_v1_booking(
+            &pool,
+            &et,
+            "test@example.com",
+            start,
+            30,
+            "pending",
+            &[("pending_expires_at", timeout)],
+        )
+        .await;
+        assert_eq!(
+            sweep_pending_requests(&pool, &[0; 32], start - Duration::seconds(1))
+                .await
+                .expired,
+            0
+        );
+        let (first, second) = tokio::join!(
+            sweep_pending_requests(&pool, &[0; 32], start),
+            sweep_pending_requests(&pool, &[0; 32], start),
+        );
+        assert_eq!(first.expired + second.expired, 1);
+        let row: (String, String) =
+            sqlx::query_as("SELECT status, pending_expired_at FROM bookings WHERE id = ?")
+                .bind(id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(row, ("declined".to_string(), utc_stamp(start)));
+    }
+}
+
+#[tokio::test]
+async fn pending_upgrade_archives_only_started_requests_without_replaying_notifications() {
+    let pool = setup_test_db().await;
+    let (_, _, et) = seed_test_data(&pool).await;
+    sqlx::raw_sql(
+        "ALTER TABLE bookings DROP COLUMN pending_expired_at;
+         DELETE FROM _migrations WHERE name = '20261227154018_expire_pending_at_start';
+         UPDATE event_types SET timezone = 'Europe/Paris';",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let now = Utc::now();
+    let past = now - Duration::days(1);
+    let future = now + Duration::days(3);
+    let pending = insert_v1_booking(&pool, &et, "past@example.com", past, 30, "pending", &[]).await;
+    let open =
+        insert_v1_booking(&pool, &et, "future@example.com", future, 30, "pending", &[]).await;
+    let refused = insert_v1_booking(
+        &pool,
+        &et,
+        "refused@example.com",
+        past - Duration::days(1),
+        30,
+        "declined",
+        &[],
+    )
+    .await;
+    let earlier = utc_stamp(now + Duration::days(1));
+    let limited = insert_v1_booking(
+        &pool,
+        &et,
+        "limit@example.com",
+        future + Duration::days(1),
+        30,
+        "pending",
+        &[("pending_expires_at", Some(earlier.clone()))],
+    )
+    .await;
+    let (legacy, _, _) = insert_test_booking(
+        &pool,
+        &et,
+        "2020-07-14T10:00:00Z",
+        "2020-07-14T10:30:00Z",
+        "pending",
+    )
+    .await;
+    crate::db::migrate(&pool).await.unwrap();
+    let row =
+        |id: String| {
+            let pool = pool.clone();
+            async move {
+                sqlx::query_as::<_, (String,Option<String>,Option<String>)>(
+                "SELECT status,pending_expires_at,pending_expired_at FROM bookings WHERE id = ?"
+            ).bind(id).fetch_one(&pool).await.unwrap()
+            }
+        };
+    assert_eq!(
+        row(pending).await,
+        (
+            "declined".into(),
+            Some(utc_stamp(past)),
+            Some(utc_stamp(past))
+        )
+    );
+    let utc_start = "2020-07-14T08:00:00Z".to_string();
+    assert_eq!(
+        row(legacy).await,
+        ("declined".into(), Some(utc_start.clone()), Some(utc_start))
+    );
+    assert_eq!(row(refused).await, ("declined".into(), None, None));
+    assert_eq!(
+        row(open).await,
+        ("pending".into(), Some(utc_stamp(future)), None)
+    );
+    assert_eq!(row(limited).await, ("pending".into(), Some(earlier), None));
+    assert_eq!(
+        sweep_pending_requests(&pool, &[0; 32], now).await,
+        PendingSweep::default()
+    );
+
+    // A restart is not an upgrade. A newly due request still goes through
+    // normal expiry so the guest can receive the notification.
+    let later = insert_v1_booking(
+        &pool,
+        &et,
+        "later@example.com",
+        now - Duration::hours(1),
+        30,
+        "pending",
+        &[],
+    )
+    .await;
+    crate::db::migrate(&pool).await.unwrap();
+    assert_eq!(booking_status(&pool, &later).await, "pending");
+    assert_eq!(
+        sweep_pending_requests(&pool, &[0; 32], now).await.expired,
+        1
     );
 }

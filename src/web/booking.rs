@@ -2,6 +2,60 @@
 
 use super::*;
 
+/// Calendar writes can outlive the client and take long enough for a host
+/// to cancel or move the booking. In that case the newer action owns the
+/// notifications. Never follow it with the original confirmation (#480).
+async fn publish_new_booking(
+    state: &AppState,
+    user_id: &str,
+    details: &crate::email::BookingDetails,
+) -> bool {
+    caldav_push_booking(
+        &state.pool,
+        &state.secret_key,
+        user_id,
+        &details.uid,
+        details,
+    )
+    .await;
+    resource_push_booking(&state.pool, &state.secret_key, &details.uid, details).await;
+    match sqlx::query_scalar::<_, bool>(
+        "SELECT status = 'confirmed' AND ics_sequence = ? FROM bookings WHERE uid = ?",
+    )
+    .bind(details.sequence)
+    .bind(&details.uid)
+    .fetch_optional(&state.pool)
+    .await
+    {
+        Ok(current) => current == Some(true),
+        Err(error) => {
+            tracing::warn!(%error, uid = %details.uid, "could not verify booking before confirmation");
+            false
+        }
+    }
+}
+
+async fn new_booking_notifications(
+    state: &AppState,
+    notify: bool,
+    id: &str,
+    needs_approval: bool,
+) -> Option<crate::email::SmtpConfig> {
+    if !notify {
+        return None;
+    }
+    host_alerts::queue(
+        state,
+        id,
+        host_alerts::Event::created(needs_approval),
+        Some(0),
+    );
+    crate::email::load_smtp_config(&state.pool, &state.secret_key)
+        .await
+        .ok()
+        .flatten()
+}
+
 /// Read the org-wide display labels for the Jitsi / webhook providers from
 /// the cached `MeetingConfig`. Returns empty strings when no display name is
 /// configured — slot/book templates fall back to the generic "Video call"
@@ -410,6 +464,7 @@ pub(super) fn busy_check_failed(error: sqlx::Error) -> BookingRefusal {
 }
 
 pub(super) async fn handle_group_booking(
+    axum::Extension(commit): axum::Extension<BookingCommit>,
     State(state): State<Arc<AppState>>,
     optional_auth: crate::auth::OptionalAuthUser,
     headers: axum::http::HeaderMap,
@@ -489,7 +544,7 @@ pub(super) async fn handle_group_booking(
         notes,
         answers,
         ..
-    } = match book_team(&state, et, &slug, &guest, access, &resolve_tz, lang).await {
+    } = match book_team(commit, &state, et, &slug, &guest, access, &resolve_tz, lang).await {
         Ok(booked) => booked,
         Err(refusal) => return refusal.into_page(&state, lang),
     };
@@ -537,6 +592,7 @@ pub(super) async fn handle_group_booking(
 /// the emails, calendar write-back, watchers and SMS. The form handler and the
 /// REST API (#169) both come through here.
 pub(super) async fn book_team(
+    commit: BookingCommit,
     state: &AppState,
     et: TeamEventType,
     slug: &str,
@@ -835,7 +891,7 @@ pub(super) async fn book_team(
     // overrides, interval alignment and first_slot_only are only enforced
     // by recomputing the page's own slots; the checks above just give the
     // common refusals their own message.
-    let window = offered_slot_window(host_tz, slot_start);
+    let window = offered_slot_window(host_tz, slot_start, buffer_before, buffer_after);
     let offered_busy = try_team_busy_source(
         &state.pool,
         &et_id,
@@ -1001,7 +1057,7 @@ pub(super) async fn book_team(
         return Err(BookingRefusal::Internal("booking answers", e.to_string()));
     }
 
-    if let Err(e) = tx.commit().await {
+    if let Err(e) = commit.run(tx).await {
         if e.to_string().contains("UNIQUE constraint failed") {
             return Err(BookingRefusal::Plain("error-slot-unavailable"));
         }
@@ -1045,6 +1101,7 @@ pub(super) async fn book_team(
         guest_timezone: guest_timezone.clone(),
         host_name: host_name.clone(),
         host_email: host_email.clone(),
+        invitation_description: crate::email::invitation_description(&state.pool, &uid).await,
         uid: uid.clone(),
         notes: submission.notes.clone(),
         answers: submission.booking_answers(),
@@ -1071,16 +1128,8 @@ pub(super) async fn book_team(
     let push_fallback_user = assigned_user_id
         .clone()
         .unwrap_or_else(|| member_contacts[0].0.clone());
-    if !needs_approval {
-        caldav_push_booking(
-            &state.pool,
-            &state.secret_key,
-            &push_fallback_user,
-            &uid,
-            &details,
-        )
-        .await;
-        resource_push_booking(&state.pool, &state.secret_key, &uid, &details).await;
+    let notify = needs_approval || publish_new_booking(state, &push_fallback_user, &details).await;
+    if !needs_approval && notify {
         notify_watchers(
             &state.pool,
             &state.secret_key,
@@ -1096,9 +1145,7 @@ pub(super) async fn book_team(
         fetch_event_type_notice_minutes(&state.pool, &et_id).await;
 
     // Send emails if SMTP is configured.
-    if let Ok(Some(smtp_config)) =
-        crate::email::load_smtp_config(&state.pool, &state.secret_key).await
-    {
+    if let Some(smtp_config) = new_booking_notifications(state, notify, &id, needs_approval).await {
         let base_url = crate::settings::base_url();
         let guest_cancel_url = base_url.as_ref().map(|base| {
             format!(
@@ -1120,8 +1167,9 @@ pub(super) async fn book_team(
         let host_recipients = if is_collective {
             member_contacts
                 .iter()
-                .map(|(_, name, email, language)| {
+                .map(|(user_id, name, email, language)| {
                     (
+                        Some(user_id.clone()),
                         name.clone(),
                         email.clone(),
                         crate::email::supported_language(language.clone()),
@@ -1130,6 +1178,7 @@ pub(super) async fn book_team(
                 .collect()
         } else {
             vec![(
+                assigned_user_id.clone(),
                 details.host_name.clone(),
                 details.host_email.clone(),
                 details.host_language.clone(),
@@ -1137,6 +1186,7 @@ pub(super) async fn book_team(
         };
 
         send_new_booking_emails(NewBookingEmails {
+            pool: state.pool.clone(),
             smtp_config,
             details,
             host_recipients,
@@ -1155,7 +1205,7 @@ pub(super) async fn book_team(
     // Pending bookings are notified when they are approved.
     notify_new_booking_sms(
         state,
-        crate::sms::collects_phone(&sms_phone_mode),
+        notify && crate::sms::collects_phone(&sms_phone_mode),
         phone_to_store.as_deref(),
         needs_approval,
         &et_title,
@@ -1186,6 +1236,7 @@ pub(super) async fn book_team(
 }
 
 async fn handle_dynamic_group_booking(
+    commit: BookingCommit,
     state: &AppState,
     headers: &axum::http::HeaderMap,
     combined_username: &str,
@@ -1453,7 +1504,7 @@ async fn handle_dynamic_group_booking(
     // overrides, interval alignment and first_slot_only are only enforced
     // by recomputing the page's own slots; the checks above just give the
     // common refusals their own message.
-    let window = offered_slot_window(host_tz, slot_start);
+    let window = offered_slot_window(host_tz, slot_start, buffer_before, buffer_after);
     let user_ids: Vec<String> = dg_users.iter().map(|(uid, ..)| uid.clone()).collect();
     let offered_busy = match try_dynamic_group_busy_source(
         &state.pool,
@@ -1656,7 +1707,7 @@ async fn handle_dynamic_group_booking(
         return internal_error_response("booking answers", &e);
     }
 
-    if let Err(e) = tx.commit().await {
+    if let Err(e) = commit.run(tx).await {
         if e.to_string().contains("UNIQUE constraint failed") {
             return Html(crate::i18n::translate(lang, "error-slot-unavailable", None))
                 .into_response();
@@ -1701,6 +1752,7 @@ async fn handle_dynamic_group_booking(
         guest_timezone: guest_timezone.clone(),
         host_name: host_name.clone(),
         host_email: owner_email,
+        invitation_description: crate::email::invitation_description(&state.pool, &uid).await,
         uid: uid.clone(),
         notes: submission.notes.clone(),
         answers: submission.booking_answers(),
@@ -1719,25 +1771,13 @@ async fn handle_dynamic_group_booking(
 
     // Push confirmed bookings to the owner's CalDAV regardless of SMTP.
     // ICS includes co-participants as ATTENDEEs.
-    if !needs_approval {
-        caldav_push_booking(
-            &state.pool,
-            &state.secret_key,
-            &owner_user_id,
-            &uid,
-            &details,
-        )
-        .await;
-        resource_push_booking(&state.pool, &state.secret_key, &uid, &details).await;
-    }
+    let notify = needs_approval || publish_new_booking(state, &owner_user_id, &details).await;
 
     let (cancel_notice_min, reschedule_notice_min) =
         fetch_event_type_notice_minutes(&state.pool, &et_id).await;
 
     // Send emails if SMTP is configured.
-    if let Ok(Some(smtp_config)) =
-        crate::email::load_smtp_config(&state.pool, &state.secret_key).await
-    {
+    if let Some(smtp_config) = new_booking_notifications(state, notify, &id, needs_approval).await {
         let base_url = crate::settings::base_url();
         let guest_cancel_url = base_url.as_ref().map(|base| {
             format!(
@@ -1755,11 +1795,13 @@ async fn handle_dynamic_group_booking(
         });
 
         let host_recipients = vec![(
+            Some(owner_user_id.clone()),
             details.host_name.clone(),
             details.host_email.clone(),
             details.host_language.clone(),
         )];
         send_new_booking_emails(NewBookingEmails {
+            pool: state.pool.clone(),
             smtp_config,
             details,
             host_recipients,
@@ -1815,6 +1857,7 @@ async fn handle_dynamic_group_booking(
 }
 
 pub(super) async fn handle_booking_for_user(
+    axum::Extension(commit): axum::Extension<BookingCommit>,
     State(state): State<Arc<AppState>>,
     headers: axum::http::HeaderMap,
     Path((username, slug)): Path<(String, String)>,
@@ -1840,7 +1883,7 @@ pub(super) async fn handle_booking_for_user(
     }
     drop(captcha_cfg);
     if username.contains('+') {
-        return handle_dynamic_group_booking(&state, &headers, &username, &slug, &form)
+        return handle_dynamic_group_booking(commit, &state, &headers, &username, &slug, &form)
             .await
             .into_response();
     }
@@ -1904,7 +1947,7 @@ pub(super) async fn handle_booking_for_user(
         notes,
         answers,
         ..
-    } = match book_personal(&state, et, &slug, &guest, access, &resolve_tz, lang).await {
+    } = match book_personal(commit, &state, et, &slug, &guest, access, &resolve_tz, lang).await {
         Ok(booked) => booked,
         Err(refusal) => return refusal.into_page(&state, lang),
     };
@@ -1958,6 +2001,7 @@ pub(super) async fn handle_booking_for_user(
 /// to the emails, calendar write-back and SMS. The form handler and the REST
 /// API (#169) both come through here; a refusal says what the form shows.
 pub(super) async fn book_personal(
+    commit: BookingCommit,
     state: &AppState,
     et: PersonalEventType,
     slug: &str,
@@ -2168,7 +2212,7 @@ pub(super) async fn book_personal(
     // overrides, interval alignment and first_slot_only are only enforced
     // by recomputing the page's own slots; the checks above just give the
     // common refusals their own message.
-    let window = offered_slot_window(host_tz, slot_start);
+    let window = offered_slot_window(host_tz, slot_start, buffer_before, buffer_after);
     let offered_busy = BusySource::Individual(
         try_fetch_busy_times_for_user(
             &state.pool,
@@ -2299,7 +2343,7 @@ pub(super) async fn book_personal(
         return Err(BookingRefusal::Internal("booking answers", e.to_string()));
     }
 
-    if let Err(e) = tx.commit().await {
+    if let Err(e) = commit.run(tx).await {
         if e.to_string().contains("UNIQUE constraint failed") {
             return Err(BookingRefusal::Plain("error-slot-unavailable"));
         }
@@ -2342,6 +2386,7 @@ pub(super) async fn book_personal(
     // The meeting link is known: the webhook payload can be written.
     webhook.fill(webhooks::Context::default()).await;
 
+    let mut notify = true;
     if let Some((host_name, host_email)) = host {
         let details = crate::email::BookingDetails {
             utc_times: crate::booking_time::ics_times(&start_at, &end_at),
@@ -2354,6 +2399,7 @@ pub(super) async fn book_personal(
             guest_timezone: guest_timezone.clone(),
             host_name,
             host_email,
+            invitation_description: crate::email::invitation_description(&state.pool, &uid).await,
             uid: uid.clone(),
             notes: submission.notes.clone(),
             answers: submission.booking_answers(),
@@ -2374,8 +2420,7 @@ pub(super) async fn book_personal(
         // Push confirmed bookings to CalDAV regardless of SMTP availability.
         if !needs_approval {
             if let Some(uid_user) = host_user_id.as_deref() {
-                caldav_push_booking(&state.pool, &state.secret_key, uid_user, &uid, &details).await;
-                resource_push_booking(&state.pool, &state.secret_key, &uid, &details).await;
+                notify = publish_new_booking(state, uid_user, &details).await;
             }
         }
 
@@ -2383,8 +2428,8 @@ pub(super) async fn book_personal(
             fetch_event_type_notice_minutes(&state.pool, &et_id).await;
 
         // Send emails if SMTP is configured.
-        if let Ok(Some(smtp_config)) =
-            crate::email::load_smtp_config(&state.pool, &state.secret_key).await
+        if let Some(smtp_config) =
+            new_booking_notifications(state, notify, &id, needs_approval).await
         {
             let base_url = crate::settings::base_url();
             let guest_cancel_url = base_url.as_ref().map(|base| {
@@ -2403,11 +2448,13 @@ pub(super) async fn book_personal(
             });
 
             let host_recipients = vec![(
+                host_user_id.clone(),
                 details.host_name.clone(),
                 details.host_email.clone(),
                 details.host_language.clone(),
             )];
             send_new_booking_emails(NewBookingEmails {
+                pool: state.pool.clone(),
                 smtp_config,
                 details,
                 host_recipients,
@@ -2427,7 +2474,7 @@ pub(super) async fn book_personal(
     // Pending bookings are notified when they are approved.
     notify_new_booking_sms(
         state,
-        crate::sms::collects_phone(&sms_phone_mode),
+        notify && crate::sms::collects_phone(&sms_phone_mode),
         phone_to_store.as_deref(),
         needs_approval,
         &et_title,
@@ -2721,6 +2768,7 @@ pub(super) fn resolve_guest_phone(
 }
 
 pub(super) async fn handle_booking(
+    axum::Extension(commit): axum::Extension<BookingCommit>,
     State(state): State<Arc<AppState>>,
     headers: axum::http::HeaderMap,
     Path(slug): Path<String>,
@@ -3021,7 +3069,7 @@ pub(super) async fn handle_booking(
     // overrides, interval alignment and first_slot_only are only enforced
     // by recomputing the page's own slots; the checks above just give the
     // common refusals their own message.
-    let window = offered_slot_window(host_tz, slot_start);
+    let window = offered_slot_window(host_tz, slot_start, buffer_before, buffer_after);
     let offered_busy = match try_fetch_busy_times_for_user(
         &state.pool,
         &host_user_id,
@@ -3154,7 +3202,7 @@ pub(super) async fn handle_booking(
         return internal_error_response("booking answers", &e);
     }
 
-    if let Err(e) = tx.commit().await {
+    if let Err(e) = commit.run(tx).await {
         if e.to_string().contains("UNIQUE constraint failed") {
             return Html(crate::i18n::translate(lang, "error-slot-unavailable", None))
                 .into_response();
@@ -3183,6 +3231,7 @@ pub(super) async fn handle_booking(
     .await
     .unwrap_or(None);
 
+    let mut notify = true;
     if let Some((host_name, host_email)) = host {
         let host_user_id: Option<String> = sqlx::query_scalar(
             "SELECT u.id FROM users u JOIN accounts a ON a.user_id = u.id JOIN event_types et ON et.account_id = a.id WHERE et.id = ?",
@@ -3215,6 +3264,7 @@ pub(super) async fn handle_booking(
             guest_timezone: guest_timezone.clone(),
             host_name,
             host_email,
+            invitation_description: crate::email::invitation_description(&state.pool, &uid).await,
             uid: uid.clone(),
             notes: submission.notes.clone(),
             answers: submission.booking_answers(),
@@ -3235,8 +3285,7 @@ pub(super) async fn handle_booking(
         // Push confirmed bookings to CalDAV regardless of SMTP availability.
         if !needs_approval {
             if let Some(uid_user) = host_user_id.as_deref() {
-                caldav_push_booking(&state.pool, &state.secret_key, uid_user, &uid, &details).await;
-                resource_push_booking(&state.pool, &state.secret_key, &uid, &details).await;
+                notify = publish_new_booking(&state, uid_user, &details).await;
             }
         }
 
@@ -3244,8 +3293,8 @@ pub(super) async fn handle_booking(
             fetch_event_type_notice_minutes(&state.pool, &et_id).await;
 
         // Send emails if SMTP is configured.
-        if let Ok(Some(smtp_config)) =
-            crate::email::load_smtp_config(&state.pool, &state.secret_key).await
+        if let Some(smtp_config) =
+            new_booking_notifications(&state, notify, &id, needs_approval).await
         {
             let base_url = crate::settings::base_url();
             let guest_cancel_url = base_url.as_ref().map(|base| {
@@ -3264,11 +3313,13 @@ pub(super) async fn handle_booking(
             });
 
             let host_recipients = vec![(
+                host_user_id.clone(),
                 details.host_name.clone(),
                 details.host_email.clone(),
                 details.host_language.clone(),
             )];
             send_new_booking_emails(NewBookingEmails {
+                pool: state.pool.clone(),
                 smtp_config,
                 details,
                 host_recipients,
@@ -3288,7 +3339,7 @@ pub(super) async fn handle_booking(
     // Pending bookings are notified when they are approved.
     notify_new_booking_sms(
         &state,
-        crate::sms::collects_phone(&sms_phone_mode),
+        notify && crate::sms::collects_phone(&sms_phone_mode),
         phone_to_store.as_deref(),
         needs_approval,
         &et_title,

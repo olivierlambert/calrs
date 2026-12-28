@@ -1,6 +1,6 @@
 # SMS Notifications
 
-calrs can text the guest about their booking, in addition to email. The feature is opt-in twice over: an admin configures one SMS gateway for the instance, and each event type decides whether it asks guests for a phone number at all. With no gateway configured and every event type left alone, nothing changes anywhere in the booking flow.
+An admin configures a single gateway and spending limit for the instance. Hosts can then verify their own phone and choose which alerts to receive. Each event type separately controls whether guests can provide a phone number. Both features start off.
 
 Four gateways ship. Any other one can be reached through the generic webhook provider.
 
@@ -11,9 +11,23 @@ Four gateways ship. Any other one can be reached through the generic webhook pro
 | [seven.io](https://docs.seven.io/en/rest-api/endpoints/sms) | German, prepaid |
 | Generic webhook | calrs POSTs the message to a URL you control, so any gateway with an API can be bridged with a small script |
 
+## Host notifications
+
+1. Open **Profile & Settings > Booking notifications**. Each row has separate email and SMS choices. Email starts on. You can receive SMS even without SMTP.
+2. Enter your own mobile number with its country code and select **Send verification code**. Enter the six-digit code within ten minutes. You have five attempts per code. Wait a minute between requests, with a limit of five codes per hour per account or number.
+3. Check **Approval requested** to get a text when someone requests a meeting. You can also choose automatic confirmations, [pending request reminders](./booking-flow.md#request-expiry), cancellations and reschedules. Select **Save notification settings**.
+
+A personal booking alerts its owner. A round-robin booking alerts the assigned host. Each eligible collective host uses their own preferences. Texts use the host's language and omit guest details. Set the public base URL to include a link to the bookings dashboard. Opening it requires signing in.
+
+Reminder texts pause from 21:00 until 08:00 in the host's profile time zone. Other alerts can arrive at any time. If email or another host can receive a reminder during quiet hours, calrs skips that text. Otherwise it can wait until morning while the reminder is still timely and the decision is open.
+
+calrs stores the host number encrypted and shows only its last four digits. **Remove number and turn off SMS** clears it and preserves your email choices. Verify any replacement number and select your alerts again.
+
+Codes and alerts count against the same daily segment cap as guest texts. A failed send leaves the booking intact. calrs does not replay a paid alert after an uncertain gateway response. Host SMS is unavailable in Twilio trial mode because the fixed trial template cannot deliver verification codes.
+
 ## What gets sent
 
-Only to the guest, and only for four moments:
+Guest messages follow the event type settings.
 
 | Event | When |
 |---|---|
@@ -22,7 +36,7 @@ Only to the guest, and only for four moments:
 | **Cancelled** | When the host or the guest cancels |
 | **Reminder** | Before the meeting, if the event type sets a reminder |
 
-Hosts are not texted; there is no phone number on a user account. Messages are short by design and are translated into the language the guest booked in.
+Guest texts use the language the guest booked in. An expired request can also prompt a guest to choose another time.
 
 Sending is best-effort: a gateway outage, an unconfigured gateway, or a number the gateway refuses are all logged and never block a booking or fail a page.
 
@@ -93,7 +107,7 @@ Each event type has an **SMS notifications** setting with three values:
 
 | Mode | Booking form | Effect |
 |---|---|---|
-| **Off** (default) | No phone field | No SMS, ever |
+| **Off** (default) | No phone field | No guest SMS |
 | **Optional** | Field shown, may be left empty | Guests who leave a number get texted; guests who don't simply get email |
 | **Required** | Field shown and enforced | The booking cannot be submitted without a number |
 
@@ -103,9 +117,9 @@ The form tells guests in optional mode that leaving the field empty means no tex
 
 ### Who may enable it
 
-By default only global admins can put an event type into an SMS mode, because SMS spends credit on the gateway account the admin configured, and the booking form is public.
+By default only global admins can enable guest or host SMS. Both use credit on the configured gateway account.
 
-To open it up, tick **Let any user enable SMS on their event types** in the admin SMS card. Until you do, the setting is hidden from other users and their event types keep whatever an admin set. A user who cannot change the setting also cannot turn it off, so a member editing a team event type will not silently disable an admin's configuration.
+To open it up, tick **Let all users enable SMS for guests and for themselves** in the admin SMS card. Until you do, the setting is hidden from other users and their event types keep whatever an admin set. A user who cannot change the setting also cannot turn it off, so a member editing a team event type will not silently disable an admin's configuration.
 
 ## Phone numbers
 
@@ -133,7 +147,7 @@ A bare language tag such as `fr`, `pt` or `sv` is deliberately ignored, because 
 
 Because the flag is visible and the guest can change it, a preselection that does not suit them is a default they can see rather than a silent rewrite. No geo-IP lookup is made, and the widget is served from your own instance, so the page contacts nobody else.
 
-Stored numbers are shown to the host on the bookings dashboard and are never shown to other guests. They are kept on the booking, so deleting a booking deletes the number.
+Stored guest numbers are shown to the host on the bookings dashboard and are never shown to other guests. They are kept on the booking, so deleting a booking deletes the number.
 
 ## Keeping the bill bounded
 

@@ -14,7 +14,7 @@ Your booking links and favorite meetings sit beside recent activity and your eve
 
 Open **Bookings** for these sections:
 
-- **Waiting for your decision**: pending requests to confirm or decline.
+- **Waiting for your decision** lists requests in deadline order. Each row shows when the request arrived and how long you have to respond. Dates use your profile time zone. The timer counts down to the meeting start or an earlier deadline set by the event type. Deadlines within 24 hours are highlighted and those within two hours are marked **Urgent**. When the timer runs out, the request leaves the list. You can find it in booking history. For older requests moved before this update, the original booking date may be shown if the reschedule time was never recorded.
 - **Available to claim**: bookings offered to teams you watch with.
 - **Upcoming**: your coming meetings, including confirmed bookings you claimed.
 - **Last 30 days**: recent past bookings.
@@ -42,11 +42,12 @@ Use **Profile & Settings** to configure:
 - Where you are based and the languages you speak, shown on your public profile when set.
 - Your timezone, language, public-page language policy and theme mode.
 - Your booking email, used for booking communications when it differs from your account email.
+- [Booking notifications](./sms.md#host-notifications) by email or SMS, including reminders for unanswered requests.
 - Default working hours and the first day of the week.
 - Whether colleagues may include you in dynamic group links.
 - [Two-factor authentication](./authentication.md#two-factor-authentication-totp), [API tokens](./api.md) and [connected apps](./mcp.md).
 
-Public pages normally follow the visitor's browser language, even if the visitor is signed in. **Always my language** makes your own booking pages use your saved language instead. Host emails follow each host's saved language; guest emails retain the language used to book. The ten languages are English, French, Spanish, Polish, German, Italian, Estonian, Brazilian Portuguese, Dutch and Russian. **Deutsch (Sie)** is also available for formal German.
+Public pages normally follow the visitor's browser language, even if the visitor is signed in. **Always my language** makes your own booking pages use your saved language instead. Host emails follow each host's saved language; guest emails retain the language used to book. The eleven languages are English, French, Spanish, Polish, German, Italian, Estonian, Brazilian Portuguese, Dutch, Russian and Arabic. **Deutsch (Sie)** is also available for formal German.
 
 Default availability supplies the initial schedule for a new event type and constrains your participation in team and dynamic-group scheduling. Changing it does not rewrite the weekly rules of existing event types. Use [Time off](./event-types.md#time-off) to block an absence across meetings you host.
 

@@ -1,3 +1,4 @@
+use crate::web::host_alerts;
 use anyhow::{bail, Result};
 use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime, Utc};
 use chrono_tz::Tz;
@@ -104,6 +105,8 @@ pub async fn run(pool: &SqlitePool, key: &[u8; 32], cmd: BookingCommands) -> Res
                     bail!("No active event type with slug '{}'", slug);
                 }
             };
+
+            super::event_type::check_buffers(buffer_before, buffer_after)?;
 
             // Get date and time (prompt if not provided)
             let date_str = date.unwrap_or_else(|| prompt("Date (YYYY-MM-DD)"));
@@ -426,17 +429,18 @@ pub async fn run(pool: &SqlitePool, key: &[u8; 32], cmd: BookingCommands) -> Res
             println!("  {} {} <{}>", "Guest:".bold(), guest_name, guest_email);
             println!("  {} {}", "ID:".bold(), &id[..8]);
 
+            host_alerts::send_sms(pool, key, &id, host_alerts::Event::Confirmed, Some(0)).await;
             // Send email notifications if SMTP is configured
             if let Some(smtp_config) = crate::email::load_smtp_config(pool, key).await? {
                 // Fetch host info (name, booking email, timezone)
-                let host: Option<(String, String, Option<String>, Option<String>)> = sqlx::query_as(
-                    "SELECT u.name, COALESCE(u.booking_email, u.email), u.timezone, u.language FROM users u JOIN accounts a ON a.user_id = u.id WHERE a.id = (SELECT account_id FROM event_types WHERE id = ?)",
+                let host: Option<(String, String, String, Option<String>, Option<String>)> = sqlx::query_as(
+                    "SELECT u.id, u.name, COALESCE(u.booking_email, u.email), u.timezone, u.language FROM users u JOIN accounts a ON a.user_id = u.id WHERE a.id = (SELECT account_id FROM event_types WHERE id = ?)",
                 )
                 .bind(&et_id)
                 .fetch_optional(pool)
                 .await?;
 
-                if let Some((host_name, host_email, host_timezone, host_language)) = host {
+                if let Some((host_id, host_name, host_email, host_timezone, host_language)) = host {
                     let details = crate::email::BookingDetails {
                         utc_times: crate::booking_time::ics_times(&start_at, &end_at),
                         event_title: et_title.clone(),
@@ -452,6 +456,8 @@ pub async fn run(pool: &SqlitePool, key: &[u8; 32], cmd: BookingCommands) -> Res
                         guest_timezone: timezone.clone(),
                         host_name,
                         host_email,
+                        invitation_description: crate::email::invitation_description(pool, &uid)
+                            .await,
                         uid: uid.clone(),
                         notes: notes.clone(),
                         location: None,
@@ -477,15 +483,23 @@ pub async fn run(pool: &SqlitePool, key: &[u8; 32], cmd: BookingCommands) -> Res
                         Err(e) => println!("{} {}", "failed:".red(), e),
                     }
 
-                    print!(
-                        "  {} Sending notification to {}… ",
-                        "…".dimmed(),
-                        details.host_email
-                    );
-                    io::stdout().flush().unwrap();
-                    match crate::email::send_host_notification(&smtp_config, &details).await {
-                        Ok(_) => println!("{}", "sent".green()),
-                        Err(e) => println!("{} {}", "failed:".red(), e),
+                    if host_alerts::email_enabled(
+                        pool,
+                        Some(&host_id),
+                        host_alerts::Event::Confirmed,
+                    )
+                    .await
+                    {
+                        print!(
+                            "  {} Sending notification to {}… ",
+                            "…".dimmed(),
+                            details.host_email
+                        );
+                        io::stdout().flush().unwrap();
+                        match crate::email::send_host_notification(&smtp_config, &details).await {
+                            Ok(_) => println!("{}", "sent".green()),
+                            Err(e) => println!("{} {}", "failed:".red(), e),
+                        }
                     }
                 }
             }
@@ -612,40 +626,19 @@ pub async fn run(pool: &SqlitePool, key: &[u8; 32], cmd: BookingCommands) -> Res
                     // failed lookup or delete must not abort the remaining
                     // cleanup or the emails; the cancelled-uid exclusions
                     // keep availability correct either way.
-                    let host_user_id: Option<String> = sqlx::query_scalar(
-                        "SELECT a.user_id FROM accounts a
-                         JOIN event_types et ON et.account_id = a.id
-                         JOIN bookings b ON b.event_type_id = et.id
-                         WHERE b.id = ?",
-                    )
-                    .bind(&full_id)
-                    .fetch_optional(pool)
-                    .await
-                    .unwrap_or_else(|e| {
+                    let host = cancellation_host(pool, &full_id).await.inspect_err(|e| {
                         tracing::warn!(booking_id = %full_id, error = %e, "host lookup failed, skipping host calendar cleanup");
-                        None
-                    })
-                    .flatten();
-                    if let Some(user_id) = &host_user_id {
-                        crate::web::caldav_delete_booking(pool, key, user_id, &uid).await;
+                    });
+                    if let Ok(Some(user)) = &host {
+                        crate::web::caldav_delete_booking(pool, key, &user.id, &uid).await;
                     }
                     crate::web::resource_delete_booking(pool, key, &uid).await;
 
+                    host_alerts::send_sms(pool, key, &full_id, host_alerts::Event::Cancelled, None)
+                        .await;
                     // Send cancellation emails
                     if let Some(smtp_config) = crate::email::load_smtp_config(pool, key).await? {
-                        let host: Option<(String, String, Option<String>, Option<String>)> =
-                            sqlx::query_as(
-                            "SELECT u.name, COALESCE(u.booking_email, u.email), u.timezone, u.language FROM users u
-                             JOIN accounts a ON a.user_id = u.id
-                             JOIN event_types et ON et.account_id = a.id
-                             JOIN bookings b ON b.event_type_id = et.id
-                             WHERE b.id = ?",
-                        )
-                        .bind(&full_id)
-                        .fetch_optional(pool)
-                        .await?;
-
-                        if let Some((host_name, host_email, host_timezone, host_language)) = host {
+                        if let Some(host) = host? {
                             let utc_times = crate::booking_time::ics_times(&start_at, &end_at);
                             let (start_at, end_at) = crate::booking_time::wall_strings(
                                 &start_at,
@@ -678,8 +671,8 @@ pub async fn run(pool: &SqlitePool, key: &[u8; 32], cmd: BookingCommands) -> Res
                                 guest_name: guest_name.clone(),
                                 guest_email: guest_email.clone(),
                                 guest_timezone: guest_timezone.clone(),
-                                host_name,
-                                host_email,
+                                host_name: host.name,
+                                host_email: host.email,
                                 uid,
                                 reason,
                                 cancelled_by_host: true,
@@ -687,8 +680,8 @@ pub async fn run(pool: &SqlitePool, key: &[u8; 32], cmd: BookingCommands) -> Res
                                     pool, &full_id,
                                 )
                                 .await,
-                                host_language: crate::email::supported_language(host_language),
-                                host_timezone: host_timezone.unwrap_or_default(),
+                                host_language: crate::email::supported_language(host.language),
+                                host_timezone: host.timezone.unwrap_or_default(),
                                 sequence,
                                 guest_footer: crate::email::guest_footer_for_booking(
                                     pool, &full_id,
@@ -740,27 +733,35 @@ pub async fn run(pool: &SqlitePool, key: &[u8; 32], cmd: BookingCommands) -> Res
                             )
                             .await;
 
-                            print!(
-                                "  {} Sending cancellation to {}… ",
-                                "…".dimmed(),
-                                details.host_email
-                            );
-                            io::stdout().flush().unwrap();
-                            let host_notes = crate::web::host_notes_for_reader(
+                            if host_alerts::email_enabled(
                                 pool,
-                                &details.uid,
-                                host_user_id.as_deref(),
-                            )
-                            .await;
-                            match crate::email::send_host_cancellation(
-                                &smtp_config,
-                                &details,
-                                host_notes.as_deref(),
+                                Some(&host.id),
+                                host_alerts::Event::Cancelled,
                             )
                             .await
                             {
-                                Ok(_) => println!("{}", "sent".green()),
-                                Err(e) => println!("{} {}", "failed:".red(), e),
+                                print!(
+                                    "  {} Sending cancellation to {}… ",
+                                    "…".dimmed(),
+                                    details.host_email
+                                );
+                                io::stdout().flush().unwrap();
+                                let host_notes = crate::web::host_notes_for_reader(
+                                    pool,
+                                    &details.uid,
+                                    Some(&host.id),
+                                )
+                                .await;
+                                match crate::email::send_host_cancellation(
+                                    &smtp_config,
+                                    &details,
+                                    host_notes.as_deref(),
+                                )
+                                .await
+                                {
+                                    Ok(_) => println!("{}", "sent".green()),
+                                    Err(e) => println!("{} {}", "failed:".red(), e),
+                                }
                             }
                         }
                     }
@@ -773,6 +774,34 @@ pub async fn run(pool: &SqlitePool, key: &[u8; 32], cmd: BookingCommands) -> Res
     }
 
     Ok(())
+}
+
+#[derive(sqlx::FromRow)]
+struct CancellationHost {
+    id: String,
+    name: String,
+    email: String,
+    timezone: Option<String>,
+    language: Option<String>,
+}
+
+/// Use the same user for calendar cleanup, the host copy and its preferences.
+/// A team booking can have an assigned member and no account owner.
+async fn cancellation_host(
+    pool: &SqlitePool,
+    booking_id: &str,
+) -> Result<Option<CancellationHost>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT u.id, u.name, COALESCE(u.booking_email, u.email) AS email, u.timezone, u.language
+         FROM bookings b
+         JOIN event_types et ON et.id = b.event_type_id
+         JOIN accounts a ON a.id = et.account_id
+         JOIN users u ON u.id = COALESCE(b.assigned_user_id, a.user_id)
+         WHERE b.id = ?",
+    )
+    .bind(booking_id)
+    .fetch_optional(pool)
+    .await
 }
 
 /// Cancel a booking if it is still confirmed. `false` when it no longer is
@@ -912,6 +941,65 @@ mod tests {
         .await
         .unwrap();
         id
+    }
+
+    #[tokio::test]
+    async fn cli_cancel_uses_the_assigned_members_contact_and_preferences() {
+        let pool = setup_db().await;
+        let (owner, account, et) = seed_event_type(&pool).await;
+        let id = insert_booking(
+            &pool,
+            &et,
+            "Guest",
+            "guest@test.com",
+            "2032-05-04T10:00:00",
+            "2032-05-04T10:30:00",
+            "confirmed",
+        )
+        .await;
+        let host = cancellation_host(&pool, &id).await.unwrap().unwrap();
+        assert_eq!(host.id, owner);
+        assert_eq!(host.email, "host@test.com");
+
+        sqlx::query(
+            "INSERT INTO users (id, email, booking_email, name, username, timezone, language)
+             VALUES ('assigned', 'user@test.com', 'calendar@test.com', 'Member', 'member', 'Asia/Tokyo', 'fr')",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO host_notification_preferences (user_id, email_cancelled) VALUES ('assigned', 0)",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query("UPDATE bookings SET assigned_user_id = 'assigned' WHERE id = ?")
+            .bind(&id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert!(cancel_if_confirmed(&pool, &id, None).await.unwrap());
+        let host = cancellation_host(&pool, &id).await.unwrap().unwrap();
+        assert_eq!(host.id, "assigned");
+        assert_eq!(host.email, "calendar@test.com");
+        assert_eq!(host.name, "Member");
+        assert_eq!(host.language.as_deref(), Some("fr"));
+        assert_eq!(host.timezone.as_deref(), Some("Asia/Tokyo"));
+        let event = host_alerts::Event::Cancelled;
+        assert!(host_alerts::email_enabled(&pool, Some(&owner), event).await);
+        assert!(!host_alerts::email_enabled(&pool, Some(&host.id), event).await);
+
+        // A team's placeholder account has no owner. The guest still needs
+        // the member's contact details for the calendar cancellation.
+        sqlx::query("UPDATE accounts SET user_id = NULL WHERE id = ?")
+            .bind(account)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let host = cancellation_host(&pool, &id).await.unwrap().unwrap();
+        assert_eq!(host.id, "assigned");
+        assert_eq!(host.email, "calendar@test.com");
     }
 
     #[tokio::test]

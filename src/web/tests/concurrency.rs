@@ -280,7 +280,7 @@ async fn the_submit_time_slot_check_never_fetches_a_resource_feed() {
         .unwrap()
         .and_hms_opt(10, 0, 0)
         .unwrap();
-    let window = offered_slot_window(utc, slot);
+    let window = offered_slot_window(utc, slot, 0, 0);
 
     make_stale().await;
     let offered = is_offered_slot(
@@ -339,7 +339,7 @@ async fn unreadable_slot_settings_refuse_the_booking() {
         .unwrap()
         .and_hms_opt(10, 0, 0)
         .unwrap();
-    let window = offered_slot_window(utc, slot);
+    let window = offered_slot_window(utc, slot, 0, 0);
     let grid = compute_slots(
         &pool,
         &et_id,

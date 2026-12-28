@@ -1105,14 +1105,18 @@ async fn slots(
     // required resources are unavailable ('all' mode: any resource busy;
     // 'round_robin': every resource busy). Extending every member's busy
     // list blocks the slot under all three BusySource semantics.
-    let now_host = chrono::Utc::now().with_timezone(&host_tz).naive_local();
-    let resource_window_end =
-        now_host + chrono::Duration::days((start_offset + days_ahead + 1) as i64);
+    let (resource_window_start, resource_window_end) = slot_busy_window(
+        Utc::now().with_timezone(&host_tz).date_naive(),
+        start_offset,
+        days_ahead,
+        buffer_before,
+        buffer_after,
+    );
     let resource_block = if strict {
         crate::resources::try_cached_blocking_intervals_for_event_type(
             pool,
             et_id,
-            now_host,
+            resource_window_start,
             resource_window_end,
             host_tz,
             exclude_booking_id,
@@ -1122,7 +1126,7 @@ async fn slots(
         crate::resources::blocking_intervals_for_event_type(
             pool,
             et_id,
-            now_host,
+            resource_window_start,
             resource_window_end,
             host_tz,
             exclude_booking_id,
@@ -1231,7 +1235,7 @@ async fn slots(
 /// the target's host-local day, two days either side (a guest's calendar day
 /// can straddle up to three host days, and `first_slot_only` keeps the first
 /// slot per guest day), never before today. `busy_start`/`busy_end` is the
-/// window the caller fetches busy times for, padded by a day so buffers at
+/// window the caller fetches busy times for, padded so buffers at
 /// the edges see the same events the slot page does.
 pub(super) struct OfferedSlotWindow {
     pub(super) start_offset: i32,
@@ -1240,21 +1244,25 @@ pub(super) struct OfferedSlotWindow {
     pub(super) busy_end: NaiveDateTime,
 }
 
-pub(super) fn offered_slot_window(host_tz: Tz, slot_start: NaiveDateTime) -> OfferedSlotWindow {
+pub(super) fn offered_slot_window(
+    host_tz: Tz,
+    slot_start: NaiveDateTime,
+    before: i32,
+    after: i32,
+) -> OfferedSlotWindow {
     let today = Utc::now().with_timezone(&host_tz).naive_local().date();
     // Booking forms cap the date at a year ahead before this runs, so the
     // day count always fits.
     let target = (slot_start.date() - today).num_days().clamp(-1, 100_000) as i32;
     let start_offset = (target - 2).max(0);
     let end_offset = (target + 2).max(start_offset);
-    let day = |offset: i32| today + Duration::days(offset as i64);
+    let days_ahead = end_offset - start_offset + 1;
+    let (busy_start, busy_end) = slot_busy_window(today, start_offset, days_ahead, before, after);
     OfferedSlotWindow {
         start_offset,
-        days_ahead: end_offset - start_offset + 1,
-        busy_start: day(start_offset - 1).and_time(NaiveTime::MIN),
-        busy_end: day(end_offset + 1)
-            .and_hms_opt(23, 59, 59)
-            .unwrap_or_else(|| day(end_offset + 1).and_time(NaiveTime::MIN)),
+        days_ahead,
+        busy_start,
+        busy_end,
     }
 }
 
@@ -1753,6 +1761,11 @@ pub(super) fn compute_slots_from_rules(
     busy: BusySource,
     overrides: &[(String, Option<String>, Option<String>, i32)],
 ) -> Vec<SlotDay> {
+    // Older clients could store a buffer beyond the busy-time lookup.
+    // Never offer an unchecked slot or silently shorten that buffer.
+    if !crate::booking_window::valid_buffers(buffer_before, buffer_after) {
+        return Vec::new();
+    }
     let now_host = Utc::now().with_timezone(&host_tz).naive_local();
     let min_start = Utc::now() + Duration::minutes(min_notice as i64);
 
@@ -2701,6 +2714,14 @@ pub(super) async fn troubleshoot(
         .find(|et| et.0 == selected_slug)
         .unwrap_or(&event_types[0]);
     let (ref et_slug, ref et_title, duration, buf_before, buf_after, min_notice) = *selected_et;
+    if !crate::booking_window::valid_buffers(buf_before, buf_after) {
+        return Html(format!(
+            "{} / {} (0–{})",
+            crate::i18n::translate(auth_user.lang, "etf-buffer-before", None),
+            crate::i18n::translate(auth_user.lang, "etf-buffer-after", None),
+            crate::booking_window::MAX_BUFFER_MINUTES
+        ));
+    }
 
     // Get event type ID
     let et_id: Option<(String,)> = sqlx::query_as(

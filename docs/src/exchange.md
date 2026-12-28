@@ -9,7 +9,7 @@ EWS calendar access is separate from logging into calrs. Use [OIDC](./authentica
 1. In **Calendar sources**, add a source and choose the Exchange/EWS provider.
 2. Enter the EWS endpoint, for example `https://mail.example.com/EWS/Exchange.asmx`, and the mailbox credentials.
 3. Test the connection and save the source.
-4. Sync it, then choose which calendars should be synced and which writable calendar receives bookings.
+4. Check the calendars to read and click **Save and sync**. Then choose a writable calendar for confirmed bookings. [Managed Exchange sources](./ews-impersonation.md) sync new folders automatically.
 5. Check an event type's slots against a known busy event and make a test booking to verify write-back.
 
 The client uses HTTP Basic authentication over TLS. It does not negotiate NTLM or Kerberos. Your Exchange deployment must permit the supported authentication method or provide an appropriately configured authentication proxy. A Microsoft OAuth client configured for Graph does not authenticate this provider.
@@ -25,8 +25,12 @@ calrs source add --provider ews \
 calrs source add --provider ews --email alice@example.com \
   --username alice@example.com --name Exchange
 
+# The first sync lists folders for the new source.
 calrs sync
 calrs source list
+calrs source calendars SOURCE_ID
+calrs source calendars SOURCE_ID --enable CALENDAR_ID
+calrs sync
 ```
 
 The password is prompted without echo. For automation, use `--password-stdin`; see the [CLI reference](./cli-reference.md#calrs-source). Use the web dashboard to connect the correct user on a multi-user instance.

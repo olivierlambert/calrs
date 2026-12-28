@@ -40,6 +40,7 @@ const SUPPORTED_LANGS: &[(&str, &str, &str)] = &[
     ),
     ("nl", "Nederlands", include_str!("../i18n/nl/main.ftl")),
     ("ru", "Русский", include_str!("../i18n/ru/main.ftl")),
+    ("ar", "العربية", include_str!("../i18n/ar/main.ftl")),
 ];
 
 const DEFAULT_LANG: &str = "en";
@@ -341,9 +342,24 @@ pub fn html_lang(code: &str) -> &str {
     }
 }
 
-/// Register the `t(key, **kwargs)` function and the `html_lang` filter on a
-/// minijinja environment. Templates pull the active language from the
-/// rendering context's `lang` var.
+/// The writing direction for a locale code, for `dir="rtl"` on `<html>` and
+/// email bodies. Unknown and LTR locales return `"ltr"`.
+pub fn html_dir(code: &str) -> &str {
+    let primary = code
+        .split(['-', '_'])
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    match primary.as_str() {
+        "ar" | "arc" | "ckb" | "dv" | "fa" | "he" | "iw" | "ks" | "ps" | "sd" | "ug" | "ur"
+        | "yi" => "rtl",
+        _ => "ltr",
+    }
+}
+
+/// Register the `t(key, **kwargs)` function and the `html_lang`/`html_dir`
+/// filters on a minijinja environment. Templates pull the active language
+/// from the rendering context's `lang` var.
 pub fn register(env: &mut Environment<'static>) {
     env.add_function("t", t_function);
     // Named for what they return, not `duration`, which pages use as a
@@ -359,6 +375,7 @@ pub fn register(env: &mut Environment<'static>) {
             .unwrap_or_default()
     });
     env.add_filter("html_lang", |code: String| html_lang(&code).to_string());
+    env.add_filter("html_dir", |code: String| html_dir(&code).to_string());
 }
 
 /// The language a template renders in: its context's `lang`, else English.
@@ -741,6 +758,16 @@ mod tests {
         assert_eq!(super::html_lang("pt"), "pt-BR");
         assert_eq!(super::html_lang("fr"), "fr");
         assert_eq!(super::html_lang(""), "en");
+    }
+
+    #[test]
+    fn html_dir_marks_rtl_locales() {
+        for rtl in ["ar", "ar-SA", "ar_EG", "he", "fa", "ur-PK", "ckb"] {
+            assert_eq!(super::html_dir(rtl), "rtl", "{rtl}");
+        }
+        for ltr in ["en", "fr", "pt-BR", "de-formal", "ru", ""] {
+            assert_eq!(super::html_dir(ltr), "ltr", "{ltr}");
+        }
     }
 
     // --- Formal German (de-formal) ---
@@ -1742,6 +1769,7 @@ mod tests {
             ("et", &["one", "other"]),
             ("nl", &["one", "other"]),
             ("ru", &["one", "few", "many"]),
+            ("ar", &["zero", "one", "two", "few", "many", "other"]),
         ];
         let plural_keys: Vec<&str> = message_values("en")
             .into_iter()

@@ -41,6 +41,7 @@ pub(super) struct BookingStats {
     pub pending: i64,
     pub cancelled: i64,
     pub declined: i64,
+    pub expired: i64,
     /// Bookings made (any status) in the last 30 days, and the 30 before.
     pub created_30d: i64,
     pub created_prev_30d: i64,
@@ -72,6 +73,7 @@ pub(super) struct WeekBucket {
     /// Cancelled and declined together. Drawn as a count under the axis,
     /// not stacked on the bar.
     pub ended: i64,
+    pub expired: i64,
     pub total: i64,
     /// Confirmed plus pending: what the bar stacks.
     pub active: i64,
@@ -406,15 +408,18 @@ async fn booking_figures(
     // Four reads rather than one pass computing every figure per row: each
     // windowed figure is narrowed by an index first (see `day_floor`), so
     // `datetime()` runs on the rows of the window, not on every booking.
-    let (total, confirmed, pending, cancelled, declined): (i64, i64, i64, i64, i64) =
-        sqlx::query_as(
+    let status = super::dashboard::booking_status_sql().replace("datetime('now')", "datetime(?1)");
+    let (total, confirmed, pending, cancelled, declined, expired): (i64, i64, i64, i64, i64, i64) =
+        sqlx::query_as(&format!(
             "SELECT COUNT(*),
-                    COALESCE(SUM(status = 'confirmed'), 0),
-                    COALESCE(SUM(status = 'pending'), 0),
-                    COALESCE(SUM(status = 'cancelled'), 0),
-                    COALESCE(SUM(status = 'declined'), 0)
-             FROM bookings",
-        )
+                    COUNT(*) FILTER (WHERE b.status = 'confirmed'),
+                    COUNT(*) FILTER (WHERE b.status = 'pending' AND {status} = 'pending'),
+                    COUNT(*) FILTER (WHERE b.status = 'cancelled'),
+                    COUNT(*) FILTER (WHERE b.status = 'declined' AND b.pending_expired_at IS NULL),
+                    COUNT(*) FILTER (WHERE {status} = 'expired')
+             FROM bookings b"
+        ))
+        .bind(&t_now)
         .fetch_one(pool)
         .await
         .unwrap_or_default();
@@ -448,6 +453,7 @@ async fn booking_figures(
         pending,
         cancelled,
         declined,
+        expired,
         created_30d,
         created_prev_30d,
         upcoming,
@@ -461,6 +467,7 @@ async fn booking_figures(
         ("pending", b.pending),
         ("cancelled", b.cancelled),
         ("declined", b.declined),
+        ("expired", b.expired),
     ]
     .into_iter()
     .map(|(key, count)| StatusSegment {
@@ -473,10 +480,11 @@ async fn booking_figures(
     // --- Bookings per week, by the day they were made ---
     let starts = week_starts(now.date_naive(), week_start);
     let first = starts[0];
-    let per_day: Vec<(String, String, i64)> = sqlx::query_as(
-        "SELECT date(created_at) AS day, status, COUNT(*) FROM bookings
-         WHERE created_at >= ? AND date(created_at) >= ? GROUP BY day, status",
-    )
+    let per_day: Vec<(String, String, i64)> = sqlx::query_as(&format!(
+        "SELECT date(created_at) AS day, {status} AS display_status, COUNT(*) FROM bookings b
+         WHERE created_at >= ?2 AND date(created_at) >= ?3 GROUP BY day, display_status"
+    ))
+    .bind(&t_now)
     .bind(day_floor(first.and_time(NaiveTime::MIN).and_utc()))
     .bind(first.format("%Y-%m-%d").to_string())
     .fetch_all(pool)
@@ -507,6 +515,7 @@ async fn booking_figures(
         match status.as_str() {
             "confirmed" => bucket.confirmed += count,
             "pending" => bucket.pending += count,
+            "expired" => bucket.expired += count,
             _ => bucket.ended += count,
         }
         bucket.total += count;
@@ -649,11 +658,14 @@ async fn live_stats(pool: &SqlitePool, now: DateTime<Utc>, figures: BookingFigur
     };
 
     // --- Pending requests about to expire: an attention item, so live ---
-    stats.bookings.pending_expiring_24h = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM bookings
-         WHERE status = 'pending' AND pending_expires_at IS NOT NULL
-           AND datetime(pending_expires_at) <= datetime(?)",
-    )
+    let open = super::pending::PENDING_OPEN_SQL.replace("datetime('now')", "datetime(?1)");
+    stats.bookings.pending_expiring_24h = sqlx::query_scalar(&format!(
+        "SELECT COUNT(*) FROM bookings b
+         WHERE b.status = 'pending' AND {open}
+           AND (datetime(b.pending_expires_at) <= datetime(?2)
+                OR (b.time_version = 1 AND datetime(b.start_at) <= datetime(?2)))"
+    ))
+    .bind(sql_time(now))
     .bind(sql_time(now + Duration::hours(24)))
     .fetch_one(pool)
     .await

@@ -571,8 +571,8 @@ pub async fn send_host_approval_request(
     send_host_approval_email(config, details, confirm_token, base_url, None, None).await
 }
 
-/// The one reminder a host gets for a request still unanswered halfway to its
-/// expiry (#234): the approval request again, with the same Approve/Decline
+/// A reminder for an unanswered request (#234, #497). Repeat the approval
+/// request with the same Approve/Decline
 /// buttons, saying when the request will be declined on its own.
 /// `expires` is the deadline; it is written out in the host's timezone and
 /// language, like the booking date. `host_notes` are the booking's host

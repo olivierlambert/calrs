@@ -1934,6 +1934,18 @@ mod tests {
         assert_eq!(decode_param_value("a^xb^"), "a^xb^");
     }
 
+    #[tokio::test]
+    async fn a_reused_test_origin_does_not_inherit_the_google_api() {
+        let (base, server) = super::fake::serve(Default::default()).await;
+        let client = || crate::caldav::CaldavClient::with_bearer(&base, "test-token");
+        assert!(client().google_calendar_api().is_some());
+        server.abort();
+        let _ = server.await;
+        // A later plain CalDAV listener can get the exact same loopback
+        // port. No actual rebind is needed to exercise client construction.
+        assert!(client().google_calendar_api().is_none());
+    }
+
     /// Any other CalDAV server keeps the ATTENDEE lines (with
     /// SCHEDULE-AGENT=CLIENT) and sees no Calendar API call.
     #[tokio::test]
@@ -2242,10 +2254,20 @@ pub(crate) mod fake {
     pub(crate) async fn serve_plain(
         fake: Arc<FakeGoogle>,
     ) -> (String, tokio::task::JoinHandle<()>) {
+        serve_at_loopback(fake, false).await
+    }
+
+    async fn serve_at_loopback(
+        fake: Arc<FakeGoogle>,
+        google: bool,
+    ) -> (String, tokio::task::JoinHandle<()>) {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
+        let registration = google
+            .then(|| crate::caldav::CaldavClient::treat_as_google(&base, format!("{base}/api")));
         let app = Router::new().fallback(handle).with_state(fake);
         let server = tokio::spawn(async move {
+            let _registration = registration;
             axum::serve(listener, app).await.unwrap();
         });
         (base, server)
@@ -2254,9 +2276,7 @@ pub(crate) mod fake {
     /// Serve `fake` as Google: every `CaldavClient` built for the returned
     /// base URL takes the Calendar API detour, against the fake's `/api`.
     pub(crate) async fn serve(fake: Arc<FakeGoogle>) -> (String, tokio::task::JoinHandle<()>) {
-        let (base, server) = serve_plain(fake).await;
-        crate::caldav::CaldavClient::treat_as_google(&base, &format!("{base}/api"));
-        (base, server)
+        serve_at_loopback(fake, true).await
     }
 
     /// Every Calendar API write carries `sendUpdates=none`, and no CalDAV

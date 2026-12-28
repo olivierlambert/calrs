@@ -85,7 +85,8 @@
   /* The tenant logo (partials/public_logo.html, light and dark), quiet and
      left. Its images keep base.html's display rules, which pick the one
      for the theme. */
-  .lp-top .logo { text-align: left; margin-bottom: 1.5rem; }
+  .lp-top .logo { text-align: start; margin-bottom: 1.5rem; }
+  [dir="rtl"] .lp-top .logo img { object-position: right center; }
   .lp-top .logo img { max-height: 72px; max-width: 320px; object-fit: contain; object-position: left center; vertical-align: top; }
   @media (max-width: 760px) {
     .lp-top .logo img { max-height: 48px; max-width: 240px; }
@@ -149,8 +150,8 @@
   .lp-tt-toggle[aria-pressed="true"] { color: var(--text); background: var(--surface); border-color: var(--text-muted); }
   .lp-tt-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .lp-tt-toggle[hidden] { display: none; }
-  .lp-tt { border-collapse: collapse; margin: 0.15rem 0 0 calc(1.05em + 0.5rem); font-variant-numeric: tabular-nums; }
-  .lp-tt th { font-weight: 400; text-align: left; padding: 0.05rem 1.1rem 0.05rem 0; white-space: nowrap; color: var(--text-secondary); }
+  .lp-tt { border-collapse: collapse; margin: 0.15rem 0 0; margin-inline-start: calc(1.05em + 0.5rem); font-variant-numeric: tabular-nums; }
+  .lp-tt th { font-weight: 400; text-align: start; padding-block: 0.05rem; padding-inline: 0 1.1rem; white-space: nowrap; color: var(--text-secondary); }
   .lp-tt th, .lp-tt td { vertical-align: top; }
   .lp-tt td { padding: 0.05rem 0; color: var(--text); }
   .lp-where { overflow-wrap: anywhere; display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.55rem; }
@@ -176,7 +177,7 @@
   .card.lp-cardlist + .card.lp-cardlist { margin-top: 1.25rem; }
   .lp-cardlist .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; padding: 0.75rem 1rem 0.7rem; background: var(--card-head); }
   .lp-cardlist .card-head h2 { margin: 0; font-size: 0.95rem; line-height: 1.3; font-weight: 640; color: var(--text); }
-  .lp-cardlist .card-head h2 .num { margin-left: 0.4rem; color: var(--text-muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+  .lp-cardlist .card-head h2 .num { margin-inline-start: 0.4rem; color: var(--text-muted); font-weight: 500; font-variant-numeric: tabular-nums; }
   .lp-cardlist .card-body { padding: 0; }
   .lp-list { list-style: none; margin: 0; }
   .lp-row {
@@ -215,7 +216,7 @@
   .lp-et-title:focus-visible { outline: none; }
   .lp-et-title:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -2px; }
   .lp-row:hover .lp-et-title, .lp-et-title:focus-visible { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
-  .lp-vis { margin-left: 0.5rem; font-size: 0.8rem; font-weight: 400; color: var(--text-secondary); }
+  .lp-vis { margin-inline-start: 0.5rem; font-size: 0.8rem; font-weight: 400; color: var(--text-secondary); }
   .lp-desc { margin-top: 0.3rem; color: var(--text-secondary); font-size: 0.925rem; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .lp-desc a { position: relative; z-index: 1; color: var(--text); }
   .lp-desc a:hover { color: var(--accent); }
@@ -242,7 +243,7 @@
   .lp-foot { margin-top: 2.5rem; margin-bottom: 2.5rem; font-size: 0.8rem; color: var(--text-muted); }
   .lp-foot a { color: var(--text-muted); text-decoration: none; }
   .lp-foot a:hover { color: var(--text); }
-  .lp-foot img { width: 17px; height: 14px; vertical-align: -2px; margin-left: 0.2rem; }
+  .lp-foot img { width: 17px; height: 14px; vertical-align: -2px; margin-inline-start: 0.2rem; }
 
   @media (max-width: 560px) {
     body { padding: 2.25rem 1rem 2rem; }
@@ -261,7 +262,7 @@
     .lp-name { font-size: 2rem; }
     .card.lp-cardlist { margin: 0; }
     .lp-cardlist .card-head { padding: 0.65rem 0.85rem 0.6rem; }
-    .lp-row { grid-template-columns: 5rem minmax(0, 1fr); gap: 0 0.75rem; min-height: 44px; padding: 0.95rem 0.85rem 0.95rem 0.5rem; }
+    .lp-row { grid-template-columns: 5rem minmax(0, 1fr); gap: 0 0.75rem; min-height: 44px; padding-block: 0.95rem; padding-inline: 0.5rem 0.85rem; }
     .lp-dur { grid-row: span 2; }
     .lp-facts { grid-column: 2; flex-direction: row; flex-wrap: wrap; gap: 0.2rem 1rem; padding-top: 0.5rem; }
   }

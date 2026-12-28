@@ -9,7 +9,8 @@ calrs connects to any CalDAV server to read your calendar for free/busy computat
 1. Go to **Dashboard > Calendar sources > + Add**
 2. Select your provider (BlueMind, Nextcloud, Fastmail, Baikal, etc.) — the URL is auto-filled
 3. Enter your username and password
-4. Click **Add source**
+4. Click **Add source**.
+5. Check the calendars you want to read and click **Save and sync**. Choose a write-back calendar if you want calrs to add confirmed bookings to it.
 
 The connection is tested automatically before saving. Use "Skip connection test" if your server doesn't respond to OPTIONS requests (e.g., BlueMind).
 
@@ -38,6 +39,7 @@ calrs source add --url https://mail.company.com/dav/ \
 | SOGo | `https://mail.example.com/SOGo/dav/` |
 | Radicale | `https://cal.example.com/` |
 | Baikal | `https://cal.example.com/dav.php/` |
+| Kerio Connect | `https://mail.example.com/caldav/` |
 
 > **Tip:** Use app-specific passwords for Fastmail and iCloud.
 
@@ -70,18 +72,33 @@ calrs sync --full
 
 From the dashboard, click **Sync** on any source to trigger a sync.
 
-Sync pulls all VEVENT data from your calendars and stores it in the local SQLite database. Events are upserted by UID (and RECURRENCE-ID for modified instances), so re-syncing is safe.
+Sync pulls VEVENT data from your selected calendars and stores it in the local SQLite database. Events are upserted by UID (and RECURRENCE-ID for modified instances), so re-syncing is safe.
 
 ### Choosing which calendars are synced
 
-Some servers (Kerio Connect, for instance) list every calendar the account subscribed to, colleagues' calendars included. Click **Calendars** on a source to pick the ones calrs syncs. An unchecked calendar is still listed, but its events are never fetched, its cached events are dropped at once, and it never blocks availability. Newly discovered calendars are synced until you uncheck them. A calendar does not need to be synced to receive bookings through write-back.
+Some servers (Kerio Connect, for instance) list every calendar the account subscribed to, colleagues' calendars included. Click **Calendars** on a source to pick the ones calrs syncs. An unchecked calendar is still listed, but its events are never fetched, its cached events are dropped at once, and it never blocks availability. A calendar does not need to be synced to receive bookings through write-back.
+
+For a new CalDAV, Google Calendar, personal Exchange or Microsoft 365 connection, calrs lists calendars before reading any events. The dashboard opens the selection on the edit page for password connections and on **Calendars** for Google or Microsoft. Check the calendars you want and click **Save and sync**. If you leave without saving, the source stays connected with all calendars unchecked.
+
+After an upgrade, each existing calendar keeps its setting. New calendars, including ones shared with you later, appear unchecked by default. To include them automatically, check **Also sync calendars that appear on this source later** and save. This applies only to calendars discovered after you save. Administrator-managed Exchange sources continue syncing new calendars automatically.
+
+Changing the account or server of a password source resets its calendar selection, cached events, write destination and automatic sync setting. A password rotation on the same connection keeps these settings.
 
 ```bash
+# Add a source. Nothing is synced until you enable calendars.
+calrs source add --url https://dav.example.com/ --username me --name Work
+
 # List a source's calendars
 calrs source calendars <id-prefix>
 
+# Read the calendar list from the server, without fetching events (CalDAV)
+calrs source calendars <id-prefix> --discover
+
 # Stop syncing one, sync another (calendar ID prefix, href or display name)
 calrs source calendars <id-prefix> --disable "Colleague" --enable "Personal"
+
+# Sync calendars that appear later at once (false turns it off again)
+calrs source calendars <id-prefix> --sync-new true
 ```
 
 The **Conflict calendars** section of an event type then picks, among the synced calendars, the ones that count for that event type. If none of the calendars it picked is synced any more, it falls back to every synced busy calendar, as when it picks none, so turning calendars off never leaves an event type with no conflicts at all.

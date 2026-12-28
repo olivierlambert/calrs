@@ -740,7 +740,7 @@ fn greeting_follows_the_users_clock() {
 fn day_sentence_tells_the_next_meeting_and_the_requests() {
     let today = NaiveDate::from_ymd_opt(2026, 11, 7).unwrap();
     let sentence = |next: Option<&minijinja::Value>, more: i64, pending: i64| {
-        ov::day_sentence("en", today, next, more, pending)
+        ov::day_sentence("en", today, next, more, pending).join(" ")
     };
     // Tomorrow, one request.
     let tomorrow = next_meeting("2026-11-08", false, 0);
@@ -781,7 +781,7 @@ fn day_sentence_tells_the_next_meeting_and_the_requests() {
         "Nothing is booked in the next 14 days. 3 requests are waiting for your answer."
     );
     // Polish needs few and many.
-    let pl = |pending| ov::day_sentence("pl", today, None, 0, pending);
+    let pl = |pending| ov::day_sentence("pl", today, None, 0, pending).join(" ");
     assert!(
         pl(2).ends_with("2 prośby czekają na twoją odpowiedź."),
         "{}",
@@ -794,7 +794,7 @@ fn day_sentence_tells_the_next_meeting_and_the_requests() {
     );
     // Formal German addresses the reader with Sie.
     assert_eq!(
-        ov::day_sentence("de-formal", today, Some(&tomorrow), 0, 1),
+        ov::day_sentence("de-formal", today, Some(&tomorrow), 0, 1).join(" "),
         "Morgen treffen Sie Jonas Weber um 10:00. Eine Anfrage wartet auf Ihre Antwort."
     );
 }
@@ -1075,11 +1075,20 @@ async fn overview_links_only_the_bookings_the_bookings_page_lists() {
         .unwrap();
     let other = insert_role_user(&pool, "other@example.com", "user").await;
     let team_et = collective_with_excluded_member(&pool, &me, &other).await;
-    // Both on today's ruler: started ten minutes ago, or at midnight.
+    // The pending request must still be open. The team call is on today's ruler.
     let now = Utc::now();
     let midnight = now.date_naive().and_time(NaiveTime::MIN).and_utc();
     let start = (now - Duration::minutes(10)).max(midnight);
-    insert_stat_booking(&pool, &et_id, "Own Pending", start, "pending", None, None).await;
+    insert_stat_booking(
+        &pool,
+        &et_id,
+        "Own Pending",
+        now + Duration::hours(1),
+        "pending",
+        None,
+        None,
+    )
+    .await;
     insert_stat_booking(&pool, &team_et, "Team Call", start, "confirmed", None, None).await;
     let id_of = |guest: &'static str| {
         let pool = pool.clone();
@@ -1606,4 +1615,89 @@ async fn calendar_busy_reads_events_stored_a_day_ahead_in_another_timezone() {
         busy,
         vec![(dt(2026, 12, 15, 23, 30), dt(2026, 12, 16, 0, 0))]
     );
+}
+
+#[test]
+fn pending_decision_crosses_the_repeated_hour_in_paris() {
+    // At 02:45 CEST there are 30 minutes until 02:15 CET.
+    let now = dt(2026, 10, 25, 0, 45)
+        .and_utc()
+        .with_timezone(&chrono_tz::Europe::Paris);
+    let deadline = dt(2026, 10, 25, 1, 15);
+    let render = |until| {
+        ov::pending_row(
+            "fr",
+            deadline,
+            dt(2026, 10, 25, 2, 45),
+            until,
+            Some(now.naive_utc()),
+            now,
+        )
+    };
+    let row = render(deadline).unwrap();
+    assert_eq!(row.get_attr("remaining").unwrap().as_str(), Some("30 min"));
+    assert!(row
+        .get_attr("received")
+        .unwrap()
+        .to_string()
+        .ends_with("02:45"));
+    assert!(row
+        .get_attr("day_time")
+        .unwrap()
+        .to_string()
+        .ends_with("02:15"));
+    assert!(!row.get_attr("earlier").unwrap().is_true());
+    assert!(render(now.naive_utc()).is_none());
+    assert!(render(now.naive_utc() - Duration::seconds(1)).is_none());
+}
+
+#[tokio::test]
+async fn pending_decisions_put_the_first_deadline_before_the_first_meeting() {
+    let (app, pool, session, et) = setup_test_app().await;
+    let now = Utc::now();
+    for (name, days) in [("FirstMeeting", 2), ("FirstDeadline", 3), ("TooLate", 4)] {
+        insert_stat_booking(
+            &pool,
+            &et,
+            name,
+            now + Duration::days(days),
+            "pending",
+            None,
+            None,
+        )
+        .await;
+    }
+    sqlx::query("UPDATE bookings SET pending_received_at = '2025-01-02 07:30:00',
+          pending_expires_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', CASE guest_name WHEN 'TooLate' THEN '-1 minute' ELSE '+1 hour' END)
+          WHERE guest_name != 'FirstMeeting'").execute(&pool).await.unwrap();
+    sqlx::query("UPDATE users SET timezone = 'Europe/Paris'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let page = body_string(
+        app.oneshot(get_authed("/dashboard", &session))
+            .await
+            .unwrap(),
+    )
+    .await;
+    let queue = page
+        .split_once("id=\"ov-pending\"")
+        .unwrap()
+        .1
+        .split_once("</section>")
+        .unwrap()
+        .0;
+    assert!(queue.find("FirstDeadline").unwrap() < queue.find("FirstMeeting").unwrap());
+    assert!(!queue.contains("TooLate"));
+    for label in [
+        "Received",
+        "08:30",
+        "Expires",
+        "Time to decide",
+        "Until meeting start",
+        "<strong>Urgent",
+        "role=\"timer\"",
+    ] {
+        assert!(queue.contains(label), "missing {label}");
+    }
 }

@@ -388,7 +388,7 @@ async fn approve_booking_via_email_token() {
     let cancel_tok = uuid::Uuid::new_v4().to_string();
     let resched_tok = uuid::Uuid::new_v4().to_string();
     let confirm_tok = uuid::Uuid::new_v4().to_string();
-    sqlx::query("INSERT INTO bookings (id, event_type_id, uid, guest_name, guest_email, guest_timezone, start_at, end_at, status, cancel_token, reschedule_token, confirm_token) VALUES (?, ?, 'uid-approve', 'Guest', 'guest@test.com', 'UTC', '2026-06-20T10:00:00', '2026-06-20T10:30:00', 'pending', ?, ?, ?)")
+    sqlx::query("INSERT INTO bookings (id, event_type_id, uid, guest_name, guest_email, guest_timezone, start_at, end_at, status, cancel_token, reschedule_token, confirm_token) VALUES (?, ?, 'uid-approve', 'Guest', 'guest@test.com', 'UTC', strftime('%Y-06-20T10:00:00', 'now', '+1 year'), strftime('%Y-06-20T10:30:00', 'now', '+1 year'), 'pending', ?, ?, ?)")
         .bind(&booking_id)
         .bind(&et_id)
         .bind(&cancel_tok)
@@ -461,7 +461,7 @@ async fn approve_booking_renders_time_in_guest_timezone() {
     let cancel_tok = uuid::Uuid::new_v4().to_string();
     let resched_tok = uuid::Uuid::new_v4().to_string();
     let confirm_tok = uuid::Uuid::new_v4().to_string();
-    sqlx::query("INSERT INTO bookings (id, event_type_id, uid, guest_name, guest_email, guest_timezone, start_at, end_at, status, cancel_token, reschedule_token, confirm_token) VALUES (?, ?, 'uid-approve-tz', 'Guest', 'guest@test.com', 'Europe/Paris', '2026-06-20T10:00:00', '2026-06-20T10:30:00', 'pending', ?, ?, ?)")
+    sqlx::query("INSERT INTO bookings (id, event_type_id, uid, guest_name, guest_email, guest_timezone, start_at, end_at, status, cancel_token, reschedule_token, confirm_token) VALUES (?, ?, 'uid-approve-tz', 'Guest', 'guest@test.com', 'Europe/Paris', strftime('%Y-06-20T10:00:00', 'now', '+1 year'), strftime('%Y-06-20T10:30:00', 'now', '+1 year'), 'pending', ?, ?, ?)")
         .bind(&booking_id)
         .bind(&et_id)
         .bind(&cancel_tok)
@@ -497,7 +497,7 @@ async fn decline_booking_via_email_token() {
     let cancel_tok = uuid::Uuid::new_v4().to_string();
     let resched_tok = uuid::Uuid::new_v4().to_string();
     let confirm_tok = uuid::Uuid::new_v4().to_string();
-    sqlx::query("INSERT INTO bookings (id, event_type_id, uid, guest_name, guest_email, guest_timezone, start_at, end_at, status, cancel_token, reschedule_token, confirm_token) VALUES (?, ?, 'uid-decline', 'Guest', 'guest@test.com', 'UTC', '2026-06-21T10:00:00', '2026-06-21T10:30:00', 'pending', ?, ?, ?)")
+    sqlx::query("INSERT INTO bookings (id, event_type_id, uid, guest_name, guest_email, guest_timezone, start_at, end_at, status, cancel_token, reschedule_token, confirm_token) VALUES (?, ?, 'uid-decline', 'Guest', 'guest@test.com', 'UTC', strftime('%Y-06-21T10:00:00', 'now', '+1 year'), strftime('%Y-06-21T10:30:00', 'now', '+1 year'), 'pending', ?, ?, ?)")
         .bind(&booking_id)
         .bind(&et_id)
         .bind(&cancel_tok)
@@ -608,7 +608,7 @@ async fn decline_booking_via_post() {
     let cancel_tok = uuid::Uuid::new_v4().to_string();
     let resched_tok = uuid::Uuid::new_v4().to_string();
     let confirm_tok = uuid::Uuid::new_v4().to_string();
-    sqlx::query("INSERT INTO bookings (id, event_type_id, uid, guest_name, guest_email, guest_timezone, start_at, end_at, status, cancel_token, reschedule_token, confirm_token) VALUES (?, ?, 'uid-dec-post', 'Guest', 'guest@test.com', 'UTC', '2026-07-01T10:00:00', '2026-07-01T10:30:00', 'pending', ?, ?, ?)")
+    sqlx::query("INSERT INTO bookings (id, event_type_id, uid, guest_name, guest_email, guest_timezone, start_at, end_at, status, cancel_token, reschedule_token, confirm_token) VALUES (?, ?, 'uid-dec-post', 'Guest', 'guest@test.com', 'UTC', strftime('%Y-07-01T10:00:00', 'now', '+1 year'), strftime('%Y-07-01T10:30:00', 'now', '+1 year'), 'pending', ?, ?, ?)")
         .bind(&booking_id)
         .bind(&et_id)
         .bind(&cancel_tok)
@@ -976,6 +976,405 @@ async fn host_cancel_unaffected_by_notice() {
 
 // --- Host reschedule ---
 
+/// Both POST routes must keep the original request alive after COMMIT.
+/// Drop the HTTP future before notification work and wait for its one invite.
+#[tokio::test]
+async fn reschedule_finishes_after_host_or_guest_disconnects_at_commit() {
+    let _env = crate::test_support::ENV_LOCK.lock().await;
+    assert!(!crate::email::smtp_env_active());
+    for host in [true, false] {
+        let (app, pool, session, et_id) = setup_test_app().await;
+        sqlx::query("UPDATE event_types SET timezone = 'UTC' WHERE id = ?")
+            .bind(&et_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let (port, messages) = spawn_capturing_mta().await;
+        use_capturing_mta(&pool, port).await;
+        let id = insert_v1_booking(
+            &pool,
+            &et_id,
+            "move@test.com",
+            Utc::now() + Duration::days(7),
+            30,
+            "confirmed",
+            &[],
+        )
+        .await;
+        let token: String =
+            sqlx::query_scalar("SELECT reschedule_token FROM bookings WHERE id = ?")
+                .bind(&id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        let date = far_future_monday();
+        let fields = format!("_csrf=move&date={date}&time=10%3A00&tz=UTC");
+        let request = if host {
+            post_form(
+                &format!("/dashboard/bookings/{id}/move"),
+                &session,
+                "move",
+                &format!("{fields}&host_revision=confirmed-0"),
+            )
+        } else {
+            post_form_unauthed(&format!("/booking/reschedule/{token}"), "move", &fields)
+        };
+        let committed = crate::test_support::arm(&format!("reschedule-committed:{token}"));
+        tokio::select! {
+            biased;
+            _ = committed.notify.notified() => {}
+            response = app.oneshot(request) => panic!("reschedule did not pause after commit: {response:?}"),
+        }
+        let invite = mail_to(&messages, "move@test.com").await;
+        assert!(invite.contains("SEQUENCE:1"));
+        assert!(invite.contains(&format!("DTSTART:{}T100000Z", date.replace('-', ""))));
+        let state: (String, i64) =
+            sqlx::query_as("SELECT start_at, ics_sequence FROM bookings WHERE id = ?")
+                .bind(&id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(state, (format!("{date}T10:00:00Z"), 1));
+    }
+}
+
+#[tokio::test]
+async fn host_move_uses_profile_zone_unless_the_host_selects_another() {
+    let (app, pool, session, et_id) = setup_test_app().await;
+    sqlx::query("UPDATE users SET timezone = 'Asia/Tokyo'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE event_types SET timezone = 'UTC' WHERE id = ?")
+        .bind(&et_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let id = insert_v1_booking(
+        &pool,
+        &et_id,
+        "zone@test.com",
+        Utc::now() + Duration::days(5),
+        30,
+        "confirmed",
+        &[],
+    )
+    .await;
+    let uri = format!("/dashboard/bookings/{id}/move");
+    let picker = body_string(
+        app.clone()
+            .oneshot(get_authed(&uri, &session))
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(selected_options(&picker, "tz-select"), ["Asia/Tokyo"]);
+    assert!(!picker.contains("if (!params.has('tz'))"));
+    let date = far_future_monday();
+    let preview = body_string(
+        app.clone()
+            .oneshot(get_authed(
+                &format!("{uri}?date={date}&time=19%3A00"),
+                &session,
+            ))
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(preview.matches(" Asia&#x2f;Tokyo</bdi>").count(), 2);
+    // Paris jumps from 01:59 to 03:00. Preview the actual end of a
+    // 30-minute meeting across that gap, in the explicitly selected zone.
+    let other = body_string(
+        app.clone()
+            .oneshot(get_authed(
+                &format!("{uri}?date=2030-03-31&time=01%3A45&tz=Europe%2FParis"),
+                &session,
+            ))
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert!(other.contains("03:15</span> Europe&#x2f;Paris</bdi>"));
+    let moved = body_string(
+        app.oneshot(post_form(
+            &uri,
+            &session,
+            "move",
+            &format!("_csrf=move&date={date}&time=19%3A00&host_revision=confirmed-0"),
+        ))
+        .await
+        .unwrap(),
+    )
+    .await;
+    assert!(moved.contains(r#"<bdi dir="ltr">Asia&#x2f;Tokyo</bdi>"#));
+    let stored: (String, String) =
+        sqlx::query_as("SELECT start_at, guest_timezone FROM bookings WHERE id = ?")
+            .bind(&id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(stored, (format!("{date}T10:00:00Z"), "UTC".into()));
+}
+
+#[tokio::test]
+async fn host_direct_move_requires_owner_and_csrf_and_keeps_confirmation() {
+    let (app, pool, session, et_id) = setup_test_app().await;
+    // Guest actions would be inside this notice window; the authenticated
+    // host must still be able to move the booking.
+    sqlx::query("UPDATE event_types SET requires_confirmation = 1, reschedule_notice_min = 86400 WHERE id = ?")
+        .bind(&et_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE users SET language = 'en', timezone = 'UTC' WHERE id = (SELECT a.user_id FROM event_types et JOIN accounts a ON a.id = et.account_id WHERE et.id = ?)")
+        .bind(&et_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let monday = NaiveDate::parse_from_str(&far_future_monday(), "%Y-%m-%d").unwrap();
+    let start = Utc.from_utc_datetime(&monday.and_hms_opt(14, 0, 0).unwrap());
+    let id = insert_v1_booking(&pool, &et_id, "guest@test.com", start, 30, "confirmed", &[]).await;
+    sqlx::query(
+        "UPDATE bookings SET guest_timezone = 'Europe/Paris', language = 'fr' WHERE id = ?",
+    )
+    .bind(&id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let tuesday = (monday + Duration::days(1)).format("%Y-%m-%d").to_string();
+    let uri = format!("/dashboard/bookings/{id}/move");
+    let original: String = sqlx::query_scalar("SELECT start_at FROM bookings WHERE id = ?")
+        .bind(&id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+
+    let (_, other_session) =
+        insert_test_user_with_session(&pool, "Other", "other-move@test.com", "othermove").await;
+    assert_eq!(app.clone().oneshot(get(&uri)).await.unwrap().status(), 303);
+    assert_eq!(
+        app.clone()
+            .oneshot(get_authed(&uri, &other_session))
+            .await
+            .unwrap()
+            .status(),
+        404
+    );
+    let page = app
+        .clone()
+        .oneshot(get_authed(&uri, &session))
+        .await
+        .unwrap();
+    assert_eq!(page.status(), 200);
+    let token: String = sqlx::query_scalar("SELECT reschedule_token FROM bookings WHERE id = ?")
+        .bind(&id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let page_html = body_string(page).await;
+    assert!(page_html.contains("<html lang=\"en\">"));
+    assert!(
+        !page_html.contains(&token),
+        "host page must not expose the guest token"
+    );
+    let confirm_uri = format!("{uri}?date={tuesday}&time=10%3A00&tz=UTC");
+    let confirm_page = app
+        .clone()
+        .oneshot(get_authed(&confirm_uri, &session))
+        .await
+        .unwrap();
+    assert_eq!(confirm_page.status(), 200);
+    let confirm_html = body_string(confirm_page).await;
+    assert!(confirm_html.contains("<html lang=\"en\">"));
+    assert!(confirm_html.contains("Confirm reschedule"));
+    assert!(confirm_html.contains(r#"name="host_revision" value="confirmed-0""#));
+    assert!(!confirm_html.contains(&token));
+
+    let body = format!("_csrf=bad&host_revision=confirmed-0&date={tuesday}&time=10%3A00&tz=UTC");
+    let denied = app
+        .clone()
+        .oneshot(post_form(&uri, &session, "good", &body))
+        .await
+        .unwrap();
+    assert_eq!(denied.status(), 403);
+    let denied = app
+        .clone()
+        .oneshot(post_form(&uri, &other_session, "good", &body))
+        .await
+        .unwrap();
+    assert_eq!(denied.status(), 404);
+    let unchanged: String = sqlx::query_scalar("SELECT start_at FROM bookings WHERE id = ?")
+        .bind(&id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(unchanged, original);
+
+    let body = format!("_csrf=good&host_revision=confirmed-0&date={tuesday}&time=10%3A00&tz=UTC");
+    let moved = app
+        .clone()
+        .oneshot(post_form(&uri, &session, "good", &body))
+        .await
+        .unwrap();
+    assert_eq!(moved.status(), 200);
+    let moved_html = body_string(moved).await;
+    assert!(moved_html.contains("<html lang=\"en\">"));
+    assert!(moved_html.contains("Rescheduled!"));
+    assert!(moved_html.contains("/dashboard/bookings"));
+    let new_cancel: String = sqlx::query_scalar("SELECT cancel_token FROM bookings WHERE id = ?")
+        .bind(&id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(
+        !moved_html.contains(&new_cancel),
+        "host must not get a guest cancellation token"
+    );
+    let (new_start, status, guest_timezone, guest_language): (String, String, String, String) =
+        sqlx::query_as(
+            "SELECT start_at, status, guest_timezone, language FROM bookings WHERE id = ?",
+        )
+        .bind(&id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(new_start, format!("{tuesday}T10:00:00Z"));
+    assert_eq!(status, "confirmed");
+    assert_eq!(guest_timezone, "Europe/Paris");
+    assert_eq!(guest_language, "fr");
+    sqlx::query("UPDATE bookings SET status = 'cancelled' WHERE id = ?")
+        .bind(&id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        app.oneshot(get_authed(&uri, &session))
+            .await
+            .unwrap()
+            .status(),
+        404
+    );
+}
+
+#[tokio::test]
+async fn host_direct_move_confirms_pending_booking_with_meeting_link() {
+    let (app, pool, session, et_id) = setup_test_app().await;
+    sqlx::query("UPDATE event_types SET requires_confirmation = 1, location_type = 'jitsi_auto', location_value = NULL WHERE id = ?")
+        .bind(&et_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE auth_config SET jitsi_base_url = 'https://meet.example', jitsi_pattern = '{random}' WHERE id = 'singleton'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let owner_id: String = sqlx::query_scalar("SELECT a.user_id FROM event_types et JOIN accounts a ON a.id = et.account_id WHERE et.id = ?")
+        .bind(&et_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let secret = crate::crypto::encrypt_value(&[0u8; 32], "0123456789abcdef").unwrap();
+    sqlx::query("INSERT INTO webhooks (id, user_id, event_type_id, url, secret_enc) VALUES (?, ?, ?, 'https://93.184.215.14/hook', ?)")
+        .bind(uuid::Uuid::new_v4().to_string())
+        .bind(owner_id)
+        .bind(&et_id)
+        .bind(secret)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let monday = NaiveDate::parse_from_str(&far_future_monday(), "%Y-%m-%d").unwrap();
+    let start = Utc.from_utc_datetime(&monday.and_hms_opt(14, 0, 0).unwrap());
+    let id = insert_v1_booking(&pool, &et_id, "guest@test.com", start, 30, "pending", &[]).await;
+    let tuesday = (monday + Duration::days(1)).format("%Y-%m-%d").to_string();
+    let uri = format!("/dashboard/bookings/{id}/move");
+    let body = format!("_csrf=good&host_revision=pending-0&date={tuesday}&time=10%3A00&tz=UTC");
+    let response = app
+        .clone()
+        .oneshot(post_form(&uri, &session, "good", &body))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200);
+    let (status, meeting_url): (String, Option<String>) =
+        sqlx::query_as("SELECT status, meeting_url FROM bookings WHERE id = ?")
+            .bind(&id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(status, "confirmed");
+    assert!(meeting_url
+        .as_deref()
+        .is_some_and(|url| url.starts_with("https://meet.example/")));
+    // A replay, even with a different target time, cannot approve or move
+    // this booking again. Its URL is stable, unlike the guest's token.
+    let replay = app
+        .clone()
+        .oneshot(post_form(
+            &uri,
+            &session,
+            "good",
+            &body.replace("10%3A00", "12%3A00"),
+        ))
+        .await
+        .unwrap();
+    assert!(body_string(replay).await.contains("Invalid link"));
+    let deliveries: Vec<(String, String)> = sqlx::query_as(
+        "SELECT event, payload FROM webhook_deliveries WHERE booking_uid = (SELECT uid FROM bookings WHERE id = ?) ORDER BY seq",
+    )
+    .bind(&id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        deliveries
+            .iter()
+            .map(|(event, _)| event.as_str())
+            .collect::<Vec<_>>(),
+        ["booking.confirmed", "booking.rescheduled"]
+    );
+    for (_, payload) in deliveries {
+        let body: serde_json::Value = serde_json::from_str(&payload).unwrap();
+        assert_eq!(
+            body["booking"]["location"]["value"],
+            meeting_url.as_deref().unwrap()
+        );
+    }
+
+    // A previous confirmation changes attendee wording, but this new
+    // pending -> confirmed transition still needs a confirmed webhook.
+    let another = insert_v1_booking(
+        &pool,
+        &et_id,
+        "again@test.com",
+        start + Duration::hours(1),
+        30,
+        "pending",
+        &[],
+    )
+    .await;
+    sqlx::query("UPDATE bookings SET first_confirmed_at = datetime('now') WHERE id = ?")
+        .bind(&another)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let another_uri = format!("/dashboard/bookings/{another}/move");
+    let another_body =
+        format!("_csrf=good&host_revision=pending-0&date={tuesday}&time=11%3A00&tz=UTC");
+    let response = app
+        .oneshot(post_form(&another_uri, &session, "good", &another_body))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200);
+    let events: Vec<String> = sqlx::query_scalar(
+        "SELECT event FROM webhook_deliveries WHERE booking_uid = (SELECT uid FROM bookings WHERE id = ?) ORDER BY seq",
+    )
+    .bind(&another)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(events, ["booking.confirmed", "booking.rescheduled"]);
+}
+
 #[tokio::test]
 async fn host_reschedule_page_returns_200() {
     let (app, pool, session, et_id) = setup_test_app().await;
@@ -1299,6 +1698,7 @@ async fn guest_reschedule_picker_offers_every_timezone() {
     assert_eq!(response.status(), 200);
     let body = body_string(response).await;
     assert_eq!(selected_options(&body, "tz-select"), ["Europe/Bucharest"]);
+    assert!(body.contains("if (!params.has('tz'))"));
     assert!(body.contains(r#"<optgroup label="Pacific Ocean">"#));
     assert!(body.contains(r#"id="slot-offset-note" hidden"#));
 }
@@ -1417,6 +1817,63 @@ async fn booking_ics_is_served_for_a_valid_cancel_token() {
 
     let response = app.oneshot(get("/booking/ics/not-a-token")).await.unwrap();
     assert_eq!(response.status(), 404);
+}
+
+/// Downloads and calendar retries both honor the current opt-in. No need
+/// to recreate a booking to pick up a new agenda or stop sharing it.
+#[tokio::test]
+async fn invitation_description_is_opt_in_for_downloads_and_retries() {
+    let (app, pool, _, et_id) = setup_test_app().await;
+    sqlx::query("UPDATE event_types SET description = '**Project plan**' WHERE id = ?")
+        .bind(&et_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let id = insert_v1_booking(
+        &pool,
+        &et_id,
+        "agenda@example.com",
+        Utc::now() + chrono::Duration::days(5),
+        30,
+        "confirmed",
+        &[("notes", Some("Guest note".into()))],
+    )
+    .await;
+    let (uid, token): (String, String) =
+        sqlx::query_as("SELECT uid, cancel_token FROM bookings WHERE id = ?")
+            .bind(&id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+
+    for enabled in [None, Some(true), Some(false)] {
+        if let Some(enabled) = enabled {
+            sqlx::query("UPDATE event_types SET include_description_in_calendar = ? WHERE id = ?")
+                .bind(enabled)
+                .bind(&et_id)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        let response = app
+            .clone()
+            .oneshot(get(&format!("/booking/ics/{token}")))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 200);
+        let (details, _) = writeback::writeback_details(&pool, &uid).await.unwrap();
+        for ics in [
+            body_string(response).await,
+            crate::email::generate_ics_caldav(&details),
+        ] {
+            let expected = if enabled == Some(true) {
+                r"DESCRIPTION:Project plan\n\nGuest note"
+            } else {
+                "DESCRIPTION:Guest note"
+            };
+            assert!(ics.contains(expected), "{ics}");
+        }
+    }
 }
 
 #[tokio::test]
@@ -1647,4 +2104,29 @@ async fn a_guest_reschedule_cannot_move_a_claimed_booking_onto_the_claimants_tim
             .await
             .unwrap();
     assert_eq!(claimant.as_deref(), Some(bob.as_str()), "the claim is kept");
+}
+
+#[tokio::test]
+async fn reschedule_lookup_errors_are_not_reported_as_stale_links() {
+    let (app, pool, session, _) = setup_test_app().await;
+    // Keep sessions intact while making the reschedule lookups fail.
+    sqlx::query("ALTER TABLE bookings RENAME COLUMN reschedule_token TO unavailable_token")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let host = "/dashboard/bookings/id/move";
+    let guest = "/booking/reschedule/token";
+    let form = "_csrf=good&date=2030-01-01&time=10%3A00&tz=UTC&host_revision=pending-0";
+    for request in [
+        get_authed(host, &session),
+        post_form(host, &session, "good", form),
+        get(guest),
+        post_form_unauthed(guest, "good", form),
+    ] {
+        let response = app.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), 500);
+        let html = body_string(response).await;
+        assert!(!html.contains("Invalid link"));
+        assert!(!html.contains("reschedule_token"));
+    }
 }

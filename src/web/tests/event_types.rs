@@ -2098,6 +2098,141 @@ fn et_form_body(csrf: &str, overrides: &[(&str, &str)]) -> String {
         .join("&")
 }
 
+/// #474: both editors keep the host's choice, including after validation.
+#[tokio::test]
+async fn invitation_description_round_trips_on_personal_and_team_forms() {
+    let _env = crate::test_support::ENV_LOCK.lock().await;
+    let (app, pool, session, _) = setup_test_app().await;
+    let (team_id, _) = seed_team_event_type(&pool).await;
+    let csrf = "csrf-agenda";
+    let checked = r#"name="include_description_in_calendar" checked"#;
+
+    for (slug, create, edit) in [
+        (
+            "agenda",
+            "/dashboard/event-types/new",
+            "/dashboard/event-types/agenda/edit".to_owned(),
+        ),
+        (
+            "team-agenda",
+            "/dashboard/group-event-types/new",
+            format!("/dashboard/group-event-types/{team_id}/team-agenda/edit"),
+        ),
+    ] {
+        let mut fields = vec![("slug", slug), ("description", "Project plan")];
+        if slug == "team-agenda" {
+            fields.push(("team_id", &team_id));
+        }
+        let off = et_form_body(csrf, &fields);
+        fields.push(("include_description_in_calendar", "on"));
+        let on = et_form_body(csrf, &fields);
+        fields.push(("duration_min", "0"));
+        let invalid = et_form_body(csrf, &fields);
+        let response = app
+            .clone()
+            .oneshot(post_form(create, &session, csrf, &invalid))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 200);
+        assert!(body_string(response).await.contains(checked));
+
+        for (path, body, enabled) in [
+            (create, &on, true),
+            (edit.as_str(), &off, false),
+            (edit.as_str(), &on, true),
+        ] {
+            let response = app
+                .clone()
+                .oneshot(post_form(path, &session, csrf, body))
+                .await
+                .unwrap();
+            assert!(response.status().is_redirection(), "{path}");
+            let form = app
+                .clone()
+                .oneshot(get_authed(&edit, &session))
+                .await
+                .unwrap();
+            let html = body_string(form).await;
+            assert!(html.contains("Project plan"), "{edit}");
+            assert_eq!(html.contains(checked), enabled, "{edit}");
+        }
+    }
+}
+
+/// #472 and #484: the browser must allow the long values accepted by the server.
+#[tokio::test]
+async fn long_meeting_and_buffers_survive_the_event_type_form() {
+    let (app, pool, session, _) = setup_test_app().await;
+    let csrf = "csrf-long-meeting";
+    let response = app
+        .clone()
+        .oneshot(post_form(
+            "/dashboard/event-types/new",
+            &session,
+            csrf,
+            &et_form_body(
+                csrf,
+                &[
+                    ("duration_min", "660"),
+                    ("avail_schedule", "1:08:00-19:00"),
+                    ("buffer_before", "180"),
+                    ("buffer_after", "240"),
+                ],
+            ),
+        ))
+        .await
+        .unwrap();
+    assert!(response.status().is_redirection());
+    let form = body_string(
+        app.oneshot(get_authed(
+            "/dashboard/event-types/checked-meeting/edit",
+            &session,
+        ))
+        .await
+        .unwrap(),
+    )
+    .await;
+    let input = |name: &str| {
+        let (_, tail) = form.split_once(&format!("name=\"{name}\"")).unwrap();
+        tail.split_once('>').unwrap().0
+    };
+    assert!(input("duration_min").contains(r#"max="1440""#));
+    assert!(input("slot_interval_min").contains(r#"max="480""#));
+    for name in ["buffer_before", "buffer_after"] {
+        assert!(input(name).contains(&format!(
+            r#"max="{}""#,
+            crate::booking_window::MAX_BUFFER_MINUTES
+        )));
+    }
+
+    let (id, duration, before, after): (String, i32, i32, i32) = sqlx::query_as(
+        "SELECT id, duration_min, buffer_before, buffer_after FROM event_types WHERE slug = 'checked-meeting'",
+    ).fetch_one(&pool).await.unwrap();
+    assert_eq!((duration, before, after), (660, 180, 240));
+    let monday = NaiveDate::parse_from_str(&far_future_monday(), "%Y-%m-%d").unwrap();
+    let offset = (monday - Utc::now().date_naive()).num_days() as i32;
+    let days = compute_slots(
+        &pool,
+        &id,
+        duration,
+        before,
+        after,
+        0,
+        offset,
+        1,
+        BookingWindow::default(),
+        Tz::UTC,
+        Tz::UTC,
+        BusySource::Individual(vec![]),
+        None,
+    )
+    .await;
+    assert_eq!(days.len(), 1);
+    assert_eq!(days[0].slots.len(), 1);
+    assert_eq!(days[0].slots[0].start, "08:00");
+    assert_eq!(days[0].slots[0].end, "19:00");
+}
+
 /// Each bad input, the Fluent key it must be refused with.
 const INVALID_EVENT_TYPE_INPUTS: &[(&str, &str, &str)] = &[
     ("title", "   ", "form-error-event-type-title-required"),
@@ -2108,8 +2243,15 @@ const INVALID_EVENT_TYPE_INPUTS: &[(&str, &str, &str)] = &[
     ("duration_min", "0", "form-error-event-type-duration"),
     ("duration_min", "1441", "form-error-event-type-duration"),
     ("duration_min", "abc", "form-error-event-type-duration"),
+    ("buffer_before", "527041", "form-error-event-type-number"),
+    ("buffer_after", "2147483645", "form-error-event-type-number"),
     ("buffer_before", "-10", "form-error-event-type-number"),
     ("buffer_after", "-1", "form-error-event-type-number"),
+    (
+        "buffer_before",
+        "2147483648",
+        "form-error-event-type-number",
+    ),
     ("min_notice_min", "-60", "form-error-event-type-number"),
     ("reminder_minutes", "-15", "form-error-event-type-number"),
     (
@@ -2174,6 +2316,9 @@ async fn create_event_type_refuses_invalid_input() {
         assert_eq!(response.status(), 200, "{field}={value:?}");
         let page = body_string(response).await;
         assert_form_error(&page, key, &format!("{field}={value:?}"));
+        if field.starts_with("buffer_") {
+            assert!(page.contains(&format!(r#"name="{field}" value="{value}""#)));
+        }
         if field != "title" {
             assert!(
                 page.contains("Keep Me"),
@@ -2808,4 +2953,72 @@ async fn create_error_keeps_the_chosen_team() {
         "posted priorities echoed"
     );
     assert!(page.contains(&format!("<option value=\"{team_id}\" selected>")));
+}
+
+#[tokio::test]
+async fn legacy_pending_deadline_follows_profile_and_event_timezone_changes() {
+    let (app, pool, session, et) = setup_test_app().await;
+    let (team, team_et) = seed_team_event_type(&pool).await;
+    let local = (Utc::now() + Duration::days(7)).naive_utc();
+    let wall = local.format("%Y-%m-%dT%H:%M:%S").to_string();
+    let end = (local + Duration::minutes(30))
+        .format("%Y-%m-%dT%H:%M:%S")
+        .to_string();
+    let (personal_id, _, _) = insert_test_booking(&pool, &et, &wall, &end, "pending").await;
+    let (team_id, _, _) = insert_test_booking(&pool, &team_et, &wall, &end, "pending").await;
+    sqlx::query("UPDATE event_types SET timezone = NULL")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE bookings SET pending_expires_at = start_at || 'Z'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let csrf = "expiry-profile";
+    let response = app
+        .clone()
+        .oneshot(post_form(
+            "/dashboard/settings",
+            &session,
+            csrf,
+            "_csrf=expiry-profile&name=Test+User&booking_email=&timezone=Asia%2FTokyo",
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200);
+    let read = |id: String| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, String>("SELECT pending_expires_at FROM bookings WHERE id = ?")
+                .bind(id)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+        }
+    };
+    assert_eq!(
+        read(personal_id.clone()).await,
+        utc_stamp(local.and_utc() - Duration::hours(9))
+    );
+    for (uri, slug, ty, id) in [
+        (
+            "/dashboard/event-types/test-meeting/edit".to_string(),
+            "test-meeting",
+            &et,
+            personal_id,
+        ),
+        (
+            format!("/dashboard/group-event-types/{team}/team-sync/edit"),
+            "team-sync",
+            &team_et,
+            team_id,
+        ),
+    ] {
+        for (zone, offset) in [("Pacific/Honolulu", -10), ("Pacific/Kiritimati", 14)] {
+            save_et_timezone(&app, &pool, &session, &uri, slug, ty, zone).await;
+            let deadline = utc_stamp(local.and_utc() - Duration::hours(offset));
+            assert_eq!(read(id.clone()).await, deadline);
+            assert_eq!(pending_decision_deadline(&pool, &id).await, Some(deadline));
+        }
+    }
 }

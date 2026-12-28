@@ -859,14 +859,19 @@ pub(crate) async fn caldav_delete_booking(
 async fn booking_resources_to_reserve(
     pool: &SqlitePool,
     booking_uid: &str,
-    for_release: bool,
+    reservation_sequence: Option<u32>,
 ) -> Vec<(String, Option<String>, Option<String>, Option<String>)> {
+    // A slow host calendar write may finish after a cancellation or move.
+    // Only reserve for the current invitation. Releases must still find old targets.
+    let for_release = reservation_sequence.is_none();
     let booking: Option<(String, Option<String>, String)> = sqlx::query_as(
         "SELECT b.event_type_id, b.assigned_resource_id, et.resource_scheduling_mode
          FROM bookings b JOIN event_types et ON et.id = b.event_type_id
-         WHERE b.uid = ?",
+         WHERE b.uid = ? AND (? IS NULL OR (b.status = 'confirmed' AND b.ics_sequence = ?))",
     )
     .bind(booking_uid)
+    .bind(reservation_sequence)
+    .bind(reservation_sequence)
     .fetch_optional(pool)
     .await
     .unwrap_or(None);
@@ -999,7 +1004,7 @@ pub(super) async fn resource_push_booking(
     booking_uid: &str,
     details: &crate::email::BookingDetails,
 ) {
-    let targets = booking_resources_to_reserve(pool, booking_uid, false).await;
+    let targets = booking_resources_to_reserve(pool, booking_uid, Some(details.sequence)).await;
     if targets.is_empty() {
         return;
     }
@@ -1013,6 +1018,7 @@ pub(super) async fn resource_push_booking(
     // A resource calendar is shared, often published as a public feed: the
     // reservation carries the slot, never what the guest typed.
     let ics = crate::email::generate_ics_caldav(&crate::email::BookingDetails {
+        invitation_description: None,
         notes: None,
         guest_phone: None,
         answers: Vec::new(),
@@ -1355,7 +1361,7 @@ async fn release_reservation_target(
 }
 
 pub(crate) async fn resource_delete_booking(pool: &SqlitePool, key: &[u8; 32], booking_uid: &str) {
-    let targets = booking_resources_to_reserve(pool, booking_uid, true).await;
+    let targets = booking_resources_to_reserve(pool, booking_uid, None).await;
     for (resource_id, caldav_url, service_user, service_pw) in &targets {
         release_reservation_target(
             pool,

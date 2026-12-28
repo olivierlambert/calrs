@@ -11,6 +11,36 @@ use chrono_tz::Tz;
 /// a slot past it would be offered and then refused on submit.
 pub const MAX_DAYS_AHEAD: i64 = 366;
 
+/// A buffer must fit inside the busy-time lookup on either side of the grid.
+pub const MAX_BUFFER_MINUTES: i32 = MAX_DAYS_AHEAD as i32 * 1440;
+
+pub fn valid_buffers(before: i32, after: i32) -> bool {
+    (0..=MAX_BUFFER_MINUTES).contains(&before) && (0..=MAX_BUFFER_MINUTES).contains(&after)
+}
+
+/// Fetch busy times outside the slot grid too: e.g. a previous evening's
+/// event can overlap a morning slot's buffer (#484). Include a spare day
+/// on each side for clock changes and bound recurrence expansion even for
+/// extreme values stored by older clients.
+pub fn slot_busy_window(
+    today: NaiveDate,
+    start_offset: i32,
+    days_ahead: i32,
+    before: i32,
+    after: i32,
+) -> (NaiveDateTime, NaiveDateTime) {
+    let pad =
+        |minutes: i32| 1 + i64::from((minutes.max(0) as u32).div_ceil(1440)).min(MAX_DAYS_AHEAD);
+    let first = i64::from(start_offset);
+    let last = first + i64::from(days_ahead) - 1;
+    let start = today + Duration::days(first - pad(before));
+    let end = today + Duration::days(last + pad(after));
+    (
+        start.and_time(NaiveTime::MIN),
+        end.and_hms_opt(23, 59, 59).unwrap(),
+    )
+}
+
 /// Which calendar days an event type can be booked on, in its own timezone:
 /// the rolling booking horizon (migration 063) intersected with the fixed
 /// bookable date range (migration 076). Every bound is optional, and the

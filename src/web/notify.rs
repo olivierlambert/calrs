@@ -62,17 +62,33 @@ pub(crate) fn spawn_emails<F>(task: F)
 where
     F: std::future::Future<Output = ()> + Send + 'static,
 {
-    EMAIL_TASKS.spawn(task);
+    BOOKING_TASKS.spawn(task);
 }
 
-/// Background email sends still in flight, so a graceful shutdown can wait
-/// for them instead of dropping them with the runtime (see `drain_emails`).
-static EMAIL_TASKS: TaskTracker = TaskTracker::new();
+/// Graceful shutdown waits for in-flight bookings and email sends before
+/// stopping the runtime (see `drain_emails`).
+pub(super) static BOOKING_TASKS: TaskTracker = TaskTracker::new();
 
 /// Counts spawned tasks and wakes waiters when the count drops to zero.
 pub(super) struct TaskTracker {
     pub(super) pending: std::sync::atomic::AtomicUsize,
     drained: tokio::sync::Notify,
+}
+
+/// Count a task until its last operation finishes, including an unwind.
+pub(super) struct TrackedTask(&'static TaskTracker);
+
+impl Drop for TrackedTask {
+    fn drop(&mut self) {
+        if self
+            .0
+            .pending
+            .fetch_sub(1, std::sync::atomic::Ordering::AcqRel)
+            == 1
+        {
+            self.0.drained.notify_waiters();
+        }
+    }
 }
 
 impl TaskTracker {
@@ -83,22 +99,17 @@ impl TaskTracker {
         }
     }
 
+    pub(super) fn track(&'static self) -> TrackedTask {
+        self.pending
+            .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+        TrackedTask(self)
+    }
+
     pub(super) fn spawn<F>(&'static self, task: F)
     where
         F: std::future::Future<Output = ()> + Send + 'static,
     {
-        use std::sync::atomic::Ordering;
-        // Decrement on drop, so a task that panics still counts as done.
-        struct Done(&'static TaskTracker);
-        impl Drop for Done {
-            fn drop(&mut self) {
-                if self.0.pending.fetch_sub(1, Ordering::AcqRel) == 1 {
-                    self.0.drained.notify_waiters();
-                }
-            }
-        }
-        self.pending.fetch_add(1, Ordering::AcqRel);
-        let done = Done(self);
+        let done = self.track();
         tokio::spawn(async move {
             let _done = done;
             task.await;
@@ -125,21 +136,23 @@ impl TaskTracker {
     }
 }
 
-/// Called once the HTTP server has stopped: give queued booking emails time
-/// to go out. Each send is bounded by the SMTP deadline, so this cannot hang
-/// past `timeout`.
+/// Once the HTTP server stops, wait up to `timeout` for detached bookings
+/// and queued email sends to finish.
 pub async fn drain_emails(timeout: std::time::Duration) {
-    if EMAIL_TASKS
+    if BOOKING_TASKS
         .pending
         .load(std::sync::atomic::Ordering::Acquire)
         == 0
     {
         return;
     }
-    tracing::info!("waiting for queued emails before exiting");
-    let left = EMAIL_TASKS.drain(timeout).await;
+    tracing::info!("waiting for bookings and queued emails before exiting");
+    let left = BOOKING_TASKS.drain(timeout).await;
     if left > 0 {
-        tracing::warn!(left, "shutdown: queued emails still sending were dropped");
+        tracing::warn!(
+            left,
+            "shutdown: unfinished bookings or email sends were dropped"
+        );
     }
 }
 
@@ -200,16 +213,19 @@ pub(super) async fn send_approval_guest_emails(
     }
 }
 
+type HostContact = (Option<String>, String, String, Option<String>);
+
 /// Everything the new-booking emails need, owned so it can outlive the
 /// request. Shared by the four guest booking handlers (personal, user-scoped,
 /// dynamic group, team), which used to repeat the same send sequence inline.
 pub(super) struct NewBookingEmails {
+    pub(super) pool: SqlitePool,
     pub(super) smtp_config: crate::email::SmtpConfig,
     pub(super) details: crate::email::BookingDetails,
-    /// Host-side recipients as (name, email, language). Collective team
+    /// Host-side recipients as (user ID, name, email, language). Collective team
     /// bookings list every member, each in their own language; everything
     /// else lists the single host from `details`.
-    pub(super) host_recipients: Vec<(String, String, Option<String>)>,
+    pub(super) host_recipients: Vec<HostContact>,
     pub(super) booking_id: String,
     pub(super) needs_approval: bool,
     pub(super) confirm_token: Option<String>,
@@ -233,7 +249,16 @@ pub(super) fn send_new_booking_emails(m: NewBookingEmails) {
                 ..m.details.clone()
             };
         if m.needs_approval {
-            for (name, email, language) in &m.host_recipients {
+            for (user_id, name, email, language) in &m.host_recipients {
+                if !host_alerts::email_enabled(
+                    &m.pool,
+                    user_id.as_deref(),
+                    host_alerts::Event::Request,
+                )
+                .await
+                {
+                    continue;
+                }
                 log_email_result(
                     crate::email::send_host_approval_request(
                         &m.smtp_config,
@@ -277,7 +302,16 @@ pub(super) fn send_new_booking_emails(m: NewBookingEmails) {
                 "attendee_confirmation",
                 uid,
             );
-            for (name, email, language) in &m.host_recipients {
+            for (user_id, name, email, language) in &m.host_recipients {
+                if !host_alerts::email_enabled(
+                    &m.pool,
+                    user_id.as_deref(),
+                    host_alerts::Event::Confirmed,
+                )
+                .await
+                {
+                    continue;
+                }
                 log_email_result(
                     crate::email::send_host_notification(
                         &m.smtp_config,
@@ -343,7 +377,7 @@ pub async fn run_reminder_loop(pool: SqlitePool, secret_key: crate::crypto::Secr
 /// No calendar sync here (#388): it has its own task.
 pub(super) async fn reminder_tick(pool: &SqlitePool, secret_key: &[u8; 32]) {
     // Pending requests: decline the ones past their deadline and nudge
-    // hosts halfway there (#234).
+    // hosts before the decision deadline (#497).
     sweep_pending_requests(pool, secret_key, Utc::now()).await;
 
     // Reminders run in their own function: their early exits (nothing
@@ -432,6 +466,7 @@ pub(super) async fn send_due_reminders(pool: SqlitePool, secret_key: &[u8; 32]) 
             answers: guest_answers,
         } = booking_guest_input(&pool, uid).await;
         let details = crate::email::BookingDetails {
+            invitation_description: None, // Reminders carry no invitation.
             utc_times: crate::booking_time::ics_times(start_at, end_at),
             event_title: event_title.clone(),
             date,

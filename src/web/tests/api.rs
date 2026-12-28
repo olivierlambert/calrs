@@ -1030,6 +1030,73 @@ async fn api_booking_validates_its_input() {
     assert_eq!(count, 0);
 }
 
+/// A client retry after disconnect must replay the original 201, even when
+/// the calendar write was still in progress at disconnect (#480).
+#[tokio::test]
+async fn api_idempotency_survives_disconnect_during_calendar_write() {
+    let _lock = crate::test_support::ENV_LOCK.lock().await;
+    let _env = super::oauth::environment();
+    let (app, pool, _, et_id) = setup_test_app().await;
+    let owner = user_id(&pool, "testuser").await;
+    let token = pat(&pool, &owner, ALL).await;
+    let body = create_body(&et_id, &monday_at("10:00"), "disconnect@test.example");
+    let request = || {
+        let mut req = api_post("/api/v1/bookings", &token, &body);
+        req.headers_mut()
+            .insert("idempotency-key", "disconnect".parse().unwrap());
+        req
+    };
+
+    let started = Arc::new(tokio::sync::Notify::new());
+    let resume = Arc::new(tokio::sync::Notify::new());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}/dav/", listener.local_addr().unwrap());
+    let dav = Router::new().fallback({
+        let started = started.clone();
+        let resume = resume.clone();
+        move |method: axum::http::Method| {
+            let started = started.clone();
+            let resume = resume.clone();
+            async move {
+                if method == axum::http::Method::PUT {
+                    started.notify_one();
+                    resume.notified().await;
+                }
+                StatusCode::SERVICE_UNAVAILABLE
+            }
+        }
+    });
+    let server = tokio::spawn(async move { axum::serve(listener, dav).await.unwrap() });
+    seed_write_source(&pool, &owner, &base).await;
+    sqlx::query("UPDATE caldav_sources SET last_synced = datetime('now')")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    // select! drops the in-flight request as soon as the server sees PUT.
+    tokio::select! {
+        _ = started.notified() => {}
+        response = app.clone().oneshot(request()) => panic!("early response: {response:?}"),
+        _ = tokio::time::sleep(std::time::Duration::from_secs(10)) => panic!("no calendar PUT"),
+    }
+    resume.notify_one();
+    // The tracker covers the rest of the booking, including idempotency_finish.
+    drain_emails(std::time::Duration::from_secs(10)).await;
+    server.abort();
+    let replay = app.oneshot(request()).await.unwrap();
+    assert_eq!(replay.status(), StatusCode::CREATED);
+    assert_eq!(replay.headers()["idempotency-replayed"], "true");
+    let counts: (i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT COUNT(*) FROM bookings), (SELECT COUNT(*) FROM api_booking_log),
+                (SELECT COUNT(*) FROM api_booking_log l JOIN bookings b ON b.id = l.booking_id
+                 WHERE b.writeback_attempts = 1 AND b.writeback_next_attempt_at IS NOT NULL)",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(counts, (1, 1, 1));
+}
+
 #[tokio::test]
 async fn api_idempotency_key_replays_the_first_answer() {
     let _lock = crate::test_support::ENV_LOCK.lock().await;

@@ -605,6 +605,7 @@ const IDENTITY_TEMPLATES: &[&str] = &[
     "dashboard_overview.html",
     "admin.html",
     "source_calendars.html",
+    "partials/source_calendar_picker.html",
     "dashboard_bookings.html",
     "dashboard_event_types.html",
     "dashboard_sources.html",
@@ -1292,4 +1293,31 @@ fn vendored_phosphor_icons_keep_their_licence() {
         names.len(),
         "every icon in the partial has its SVG in assets/phosphor/regular"
     );
+}
+
+/// #475: the global sync loader (`#calrs-sync-loader` in `base.html`) must be
+/// hidden on history navigation and bfcache restores, or a browser back from
+/// a booking page leaves the "Checking availability" overlay stuck on screen.
+/// Substring checks only, so rewording the comment or reformatting the script
+/// does not fail this.
+#[test]
+fn sync_loader_hides_on_popstate_and_pageshow() {
+    let base = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("templates/base.html"),
+    )
+    .expect("read base.html");
+    for event in ["pageshow", "popstate"] {
+        let marker = format!("addEventListener('{event}'");
+        let (handler, _) = base
+            .split_once(&marker)
+            .and_then(|(_, tail)| tail.split_once("});"))
+            .unwrap_or_else(|| panic!("missing {event} handler (#475)"));
+        if event == "pageshow" {
+            assert!(handler.contains("e.persisted"), "check for bfcache restore");
+        }
+        assert!(
+            handler.contains("calrsLoader.hide()"),
+            "{event} must hide the loader independently (#475)"
+        );
+    }
 }

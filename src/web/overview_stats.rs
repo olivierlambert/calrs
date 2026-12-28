@@ -105,11 +105,13 @@ pub(super) async fn fetch_stat_rows(
     let created_lo = (now - Duration::days(62))
         .format("%Y-%m-%d %H:%M:%S")
         .to_string();
+    let status = booking_status_sql().replace("datetime('now')", "datetime(?1)");
+    let host_scope = HOST_SCOPE.replace('?', "?2");
     let sql = format!(
-        "SELECT {START_AT}, {END_AT}, b.status, b.created_at, {STORED_TZ}, et.id, et.title
+        "SELECT {START_AT}, {END_AT}, {status}, b.created_at, {STORED_TZ}, et.id, et.title
          {FROM_SCOPED}
-         WHERE {HOST_SCOPE}
-           AND ((b.start_at >= ? AND b.start_at < ?) OR b.created_at >= ?)"
+         WHERE {host_scope}
+           AND ((b.start_at >= ?3 AND b.start_at < ?4) OR b.created_at >= ?5)"
     );
     let rows: Vec<(
         String,
@@ -120,9 +122,7 @@ pub(super) async fn fetch_stat_rows(
         String,
         String,
     )> = sqlx::query_as(&sql)
-        .bind(user_id)
-        .bind(user_id)
-        .bind(user_id)
+        .bind(now.format("%Y-%m-%d %H:%M:%S").to_string())
         .bind(user_id)
         .bind(&start_lo)
         .bind(&start_hi)
@@ -158,6 +158,7 @@ pub(super) struct WeekBucket {
     pub confirmed: i64,
     pub pending: i64,
     pub cancelled: i64,
+    pub expired: i64,
     /// Minutes of confirmed meetings starting this week.
     pub minutes: i64,
 }
@@ -229,6 +230,7 @@ pub(super) fn compute(
                 }
                 "pending" => bucket.pending += 1,
                 "cancelled" | "declined" => bucket.cancelled += 1,
+                "expired" => bucket.expired += 1,
                 _ => {}
             }
             s.chart_total += 1;
@@ -334,17 +336,6 @@ fn capitalize(s: &str) -> String {
     match chars.next() {
         Some(first) => first.to_uppercase().chain(chars).collect(),
         None => String::new(),
-    }
-}
-
-/// "Today", "Tomorrow", else "Thu 12": a day relative to today.
-fn relative_day(lang: &str, date: NaiveDate, today: NaiveDate) -> String {
-    if date == today {
-        t(lang, "overview-agenda-today")
-    } else if date == today + Duration::days(1) {
-        t(lang, "overview-agenda-tomorrow")
-    } else {
-        format!("{} {}", weekday_short(lang, date.weekday()), date.day())
     }
 }
 
@@ -467,6 +458,7 @@ pub(super) fn stats_context(s: &OverviewStats, lang: &str) -> minijinja::Value {
                 confirmed => w.confirmed,
                 pending => w.pending,
                 cancelled => w.cancelled,
+                expired => w.expired,
                 total_pct => pct(total, axis_max),
             }
         })
@@ -542,6 +534,7 @@ pub(super) async fn fetch_day_bookings(
                 {LISTED_ON_BOOKINGS_PAGE}
          {FROM_SCOPED}
          WHERE {HOST_SCOPE} AND +b.status IN ('confirmed', 'pending')
+           AND (+b.status != 'pending' OR {PENDING_OPEN_SQL})
            AND b.start_at < ? AND b.end_at > ?
          ORDER BY b.start_at"
     );
@@ -632,7 +625,8 @@ pub(super) async fn fetch_calendar_busy(
            AND (e.status IS NULL OR e.status != 'CANCELLED')
            AND (e.transp IS NULL OR e.transp != 'TRANSPARENT')
            AND NOT EXISTS (SELECT 1 {FROM_SCOPED} WHERE b.uid = e.uid
-               AND b.status IN ('confirmed', 'pending') AND {HOST_SCOPE})"
+               AND b.status IN ('confirmed', 'pending')
+               AND (b.status != 'pending' OR {PENDING_OPEN_SQL}) AND {HOST_SCOPE})"
     );
     let single: Vec<(String, String, Option<String>)> = sqlx::query_as(&format!(
         "SELECT e.start_at, e.end_at, e.timezone {scope}
@@ -1340,7 +1334,7 @@ pub(super) fn day_sentence(
     next: Option<&minijinja::Value>,
     more_today: i64,
     pending: i64,
-) -> String {
+) -> Vec<String> {
     let mut parts = Vec::new();
     match next {
         None => parts.push(t(lang, "overview-sum-none")),
@@ -1383,7 +1377,7 @@ pub(super) fn day_sentence(
     if pending > 0 {
         parts.push(tr1(lang, "overview-sum-pending", "count", pending));
     }
-    parts.join(" ")
+    parts
 }
 
 /// The greeting, today's date with its week number, the sentence, and the
@@ -1406,10 +1400,14 @@ pub(super) fn masthead_context(
         "week",
         crate::i18n::number(f64::from(today.iso_week().week())),
     );
+    let mut parts = day_sentence(lang, today, next, more_today, pending);
+    // The pending sentence changes independently as requests expire.
+    let waiting = if pending > 0 { parts.pop() } else { None };
     context! {
         greeting => greeting(lang, now.hour(), name),
         date_line => crate::i18n::translate(lang, "overview-mast-date", Some(&args)),
-        sentence => day_sentence(lang, today, next, more_today, pending),
+        sentence => parts.join(" "),
+        waiting => waiting,
         hue => face_hue(name),
     }
 }
@@ -1604,38 +1602,38 @@ pub(super) async fn agenda(
     items.into_iter().take(AGENDA_LEN).map(|(_, v)| v).collect()
 }
 
-/// A pending request as a timetable row: when, until, and when it expires
-/// (red under a day). Rows sort by expiry, then start.
+/// Compare instants in UTC, including during a repeated local hour. A
+/// deadline can pass between the dashboard query and rendering the row.
 pub(super) fn pending_row(
     lang: &str,
-    start: NaiveDateTime,
-    end: NaiveDateTime,
-    expires: Option<NaiveDateTime>,
-    now: NaiveDateTime,
-) -> minijinja::Value {
-    let today = now.date();
-    let mut args = fluent_bundle::FluentArgs::new();
-    args.set("time", time_label(end));
-    let until = crate::i18n::translate(lang, "overview-until", Some(&args));
-    let expiry = expires.map(|x| {
-        let when = if x.date() == today {
-            time_label(x)
-        } else {
-            format!(
-                "{} {} {}",
-                weekday_short(lang, x.date().weekday()),
-                x.date().day(),
-                time_label(x)
-            )
-        };
-        let mut args = fluent_bundle::FluentArgs::new();
-        args.set("when", when);
-        crate::i18n::translate(lang, "overview-expires", Some(&args))
-    });
-    context! {
-        day_time => format!("{} {}", relative_day(lang, start.date(), today), time_label(start)),
-        until => until,
-        expires => expiry,
-        expires_soon => expires.is_some_and(|x| x - now < Duration::hours(24)),
+    start_utc: NaiveDateTime,
+    end_local: NaiveDateTime,
+    deadline_utc: NaiveDateTime,
+    received_utc: Option<NaiveDateTime>,
+    now: chrono::DateTime<Tz>,
+) -> Option<minijinja::Value> {
+    let remaining_ms = (deadline_utc - now.naive_utc()).num_milliseconds();
+    if remaining_ms <= 0 {
+        return None;
     }
+    let local_stamp = |utc: NaiveDateTime| {
+        let local = now.timezone().from_utc_datetime(&utc).naive_local();
+        let day = if local.year() == now.year() {
+            crate::i18n::format_short_date(local.date(), lang)
+        } else {
+            crate::i18n::format_date(local.date(), lang)
+        };
+        format!("{day} {}", time_label(local))
+    };
+    let mut args = fluent_bundle::FluentArgs::new();
+    args.set("time", time_label(end_local));
+    Some(context! {
+        day_time => local_stamp(start_utc),
+        until => crate::i18n::translate(lang, "overview-until", Some(&args)),
+        received => received_utc.map(local_stamp),
+        earlier => deadline_utc < start_utc,
+        deadline => local_stamp(deadline_utc),
+        remaining_ms => remaining_ms,
+        remaining => duration_label(lang, (remaining_ms + 59999) / 60000),
+    })
 }

@@ -30,9 +30,9 @@ Go to **Dashboard > Event types > + New** and fill in:
 
 - **Title** — display name (e.g., "30-minute intro call")
 - **Slug** — URL path (e.g., `intro` gives `/u/yourname/intro`)
-- **Duration** — meeting length in minutes
+- **Duration** — meeting length in minutes, up to 1,440 in the form. The meeting must fit within a single availability window. For one slot from 08:00 to 19:00, set the duration to 660 minutes and use those hours for availability.
 - **Slot interval** — how often slots start (optional; leave blank to match duration — see [Slot interval](#slot-interval) below)
-- **Buffer before/after** — padding between meetings (prevents back-to-back bookings)
+- **Buffer before/after** — time to keep free around each meeting, in five-minute steps. Each buffer can be up to 527,040 minutes (366 days). Slot searches include conflicts on adjacent days. If an older client saved a longer buffer, edit the event type to bring it within this range before offering slots.
 - **Minimum notice** — how far in advance guests must book (in minutes)
 - **Requires confirmation** — if checked, bookings start as "pending" and you approve from the dashboard or the email. Two more settings appear: **Pending requests block the time slot** (on by default) and **Request expiry** (how long a request may wait before it is declined automatically). See [Confirmation mode](booking-flow.md#confirmation-mode).
 - **Additional guests** — allow guests to invite additional attendees (0, 1, 3, 5, or 10 max)
@@ -40,6 +40,10 @@ Go to **Dashboard > Event types > + New** and fill in:
 - **Availability schedule** — which days and hours you're available
 
 Description fields support Markdown formatting (bold, italic, links) with a toolbar and live preview.
+
+To share an agenda, enter it in **Description** and check **Include event type description in calendar invitations**. This option is off by default for both personal and team event types. Everyone invited, including additional guests, can read the agenda in the calendar event. It also appears in downloaded ICS files and Google Calendar events created for Google Meet.
+
+Calendar descriptions use plain text and keep line breaks, paragraphs and link addresses. The agenda appears before guest notes. The setting does not change who can see phone numbers or answers to booking questions. Changing the description or the checkbox does not resend invitations. Future downloads, calendar writes and rescheduled invitations use the current setting and text.
 
 ![Event type edit form](images/event-type-form.png)
 
@@ -84,11 +88,13 @@ Under **Access & notifications**, choose no reminder, 1 hour, 4 hours, 1 day or 
 
 ## SMS notifications
 
+This setting applies to guests. Hosts can independently enable [alerts on their own phone](./sms.md#host-notifications).
+
 Each event type decides whether the booking form asks the guest for a phone number, and whether it insists:
 
 | Mode | Booking form | Effect |
 |---|---|---|
-| **Off** (default) | No phone field | No SMS, ever |
+| **Off** (default) | No phone field | No guest SMS |
 | **Optional** | Field shown, may be left empty | Guests who leave a number are texted when the booking is confirmed, moved, cancelled, or about to start |
 | **Required** | Field shown and enforced | The booking cannot be submitted without a number |
 

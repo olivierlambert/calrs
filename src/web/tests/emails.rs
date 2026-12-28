@@ -59,7 +59,8 @@ async fn task_tracker_drains_spawned_tasks() {
     assert_eq!(left, 1);
 }
 
-/// The host's approval-request email carries the guest phone (#231).
+/// The host's approval request carries the guest details (#231). The receipt
+/// to the submitted address has no display name or free text (#473).
 #[tokio::test]
 async fn approval_request_email_includes_the_guest_phone() {
     let _env = crate::test_support::ENV_LOCK.lock().await;
@@ -87,7 +88,7 @@ async fn approval_request_email_includes_the_guest_phone() {
     }
     let csrf = "test-csrf-231-email";
     let form = format!(
-        "_csrf={}&date={}&time=10%3A00&name=Phone+Guest&email=phone-guest%40test.com&notes=&phone=06+12+34+56+78",
+        "_csrf={}&date={}&time=10%3A00&name=Phone+Guest&email=phone-guest%40test.com&notes=Call+tomorrow&phone=06+12+34+56+78",
         csrf,
         base.format("%Y-%m-%d")
     );
@@ -103,6 +104,11 @@ async fn approval_request_email_includes_the_guest_phone() {
 
     let mail = mail_to(&mails, "test@example.com").await;
     assert!(mail.contains("+33612345678"), "{mail}");
+    assert!(mail.contains("Call tomorrow"), "{mail}");
+    let guest = mail_to(&mails, "phone-guest@test.com").await;
+    assert_eq!(mail_header(&guest, "To"), Some("phone-guest@test.com"));
+    assert!(!guest.contains("Phone Guest"), "{guest}");
+    assert!(!guest.contains("Call tomorrow"), "{guest}");
 }
 
 /// #261: approving a pending booking used to rebuild the details with no
@@ -142,6 +148,9 @@ async fn dashboard_approval_host_email_keeps_the_guest_phone_and_notes() {
     let mail = mail_to(&mails, "test@example.com").await;
     assert!(mail.contains("+33612345678"), "{mail}");
     assert!(mail.contains("Bring the quote"), "{mail}");
+    // The full guest confirmation still carries their notes after approval.
+    let guest = mail_to(&mails, "guest@test.com").await;
+    assert!(guest.contains("Bring the quote"), "{guest}");
 }
 
 /// #261, the emailed Approve link: same rebuild, same loss.
@@ -331,10 +340,8 @@ async fn approving_a_reschedule_moves_the_attendees_copy() {
     }
 }
 
-/// #266: a guest reschedule that needs approval rebuilt the emails with no
-/// notes, so the host's request for the new time lost the phone and the
-/// notes the original request showed, and the guest's pending notice lost
-/// their notes.
+/// A reschedule that needs approval keeps the phone and notes for the host
+/// (#266). The guest receives the same minimal receipt as on creation (#473).
 #[tokio::test]
 async fn reschedule_needing_approval_keeps_the_guest_phone_and_notes() {
     let _env = crate::test_support::ENV_LOCK.lock().await;
@@ -386,7 +393,8 @@ async fn reschedule_needing_approval_keeps_the_guest_phone_and_notes() {
     assert!(host.contains("+33612345678"), "{host}");
     assert!(host.contains("Bring the quote"), "{host}");
     let guest = mail_to(&mails, "resched@test.com").await;
-    assert!(guest.contains("Bring the quote"), "{guest}");
+    assert_eq!(mail_header(&guest, "To"), Some("resched@test.com"));
+    assert!(!guest.contains("Bring the quote"), "{guest}");
 }
 
 /// The host approving from the dashboard browses in their own language;
@@ -485,7 +493,7 @@ async fn guest_cancel_notifies_the_assigned_member_not_the_owner() {
 
 /// A webhook SMS gateway on a local port that records each request and
 /// accepts it.
-async fn spawn_sms_webhook() -> (u16, Arc<std::sync::Mutex<Vec<String>>>) {
+pub(super) async fn spawn_sms_webhook() -> (u16, Arc<std::sync::Mutex<Vec<String>>>) {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -528,7 +536,7 @@ async fn spawn_sms_webhook() -> (u16, Arc<std::sync::Mutex<Vec<String>>>) {
     (port, received)
 }
 
-async fn use_sms_webhook(pool: &SqlitePool, port: u16) {
+pub(super) async fn use_sms_webhook(pool: &SqlitePool, port: u16) {
     sqlx::query(
         "INSERT INTO sms_config (id, provider, sender, base_url, default_country_code) \
              VALUES ('cfg', 'webhook', 'calrs', ?, '+33')",
@@ -1360,11 +1368,14 @@ async fn a_reschedule_moves_the_attendees_copy_once_confirmed() {
     let (app, pool, _, et_id) = setup_test_app().await;
     let (port, mails) = spawn_capturing_mta().await;
     use_capturing_mta(&pool, port).await;
-    sqlx::query("UPDATE event_types SET sms_phone_mode = 'optional' WHERE id = ?")
-        .bind(&et_id)
-        .execute(&pool)
-        .await
-        .unwrap();
+    sqlx::query(
+        "UPDATE event_types SET sms_phone_mode = 'optional', description = 'Project plan',
+         include_description_in_calendar = 1 WHERE id = ?",
+    )
+    .bind(&et_id)
+    .execute(&pool)
+    .await
+    .unwrap();
     // The pending case first, while the host has had no other email.
     for needs_approval in [true, false] {
         sqlx::query("UPDATE event_types SET requires_confirmation = ? WHERE id = ?")
@@ -1450,7 +1461,10 @@ async fn a_reschedule_moves_the_attendees_copy_once_confirmed() {
             guest.contains("ATTENDEE;RSVP=TRUE:mailto:friend-direct@test.com"),
             "{guest}"
         );
-        assert!(guest.contains("DESCRIPTION:Bring the quote"), "{guest}");
+        assert!(
+            guest.contains(r"DESCRIPTION:Project plan\n\nBring the quote"),
+            "{guest}"
+        );
         assert!(!guest.contains("+33612345678"), "{guest}");
         let attendee = mail_to(&mails, "friend-direct@test.com").await;
         // In the booking's language, with the old time, and the invite that
@@ -1465,6 +1479,7 @@ async fn a_reschedule_moves_the_attendees_copy_once_confirmed() {
         assert!(attendee.contains(&format!("UID:uid-{id}")), "{attendee}");
         assert!(attendee.contains("SEQUENCE:1"), "{attendee}");
         assert!(attendee.contains("DTSTART:"), "{attendee}");
+        assert!(attendee.contains("DESCRIPTION:Project plan"), "{attendee}");
         // Never the host's data.
         assert!(!attendee.contains("+33612345678"), "{attendee}");
     }
@@ -1702,7 +1717,11 @@ async fn declining_or_expiring_a_reschedule_withdraws_every_copy() {
         sqlx::query(
             "UPDATE bookings SET status = 'pending', ics_sequence = 1, pending_expires_at = ? WHERE id = ?",
         )
-        .bind(utc_stamp(Utc::now() - Duration::minutes(1)))
+        .bind(utc_stamp(if path == "expiry" {
+            Utc::now() - Duration::minutes(1)
+        } else {
+            start
+        }))
         .bind(&id)
         .execute(&pool)
         .await

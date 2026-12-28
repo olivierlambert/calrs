@@ -2,6 +2,16 @@
 
 use super::*;
 
+/// Dashboard-only status. The API keeps "declined" for expired requests.
+/// A request past its deadline is already closed, even before the next sweep.
+pub(super) fn booking_status_sql() -> String {
+    format!(
+        "CASE WHEN (b.status = 'declined' AND b.pending_expired_at IS NOT NULL)
+                OR (b.status = 'pending' AND NOT {PENDING_OPEN_SQL})
+              THEN 'expired' ELSE b.status END"
+    )
+}
+
 // --- Root redirect ---
 
 pub(super) async fn root_redirect() -> impl IntoResponse {
@@ -84,18 +94,22 @@ pub(super) async fn dashboard(
         String,
         Option<String>,
         Option<String>,
-    )> = sqlx::query_as(
+        String,
+    )> = sqlx::query_as(&format!(
         "SELECT b.id, b.guest_name, b.guest_email, CASE b.time_version WHEN 1 THEN b.start_at ELSE rtrim(b.start_at, 'Z') END AS start_at, CASE b.time_version WHEN 1 THEN b.end_at ELSE rtrim(b.end_at, 'Z') END AS end_at, et.title,
                 COALESCE(NULLIF(et.timezone, ''), u.timezone) AS stored_tz,
                 COALESCE(b.notes, '') AS notes,
-                b.guest_phone, et.sms_phone_mode, b.pending_expires_at, b.host_notes
+                b.guest_phone, et.sms_phone_mode,
+                CASE WHEN b.time_version = 1 THEN MIN(COALESCE(b.pending_expires_at, b.start_at), b.start_at)
+                     ELSE b.pending_expires_at END AS deadline, b.host_notes,
+                COALESCE(b.pending_received_at, b.pending_since, b.created_at)
          FROM bookings b
          JOIN event_types et ON et.id = b.event_type_id
          JOIN accounts a ON a.id = et.account_id
          JOIN users u ON u.id = a.user_id
-         WHERE a.user_id = ? AND b.status = 'pending'
-         ORDER BY b.pending_expires_at IS NULL, b.pending_expires_at, b.start_at",
-    )
+         WHERE a.user_id = ? AND b.status = 'pending' AND {PENDING_OPEN_SQL}
+         ORDER BY deadline IS NULL, deadline, b.start_at"
+    ))
     .bind(&user.id)
     .fetch_all(&state.pool)
     .await
@@ -161,14 +175,14 @@ pub(super) async fn dashboard(
                 sms_phone_mode,
                 expires,
                 host_notes,
+                received,
             )| {
                 let stored = stored_tz.parse::<Tz>().unwrap_or(host);
-                let s = crate::booking_time::local(start, stored, host)?;
                 let e = crate::booking_time::local(end, stored, host)?;
-                let expires = expires
-                    .as_deref()
-                    .and_then(crate::booking_time::naive)
-                    .map(|utc| host.from_utc_datetime(&utc).naive_local());
+                let start_utc = crate::booking_time::local(start, stored, Tz::UTC)?;
+                let deadline = expires.as_deref().and_then(crate::booking_time::naive).unwrap_or(start_utc).min(start_utc);
+                let received = crate::booking_time::naive(received);
+                let when = overview_stats::pending_row(lang, start_utc, e, deadline, received, now.with_timezone(&host))?;
                 Some(context! {
                     id => id,
                     initials => overview_stats::initials(name),
@@ -182,7 +196,7 @@ pub(super) async fn dashboard(
                     notes => notes.trim(),
                     // Owner-scoped like the bookings page (#173).
                     host_notes => host_notes.as_deref().unwrap_or(""),
-                    when => overview_stats::pending_row(lang, s, e, expires, now_local),
+                    when => when,
                 })
             },
         )
@@ -309,12 +323,12 @@ pub(super) async fn sidebar_hints(
 ) -> impl IntoResponse {
     let user = &auth_user.user;
     let lang = auth_user.lang;
-    let pending: i64 = sqlx::query_scalar(
+    let pending: i64 = sqlx::query_scalar(&format!(
         "SELECT COUNT(*) FROM bookings b
          JOIN event_types et ON et.id = b.event_type_id
          JOIN accounts a ON a.id = et.account_id
-         WHERE a.user_id = ? AND b.status = 'pending'",
-    )
+         WHERE a.user_id = ? AND b.status = 'pending' AND {PENDING_OPEN_SQL}"
+    ))
     .bind(&user.id)
     .fetch_one(&state.pool)
     .await
@@ -679,10 +693,15 @@ pub(super) async fn dashboard_bookings(
 
     // Each section is paged on its own (`BookingPages`), so none of them
     // stops at a hidden limit.
+    let open = |sql| {
+        let mut qb = scoped(sql, false);
+        qb.push(" AND ").push(PENDING_OPEN_SQL);
+        qb
+    };
     let pending = listing::paged::<PendingRow>(
         pool,
-        scoped(PENDING_COUNT, false),
-        scoped(PENDING_SELECT, false),
+        open(PENDING_COUNT),
+        open(PENDING_SELECT),
         "b.start_at, b.id",
         PageParams::new(pages.get(BookingSection::Pending)),
         |n| pages.section_href(BookingSection::Pending, n),
@@ -716,7 +735,7 @@ pub(super) async fn dashboard_bookings(
     .await;
     // Recent: the meetings the user hosted in the last 30 days, so a host
     // can write or reread their notes after the call (#173). Cancelled:
-    // the cancelled and declined bookings due from 30 days ago on, future
+    // cancelled, declined and expired bookings due from 30 days ago on, future
     // ones included, so the notes of a meeting cancelled for a later date
     // stay reachable too. Both are scoped by the host-notes rule rather than
     // the owner rule of the sections above, since that is what the rows lead
@@ -733,7 +752,10 @@ pub(super) async fn dashboard_bookings(
     let cancelled = hosted_bookings(
         pool,
         user_id,
-        "b.status IN ('cancelled', 'declined')",
+        &format!(
+            "({}) IN ('cancelled', 'declined', 'expired')",
+            booking_status_sql()
+        ),
         "b.start_at, b.id",
         &pages,
         BookingSection::Cancelled,
@@ -1148,6 +1170,7 @@ macro_rules! claimable_scope {
     };
 }
 
+pub(super) const PENDING_SCOPE: &str = pending_scope!();
 const PENDING_COUNT: &str = concat!("SELECT COUNT(*)", pending_scope!());
 const PENDING_SELECT: &str = concat!(
     "SELECT b.id, b.guest_name, b.guest_email,
@@ -1236,12 +1259,12 @@ type HostedBookingRow = (
 async fn hosted_bookings(
     pool: &SqlitePool,
     user_id: &str,
-    filter: &'static str,
+    filter: &str,
     order: &'static str,
     pages: &BookingPages,
     section: BookingSection,
 ) -> Result<listing::Page<HostedBookingRow>, sqlx::Error> {
-    let scope = |head: &'static str| {
+    let scope = |head: &str| {
         let mut qb = sqlx::QueryBuilder::new(head);
         qb.push(
             " FROM bookings b
@@ -1259,14 +1282,15 @@ async fn hosted_bookings(
     listing::paged(
         pool,
         scope("SELECT COUNT(*)"),
-        scope(
+        scope(&format!(
             "SELECT b.id, b.guest_name, b.guest_email,
                 CASE b.time_version WHEN 1 THEN b.start_at ELSE rtrim(b.start_at, 'Z') END,
                 CASE b.time_version WHEN 1 THEN b.end_at ELSE rtrim(b.end_at, 'Z') END,
                 et.title, COALESCE(NULLIF(et.timezone, ''), u.timezone, 'UTC'),
-                COALESCE(NULLIF(b.guest_timezone, ''), 'UTC'), b.status,
+                COALESCE(NULLIF(b.guest_timezone, ''), 'UTC'), {},
                 COALESCE(b.notes, ''), b.host_notes",
-        ),
+            booking_status_sql()
+        )),
         order,
         PageParams::new(pages.get(section)),
         |n| pages.section_href(section, n),
@@ -1295,7 +1319,7 @@ fn hosted_bookings_ctx(
                 notes,
                 host_notes,
             )| {
-                let ended = status == "cancelled" || status == "declined";
+                let ended = matches!(status.as_str(), "cancelled" | "declined" | "expired");
                 context! {
                     id => id,
                     guest_name => name,
@@ -1309,6 +1333,7 @@ fn hosted_bookings_ctx(
                     status_label => match status.as_str() {
                         "cancelled" => crate::i18n::translate(lang, "admin-st-cancelled", None),
                         "declined" => crate::i18n::translate(lang, "admin-st-declined", None),
+                        "expired" => crate::i18n::translate(lang, "admin-st-expired", None),
                         _ => String::new(),
                     },
                 }
@@ -1387,6 +1412,9 @@ pub(super) async fn settings_page(
         None,
         None,
         avatar_upload_error(&query),
+        &host_settings::settings_context(&state.pool, &auth_user.user.id, &state.secret_key).await,
+        can_enable_sms(&state.pool, &auth_user.user).await,
+        query.get("host_notice").map(String::as_str),
         sidebar,
         impersonating,
         &impersonating_name,
@@ -1484,6 +1512,9 @@ fn settings_render(
     success: Option<&str>,
     error: Option<&str>,
     upload_error: &str,
+    host_notifications: &minijinja::Value,
+    host_can_sms: bool,
+    host_notice: Option<&str>,
     sidebar: minijinja::Value,
     impersonating: bool,
     impersonating_name: &str,
@@ -1513,6 +1544,9 @@ fn settings_render(
         tmpl.render(context! {
             lang => lang,
             sidebar => sidebar,
+            host_notifications => host_notifications,
+            host_can_sms => host_can_sms,
+            host_notice => host_notice,
             form_name => values.name,
             // Follows the name being shown, so an edited name updates the
             // avatar preview too. A rejected empty name falls back to the
@@ -1663,6 +1697,9 @@ pub(super) async fn settings_save(
     // The sidebar is a parameter rather than a capture, so it can be moved into
     // whichever branch ends up rendering. An error path never saves, so it keeps
     // the language the request came in with.
+    let host_notifications =
+        host_settings::settings_context(&state.pool, &user.id, &state.secret_key).await;
+    let host_can_sms = can_enable_sms(&state.pool, user).await;
     let render_error = |error: &str, sidebar: minijinja::Value| {
         settings_render(
             &state,
@@ -1672,6 +1709,9 @@ pub(super) async fn settings_save(
             None,
             Some(error),
             "",
+            &host_notifications,
+            host_can_sms,
+            None,
             sidebar,
             imp,
             &imp_name,
@@ -1729,24 +1769,30 @@ pub(super) async fn settings_save(
         }
     }
 
-    let result = sqlx::query(
-        "UPDATE users SET name = ?, username = COALESCE(?, username), title = ?, bio = ?, based_in = ?, spoken_languages = ?, booking_email = ?, timezone = ?, language = ?, public_page_language = ?, week_start = ?, allow_dynamic_group = ?, lend_resource_write = ?, updated_at = datetime('now') WHERE id = ?",
-    )
-    .bind(&name)
-    .bind(&new_username)
-    .bind(&title)
-    .bind(&bio)
-    .bind(&based_in)
-    .bind(&spoken_languages)
-    .bind(&booking_email)
-    .bind(&timezone)
-    .bind(&language)
-    .bind(public_page_language)
-    .bind(week_start.value.map(WeekStart::key))
-    .bind(allow_dynamic_group)
-    .bind(lend_resource_write)
-    .bind(&user.id)
-    .execute(&state.pool)
+    let result = async {
+        let mut tx = state.pool.begin().await?;
+        sqlx::query(
+            "UPDATE users SET name = ?, username = COALESCE(?, username), title = ?, bio = ?, based_in = ?, spoken_languages = ?, booking_email = ?, timezone = ?, language = ?, public_page_language = ?, week_start = ?, allow_dynamic_group = ?, lend_resource_write = ?, updated_at = datetime('now') WHERE id = ?",
+        )
+        .bind(&name)
+        .bind(&new_username)
+        .bind(&title)
+        .bind(&bio)
+        .bind(&based_in)
+        .bind(&spoken_languages)
+        .bind(&booking_email)
+        .bind(&timezone)
+        .bind(&language)
+        .bind(public_page_language)
+        .bind(week_start.value.map(WeekStart::key))
+        .bind(allow_dynamic_group)
+        .bind(lend_resource_write)
+        .bind(&user.id)
+        .execute(&mut *tx)
+        .await?;
+        refresh_legacy_deadlines(&mut tx, None, Some(&user.id)).await?;
+        tx.commit().await
+    }
     .await;
 
     match result {
@@ -1784,6 +1830,9 @@ pub(super) async fn settings_save(
                 Some(&crate::i18n::translate(lang, "settings-saved", None)),
                 None,
                 "",
+                &host_notifications,
+                host_can_sms,
+                None,
                 sidebar,
                 imp,
                 &imp_name,
@@ -1821,11 +1870,20 @@ pub(super) async fn update_timezone(
     if tz.parse::<chrono_tz::Tz>().is_err() {
         return (axum::http::StatusCode::BAD_REQUEST, "Invalid timezone").into_response();
     }
-    let _ = sqlx::query("UPDATE users SET timezone = ?, updated_at = datetime('now') WHERE id = ?")
-        .bind(tz)
-        .bind(&auth_user.user.id)
-        .execute(&state.pool)
-        .await;
+    let saved = async {
+        let mut tx = state.pool.begin().await?;
+        sqlx::query("UPDATE users SET timezone = ?, updated_at = datetime('now') WHERE id = ?")
+            .bind(tz)
+            .bind(&auth_user.user.id)
+            .execute(&mut *tx)
+            .await?;
+        refresh_legacy_deadlines(&mut tx, None, Some(&auth_user.user.id)).await?;
+        tx.commit().await
+    }
+    .await;
+    if let Err(e) = saved {
+        return internal_error_response("saving timezone", &e);
+    }
     tracing::info!(user_id = %auth_user.user.id, timezone = %tz, "timezone updated from banner");
     (axum::http::StatusCode::OK, "OK").into_response()
 }
@@ -2114,15 +2172,31 @@ pub(super) async fn host_cancel_booking(
     // cancel a booking that changed state meanwhile. Ending a confirmed
     // booking bumps its SEQUENCE, so the CANCEL outranks the copy its holders
     // have (RFC 5546, migration 072).
-    let changed = sqlx::query("UPDATE bookings SET status = ?, pending_expires_at = NULL, pending_since = NULL, pending_reminder_sent_at = NULL, ics_sequence = CASE status WHEN 'confirmed' THEN ics_sequence + 1 ELSE ics_sequence END WHERE id = ? AND status = ?")
-        .bind(new_status)
+    let changed = if was_pending {
+        let Some(deadline) = pending_decision_deadline(&state.pool, &bid).await else {
+            return HostCancel::Unchanged;
+        };
+        apply_pending_decision(
+            &state.pool,
+            &bid,
+            &start_at,
+            None,
+            &deadline,
+            PendingDecision::Decline,
+        )
+        .await
+    } else {
+        sqlx::query(
+            "UPDATE bookings SET status = 'cancelled', pending_expires_at = NULL,
+                    pending_since = NULL, pending_reminder_sent_at = NULL,
+                    ics_sequence = ics_sequence + 1 WHERE id = ? AND status = 'confirmed'",
+        )
         .bind(&bid)
-        .bind(&prev_status)
         .execute(&state.pool)
         .await
-        .map(|r| r.rows_affected())
-        .unwrap_or(0);
-    if changed == 0 {
+        .is_ok_and(|r| r.rows_affected() == 1)
+    };
+    if !changed {
         return HostCancel::Unchanged;
     }
 
@@ -2207,6 +2281,13 @@ pub(super) async fn host_cancel_booking(
         let guest_details = guest_details.clone();
         // The host copy goes to the user cancelling (#173).
         let host_notes = host_notes_for_reader(&state.pool, &details.uid, Some(&user.id)).await;
+        let notify_host = !was_pending
+            && host_alerts::email_enabled(
+                &state.pool,
+                Some(&user.id),
+                host_alerts::Event::Cancelled,
+            )
+            .await;
         spawn_emails(async move {
             log_email_result(
                 crate::email::send_guest_attendee_cancellations(&smtp_config, &guest_details).await,
@@ -2225,20 +2306,25 @@ pub(super) async fn host_cancel_booking(
                     "guest_cancellation",
                     &details.uid,
                 );
-                log_email_result(
-                    crate::email::send_host_cancellation(
-                        &smtp_config,
-                        &details,
-                        host_notes.as_deref(),
-                    )
-                    .await,
-                    "host_cancellation",
-                    &details.uid,
-                );
+                if notify_host {
+                    log_email_result(
+                        crate::email::send_host_cancellation(
+                            &smtp_config,
+                            &details,
+                            host_notes.as_deref(),
+                        )
+                        .await,
+                        "host_cancellation",
+                        &details.uid,
+                    );
+                }
             }
         });
     }
 
+    if !was_pending {
+        host_alerts::queue(state, booking_id, host_alerts::Event::Cancelled, None);
+    }
     // Cancellation SMS to the guest, independent of SMTP. Declines
     // (pending -> declined) get the same "cancelled" wording as a confirmed
     // cancellation: the guest never had a confirmed slot to begin with, so the
@@ -2328,6 +2414,9 @@ pub(super) async fn confirm_booking(
             return Redirect::to(&bookings_return(form.return_to.as_deref(), None)).into_response()
         }
     };
+    let Some(deadline) = pending_decision_deadline(&state.pool, &bid).await else {
+        return Redirect::to(&bookings_return(form.return_to.as_deref(), None)).into_response();
+    };
     // Read before the status flip below, which stamps it. A booking that was
     // confirmed before is a guest reschedule awaiting approval: its guest is
     // texted "moved", not "confirmed", and its attendees were already told
@@ -2398,6 +2487,7 @@ pub(super) async fn confirm_booking(
         .into_response();
     }
 
+    let mut decision = PendingDecision::Approve;
     if has_resources {
         if let (Some(s), Some(e)) = (parse_ical_datetime(&start_at), parse_ical_datetime(&end_at)) {
             let tz_check = get_host_tz(&state.pool, &et_id).await;
@@ -2416,12 +2506,7 @@ pub(super) async fn confirm_booking(
                     .into_response();
                 }
                 Ok(crate::resources::ResourceCheck::Free { assigned }) => {
-                    let _ =
-                        sqlx::query("UPDATE bookings SET assigned_resource_id = ? WHERE id = ?")
-                            .bind(&assigned)
-                            .bind(&bid)
-                            .execute(&state.pool)
-                            .await;
+                    decision = PendingDecision::ApproveWithResources(assigned);
                 }
                 Ok(crate::resources::ResourceCheck::NoResources) => {}
             }
@@ -2432,14 +2517,9 @@ pub(super) async fn confirm_booking(
     // approvals (double click, or dashboard and email link together) only
     // one goes on to send the emails and the paid SMS.
     let flipped =
-        sqlx::query("UPDATE bookings SET status = 'confirmed', pending_expires_at = NULL, pending_since = NULL, pending_reminder_sent_at = NULL WHERE id = ? AND status = 'pending'")
-            .bind(&bid)
-            .execute(&state.pool)
-            .await
-            .map(|r| r.rows_affected())
-            .unwrap_or(0);
+        apply_pending_decision(&state.pool, &bid, &start_at, None, &deadline, decision).await;
     drop(booking_guard);
-    if flipped == 0 {
+    if !flipped {
         return Redirect::to(&bookings_return(form.return_to.as_deref(), None)).into_response();
     }
 
@@ -2516,6 +2596,7 @@ pub(super) async fn confirm_booking(
         guest_timezone,
         host_name,
         host_email,
+        invitation_description: crate::email::invitation_description(&state.pool, &uid).await,
         uid: uid.clone(),
         notes: guest_notes,
         guest_phone: guest_phone_shown,

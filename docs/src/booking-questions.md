@@ -51,7 +51,8 @@ everything.
 | Bookings page of the dashboard, the booking's notes page | yes, folded under the booking |
 | Host emails: new booking, approval request and its reminder, booking confirmed, host reminder, reschedule request | yes, after the notes |
 | The event calrs writes to the host's calendar (CalDAV, Exchange, Google, a watcher's copy once claimed) | yes, except questions with **Write the answer into the calendar event** turned off, and except the one Google copy that lists the attendees (Google shows its description to all of them), as for the guest's phone |
-| The guest's confirmation page, confirmation and pending emails | yes, their own answers |
+| The guest's initial booking page after submission and first confirmation email | yes, their own answers |
+| Guest receipts while awaiting approval, including reschedules | never |
 | Webhooks and the REST API | yes, see [Webhooks](webhooks.md) and [REST API](api.md) |
 | The emailed invitation (`.ics`), the "Add to calendar" file, additional attendees' emails, reminders and cancellations to the guest, SMS, email subjects, shared resource calendars, logs | never |
 

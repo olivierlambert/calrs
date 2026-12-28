@@ -41,13 +41,15 @@
   <form method="POST" {% if editing %}action="/dashboard/sources/{{ source_id }}/edit"{% endif %} style="margin-top: 1.25rem;">
     <div class="form-group">
       <label for="provider_type">{{ t("source-form-backend") }}</label>
-      <select id="provider_type" name="provider_type" style="padding: 0.625rem 0.75rem; border: 1px solid var(--border); border-radius: var(--radius); font-size: 0.925rem; font-family: inherit; background: var(--surface); color: var(--text); width: 100%;">
+      <select id="provider_type" name="provider_type" {% if editing %}disabled{% endif %} style="padding: 0.625rem 0.75rem; border: 1px solid var(--border); border-radius: var(--radius); font-size: 0.925rem; font-family: inherit; background: var(--surface); color: var(--text); width: 100%;">
         <option value="caldav" {% if form_provider_type == "caldav" %}selected{% endif %}>CalDAV</option>
         <option value="ews" {% if form_provider_type == "ews" %}selected{% endif %}>{{ t("source-form-backend-ews") }}</option>
       </select>
+      {% if not editing %}
       <small style="display:block; margin-top: 0.25rem; color: var(--text-muted); font-size: 0.825rem;">
         {{ t("source-form-backend-help") }}
       </small>
+      {% endif %}
     </div>
 
     <div class="form-group">
@@ -60,7 +62,7 @@
     </div>
 
     <div id="provider-help" style="margin: -0.25rem 0 1rem; padding: 0.75rem 1rem; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); font-size: 0.825rem; color: var(--text-muted);">
-      <div id="help-bluemind" class="provider-help-text">
+      <div id="help-bluemind" class="provider-help-text"{% if form_provider != "bluemind" %} style="display: none;"{% endif %}>
         {{ t("source-form-help-bluemind") | safe }}
       </div>
       <div id="help-nextcloud" class="provider-help-text" style="display: none;">
@@ -84,6 +86,9 @@
       <div id="help-baikal" class="provider-help-text" style="display: none;">
         {{ t("source-form-help-baikal") | safe }}
       </div>
+      <div id="help-kerio" class="provider-help-text" style="display: none;">
+        {{ t("source-form-help-kerio") | safe }}
+      </div>
       <div id="help-google" class="provider-help-text" style="display: none;">
         {{ t("source-form-help-google") | safe }}
         {% if google_oauth2_configured %}
@@ -92,10 +97,10 @@
         <span style="color: var(--error-text);">{{ t("source-form-help-google-unconfigured") }}</span>
         {% endif %}
       </div>
-      <div id="help-exchange" class="provider-help-text" style="display: none;">
+      <div id="help-exchange" class="provider-help-text"{% if form_provider != "exchange" %} style="display: none;"{% endif %}>
         {{ t("source-form-help-exchange") | safe }}
       </div>
-      <div id="help-other" class="provider-help-text" style="display: none;">
+      <div id="help-other" class="provider-help-text"{% if form_provider != "other" %} style="display: none;"{% endif %}>
         {{ t("source-form-help-other") | safe }}
       </div>
     </div>
@@ -115,7 +120,7 @@
       </div>
 
       <div class="form-group">
-        <label for="url" id="url-label">{{ t("source-form-url-caldav") }}</label>
+        <label for="url" id="url-label">{% if form_provider_type == "ews" %}{{ t("source-form-url-ews") }}{% else %}{{ t("source-form-url-caldav") }}{% endif %}</label>
         <input type="url" id="url" name="url" value="{{ form_url }}" placeholder="https://...">
       </div>
 
@@ -145,6 +150,23 @@
   </form>
   </div>
 </section>
+
+{% if editing %}
+<section class="card" id="calendars" aria-labelledby="cal-title">
+  <div class="card-head"><h2 id="cal-title">{{ t("source-calendars-heading") }}</h2></div>
+  <div class="card-body">
+  {% if setup %}
+  <p>{{ t("source-calendars-setup-help", name='<strong>' ~ (form_name | escape) ~ '</strong>') | safe }}</p>
+  {% else %}
+  <p>{{ t("source-calendars-help", name='<strong>' ~ (form_name | escape) ~ '</strong>') | safe }}</p>
+  {% endif %}
+  {% if calendars_saved %}
+  <div class="notice notice--success" role="status">{{ t("source-calendars-saved") }}</div>
+  {% endif %}
+  {% include "partials/source_calendar_picker.html" %}
+  </div>
+</section>
+{% endif %}
 
 <script>
 (function() {

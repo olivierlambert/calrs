@@ -132,6 +132,13 @@ sms-cancelled = Prenotazione annullata: { $event }, { $date } alle { $time } ({ 
 sms-rescheduled = Prenotazione spostata: { $event } è ora il { $date } alle { $time } ({ $tz }).
 sms-reminder = Promemoria: { $event } inizia il { $date } alle { $time } ({ $tz }).
 
+# Host SMS alerts. The dashboard link is appended when available.
+sms-host-request = Nuova richiesta in calrs.
+sms-host-confirmed = Prenotazione confermata in calrs.
+sms-host-reminder = Una richiesta attende la tua risposta.
+sms-host-cancelled = Prenotazione annullata in calrs.
+sms-host-rescheduled = Prenotazione spostata. Consulta calrs.
+
 # Shared labels used across the cancel / decline / approve / reschedule / claim flows
 
 common-detail-guest = Ospite:
@@ -504,6 +511,10 @@ overview-week-short = S{ $week }
 overview-time-range = dalle { $from } alle { $to }
 overview-until = fino alle { $time }
 overview-expires = Scade { $when }
+overview-received = Ricevuta il { $when }
+overview-until-start = Fino all’inizio della riunione
+overview-decision-time = Tempo per decidere
+overview-urgent = Urgente
 overview-guest-and-more = { $name } e altri { $count }
 overview-greeting-night = Ciao, { $name }
 overview-greeting-morning = Buongiorno, { $name }
@@ -606,7 +617,7 @@ bookings-empty = Ancora nessuna prenotazione in arrivo.<br>Condividi i tuoi { $l
 bookings-empty-link-label = link ai tipi di evento
 bookings-search-placeholder = Cerca ospiti, email o incontri
 bookings-recent = Ultimi 30 giorni
-bookings-cancelled = Annullate e rifiutate
+bookings-cancelled = Annullate, rifiutate e scadute
 
 # Host notes on a booking (templates/booking_notes.html, bookings page, overview, host emails)
 
@@ -674,6 +685,7 @@ sources-heading = Origini calendario
 sources-add = Aggiungi
 sources-last-sync = Ultima sincronizzazione:
 sources-sync-failing = Sincronizzazione non riuscita dal { $since } UTC: { $error }
+sources-sync-check-password = Il server del calendario ha rifiutato le tue credenziali. Seleziona «{ $edit }», verifica il nome utente e salva la password attuale.
 sources-sync = Sincronizza
 sources-full-resync = Risincronizzazione completa
 sources-full-resync-title = Svuota la cache e riscarica tutti gli eventi dal server
@@ -695,6 +707,10 @@ sources-subtitle = Calendari che calrs legge per sapere quando sei occupato, e i
 sources-never-synced = Mai sincronizzato
 sources-calendars = Calendari
 sources-calendars-synced = Calendari sincronizzati: { $synced } su { $total }
+sources-no-calendar-synced = Nessun calendario di questa origine è sincronizzato, quindi non blocca la tua disponibilità. Usa Calendari per scegliere quali sincronizzare.
+source-calendars-setup-help = La connessione a { $name } funziona. Scegli quali calendari calrs sincronizza: non viene scaricato nulla finché non salvi, e i calendari non selezionati non bloccano mai la tua disponibilità.
+source-calendars-setup-save = Salva e sincronizza
+source-calendars-sync-new = Sincronizza anche i calendari che compariranno più avanti in questa origine
 source-calendars-page-title = Calendari da sincronizzare
 source-calendars-heading = Calendari da sincronizzare
 source-calendars-back = Torna alle origini calendario
@@ -751,6 +767,38 @@ editor-code = Codice inline
 editor-link = Inserisci un link (Ctrl+K)
 editor-toggle-preview = Mostra o nascondi l'anteprima
 editor-preview = Anteprima
+
+# Host notification settings and phone verification
+host-settings-heading = Notifiche delle prenotazioni
+host-settings-help = Scegli come ricevere aggiornamenti sulle tue prenotazioni. Queste impostazioni riguardano solo le tue notifiche.
+host-settings-event = Attività di prenotazione
+host-settings-email = Email
+host-settings-sms = SMS
+host-settings-request = Richiesta da approvare
+host-settings-confirmed = Prenotazione confermata automaticamente
+host-settings-reminder = Promemoria per le richieste in sospeso
+host-settings-cancelled = Prenotazione annullata
+host-settings-rescheduled = Prenotazione spostata
+host-settings-quiet = Non riceverai promemoria via SMS tra le 21:00 e le 08:00 nel fuso orario del tuo profilo. Gli altri avvisi via SMS possono arrivare a qualsiasi ora.
+host-settings-unavailable = Gli SMS non sono disponibili per il tuo account.
+host-settings-phone = Numero di cellulare
+host-settings-send = Invia codice di verifica
+host-settings-code = Codice a sei cifre
+host-settings-verify = Verifica numero
+host-settings-verified-number = Numero verificato che termina con { $digits }
+host-settings-remove = Rimuovi il numero e disattiva gli SMS
+host-settings-reset = Annulla verifica
+host-settings-save = Salva impostazioni delle notifiche
+host-settings-saved = Impostazioni delle notifiche salvate.
+host-settings-sent = Codice inviato. Scade tra 10 minuti.
+host-settings-verified = Numero verificato. Seleziona gli avvisi via SMS e salva le impostazioni.
+host-settings-removed = Numero rimosso. Gli avvisi via SMS sono disattivati.
+host-settings-invalid = Inserisci un numero di cellulare valido con il prefisso internazionale.
+host-settings-expired = Il codice è errato o scaduto. Controllalo o richiedine uno nuovo.
+host-settings-limited = Attendi almeno un minuto tra le richieste di codice. Puoi richiedere fino a cinque codici all’ora.
+host-settings-stale = Il tuo numero di cellulare è cambiato. Controlla le impostazioni e riprova.
+host-settings-failed = Impossibile inviare il codice. Riprova più tardi.
+host-settings-text = Il tuo codice calrs è { $code }. Valido 10 min. Non condividerlo.
 
 # Profile and settings (templates/settings.html)
 
@@ -1034,6 +1082,7 @@ source-form-help-zimbra = <strong>Zimbra</strong> — Usa l'endpoint DAV del tuo
 source-form-help-sogo = <strong>SOGo</strong> — Usa l'endpoint DAV di SOGo.<br> Di norma: <code>https://mail.example.com/SOGo/dav/</code>
 source-form-help-radicale = <strong>Radicale</strong> — Usa l'URL radice del server.<br> Di norma: <code>https://cal.example.com/</code>
 source-form-help-baikal = <strong>Baikal</strong>: Usa l'endpoint DAV del tuo server Baikal.<br> Di norma: <code>https://cal.example.com/dav.php/</code>
+source-form-help-kerio = <strong>Kerio Connect</strong>: Usa l'endpoint CalDAV del tuo server Kerio Connect.<br> Di norma: <code>https://mail.example.com/caldav/</code><br> Kerio elenca tutti i calendari a cui sei iscritto. Dopo aver aggiunto la fonte, scegli quali sincronizzare con il pulsante <em>Calendari</em>.
 source-form-help-exchange = <strong>Microsoft Exchange (EWS)</strong>. Usa l'endpoint SOAP:<br> <code>https://mail.example.com/EWS/Exchange.asmx</code><br> Il nome utente è l'indirizzo della casella; la password deve accettare HTTP Basic su TLS (attivalo su una casella di servizio se il tuo tenant lo ha disabilitato).<br> Ricordati di scegliere anche <strong>Microsoft Exchange (EWS)</strong> nel menu Backend qui sopra.
 source-form-help-google = <strong>Google Calendar</strong>: connessione tramite OAuth2. Nessuna password necessaria.<br>
 source-form-help-other = Inserisci l'<strong>URL radice DAV</strong> del tuo server CalDAV, non quella di un singolo calendario né un link pubblico.<br> calrs rileverà i tuoi calendari automaticamente tramite PROPFIND (RFC 4791).
@@ -1111,6 +1160,7 @@ etf-slug = Identificativo
 etf-slug-placeholder = generato dal titolo
 etf-description-placeholder = Una breve chiamata conoscitiva per parlare di...
 etf-description-help = Compare sulla pagina di prenotazione. Supporta **grassetto**, *corsivo* e [link](url).
+etf-include-description-in-calendar = Includi la descrizione del tipo di evento negli inviti del calendario
 etf-location = Luogo
 etf-location-link = Videochiamata (URL fisso)
 etf-location-jitsi = Jitsi (stanza generata automaticamente)
@@ -1276,6 +1326,7 @@ admin-logo-dark-help = Facoltativo. Compare quando il visitatore usa il tema scu
 admin-logo-refused = Il logo non è stato salvato. Carica un'immagine PNG, JPEG, GIF o WebP di massimo 2 MB.
 admin-favicon = Favicon
 admin-favicon-help = Compare nelle schede del browser e nei segnalibri. Consigliato: un PNG quadrato di almeno 32×32 pixel, max 512 KB. Senza, viene mostrato il granchio di calrs.
+admin-favicon-saved = Favicon salvata.
 admin-favicon-refused = La favicon non è stata salvata. Carica un'immagine PNG, JPEG, GIF o WebP di massimo 512 KB.
 admin-upload-save-failed = Impossibile scrivere il file nella cartella dati del server. I dettagli sono nel log del server.
 
@@ -1439,7 +1490,7 @@ admin-send-test-email-btn = Invia l'e-mail di prova
 admin-smtp-clear-confirm = Eliminare la configurazione SMTP salvata nel database?
 admin-clear-db-config = Cancella la configurazione dal database
 admin-sms = Impostazioni SMS
-admin-sms-help = Facoltativo. Gli SMS vengono inviati solo per le prenotazioni di tipi di evento con le «Notifiche SMS» attive, e solo se l'ospite ha lasciato un numero di telefono.
+admin-sms-help = Gli ospiti possono ricevere SMS se sono attivi per il tipo di evento e se forniscono il proprio numero. Gli organizzatori possono scegliere i propri avvisi dopo aver verificato il numero di cellulare.
 admin-sms-test-sent = Messaggio di prova inviato.
 admin-sms-test-checked = Credenziali accettate.
 admin-sms-test-error = Il gateway SMS ha rifiutato la richiesta.
@@ -1467,8 +1518,8 @@ admin-send-test-sms-hint-check = (lascia vuoto per verificare solo le credenzial
 admin-send-test-sms-hint-e164 = (formato E.164)
 admin-test-gateway = Prova il gateway
 admin-sms-clear-confirm = Eliminare la configurazione SMS salvata nel database?
-admin-sms-allow-all = Consenti a ogni utente di attivare gli SMS sui propri tipi di evento
-admin-sms-allow-all-help = Disattivato per impostazione predefinita: gli SMS consumano il credito dell'account configurato qui, quindi solo gli amministratori possono mettere un tipo di evento in modalità SMS.
+admin-sms-allow-all = Consenti a tutti gli utenti di attivare gli SMS per gli ospiti e per sé
+admin-sms-allow-all-help = Per impostazione predefinita solo gli amministratori possono attivare gli SMS. Tutti i messaggi consumano il credito dell’account configurato qui.
 admin-save-policy = Salva la politica
 admin-guest-footer = Piè di pagina delle e-mail agli ospiti
 admin-guest-footer-help = Un breve testo aggiunto in fondo a ogni e-mail inviata a ospiti e partecipanti: conferme, promemoria, annullamenti e così via. Le e-mail all'organizzatore e al membro del team che ha preso in carico la prenotazione non cambiano.
@@ -1514,7 +1565,7 @@ admin-sev-stale = In ritardo
 admin-fig-title = Cifre chiave
 admin-chart-week-short = Sett. { $week }
 admin-chart-now = ora
-admin-chart-ended-key = Annullate o rifiutate, contate sotto ogni settimana
+admin-chart-ended-key = Annullate, rifiutate o scadute, contate sotto ogni settimana
 admin-pct = { $value }%
 admin-att-review = Controlla
 admin-att-smtp-error = La configurazione SMTP dall'ambiente non è valida: nessuna email viene inviata.
@@ -1551,6 +1602,7 @@ admin-status-title = Prenotazioni per stato
 admin-status-empty = Ancora nessuna prenotazione.
 admin-st-cancelled = Annullate
 admin-st-declined = Rifiutate
+admin-st-expired = Scaduta — Nessuna risposta
 admin-svc-title = Servizi
 admin-svc-email = Email (SMTP)
 admin-svc-sms = SMS
@@ -1802,8 +1854,8 @@ troubleshoot-detail-unsupported-recurrence = { $calendar } (regola di ripetizion
 etf-pending-blocks-slot = Le richieste in attesa bloccano lo slot
 etf-pending-blocks-slot-help = Finché una richiesta attende la tua risposta, nessun altro può prenotare quell'orario, né in questo né negli altri tuoi tipi di evento.
 etf-pending-expiry = Scadenza delle richieste
-etf-pending-expiry-help = Una richiesta a cui non hai risposto entro quel momento viene rifiutata automaticamente e all'ospite viene chiesto di scegliere un altro orario. Scade prima se la riunione è troppo vicina perché qualcun altro possa ancora prenotare lo slot. A metà tempo ricevi un promemoria.
-etf-pending-expiry-never = Mai
+etf-pending-expiry-help = Le richieste senza risposta scadono all’inizio della riunione. Puoi impostare un termine più breve, che può essere anticipato se le prenotazioni chiudono prima. In entrambi i casi puoi ricevere fino a due promemoria a distanza di almeno due ore. Alla scadenza, all’ospite viene chiesto di scegliere un altro orario.
+etf-pending-expiry-never = Fino all’inizio della riunione
 
 etf-pending-expiry-hours =
     { $hours ->
@@ -2200,6 +2252,7 @@ admin-figures-cached = Dati delle prenotazioni calcolati { $seconds } s fa.
 # OAuth connection consent (templates/auth/consent.html)
 oauth-title = Collega un’applicazione
 oauth-intro = Consentire a questa applicazione di accedere a calrs come { $email }? Il nome è fornito dallo sviluppatore. Controlla l’indirizzo di callback prima di approvare.
+oauth-profile-read = Leggere l’ID del tuo account, il tuo indirizzo email, il suo stato di verifica e il tuo fuso orario
 oauth-events = Leggere i tipi di evento a cui hai accesso
 oauth-blocks = Leggere gli orari occupati del tuo calendario
 oauth-invites = Creare link di invito con i tuoi permessi

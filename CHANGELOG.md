@@ -204,6 +204,98 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-27
+
+Hosts can now see how long they have to answer a booking request, receive a text when one arrives and move a meeting directly from the dashboard.
+
+### Added
+
+- **Six read-only MCP tools for AI agents**. With explicit OAuth consent, agents can verify the connected account, count requests you can still decide, read hosted bookings and look up available slots or public booking links. Request `profile:read bookings:read` for the approval queue and identity check. Slot lookup requires `slots:read`. Existing grants retain their permissions.
+- **Calendar selection before the first sync** (#448, by @bonzani). When you connect CalDAV, Google Calendar, personal Exchange or Microsoft 365, choose which calendars to sync before calrs fetches their events. Existing calendars keep their settings. Calendars discovered later start unchecked unless you opt in to automatic sync. Admin-managed Exchange keeps syncing new folders automatically.
+- **Calendar discovery from the CLI** (#448). Use `calrs source calendars <source> --discover` to list CalDAV calendars without fetching events. Use `--sync-new true` or `--sync-new false` to control automatic sync for calendars discovered later.
+- **Host rescheduling** (#479, by @yak14). On Bookings, choose a new time yourself or send the guest a link. Moving a pending request confirms it. A stale form cannot move the same booking twice.
+- **Agenda in calendar invitations** (#474). Enable the option on a personal or team event type to share its description with everyone invited. The option starts off. Existing invitations are not resent.
+- **Host alerts** (#496). Choose email and SMS separately for requests, automatic confirmations, decision reminders, cancellations and reschedules. Verify your own number under Profile & Settings. SMS starts off, uses the instance spending cap and leaves guest details out of texts.
+- **Unanswered requests** (#497). Hosts can receive up to two reminders before the decision deadline, even without an explicit timeout. Nearby reminders are combined. SMS reminders respect quiet hours from 21:00 to 08:00 in each host’s time zone.
+- **Decision timers** (#498). The dashboard shows when a request arrived and counts down to the meeting or its earlier approval deadline. Requests with two hours or less left are marked urgent and expired requests leave the list even in an open tab.
+- **Arabic and right-to-left layouts** (#489, #487 and #488, by @mohannad-mamo). Arabic is available for booking pages, the dashboard and emails. Native-speaker review is welcome.
+
+### Fixed
+
+- A host or guest who closes the tab while a new meeting time is being saved no longer interrupts calendar updates and emails after the change commits.
+- The calendar picker asks you to reload if another tab changed the account or its calendar selection. Saving an outdated form leaves the current selection and cached events intact.
+- Microsoft 365 sync rechecks calendar selection after discovery so it respects changes made while discovery was running.
+- A cancellation from the CLI now uses the assigned team member’s email preferences and address.
+
+### Upgrading from 2.0.x
+
+Stop calrs and back up the entire data directory, including the database, uploads and key. Back up any externally supplied key separately. Deploy the matching binary and templates together or replace the image. No configuration change is required.
+
+Six migrations run automatically from 2.0.4. Existing calendar selections stay in place. The reminder worker may email hosts about open requests after startup, including requests without a timeout. A previous halfway reminder counts toward the limit of two. Older requests without a recorded reschedule time show their original booking date.
+
+On 2.0.0 through 2.0.3 the earlier expiry migration also runs. To roll back, restore the backup and matching application version together. See the [upgrade guide](https://cal.rs/docs/upgrading.html).
+
+## [2.0.4] - 2026-12-27
+
+This patch closes unanswered booking requests when the meeting starts, even on older event types that previously allowed requests to wait indefinitely.
+
+### Fixed
+
+- **Request expiry** (#493). Without a timeout, requests stay open until the meeting starts. Earlier deadlines still apply. The normal expiry notification invites the guest to book another time when a public link is available.
+- **Late decisions** (#494). The dashboard and email links stop accepting decisions at the deadline, including while a calendar refresh is in progress. A stale reschedule link cannot reopen an expired request.
+- **History and reporting** (#495). Expired requests leave the decision queue and appear as **Expired — No response** in booking history and statistics. The API continues to return `declined` for compatibility. Previously recorded declines keep their existing status.
+
+### Upgrading from 2.0.x
+
+Stop calrs and back up the entire data directory, including the database, uploaded files and key. Back up any externally supplied key separately. Install the matching binary and templates together or replace the container image. No configuration change is required.
+
+One automatic migration silently archives pending requests whose meeting has already started. This cleanup sends no email, SMS or webhook. For a past reschedule of a previously confirmed meeting, this also means no calendar cancellation is sent for the original invitation. Future requests keep any earlier deadline. To roll back, restore the pre-upgrade backup and the matching application version together.
+
+## [2.0.3] - 2026-12-27
+
+This maintenance update fixes calendar source settings and background sync scheduling.
+
+**Upgrading from 2.0.2** requires no database migrations or configuration changes. Keep your data directory and key. Replace the container image or install the binary and templates together.
+
+### Fixed
+
+- **Exchange connections.** Editing a personal Exchange source shows the stored EWS protocol and checks the connection with Exchange, including when you keep the existing password. The protocol is fixed when you create the source.
+- **Calendar source settings.** The dashboard reports failed saves and removals. A source that could not be saved no longer starts a sync. Changes to synced calendars and per-event booking destinations on the Sources page are each saved as a single operation. If one change fails, the previous selection stays in place.
+- **Exchange mailbox changes.** Changing mailboxes and clearing the old calendars, busy events and write destination now succeed or fail together. If a calendar reset fails during a global Exchange domain or server change, the previous settings remain in effect and the administrator can retry the same change. A sync that started on the previous server can no longer restore its calendars after a switch.
+- **Forced refresh.** Requesting a full sync while another sync is busy leaves its progress markers intact until the refresh can start.
+- **Background sync** (#440). On instances with several calendar servers, a faster server could repeatedly take the last sync of the minute and delay older sources on another server. The scheduler now preserves their priority while keeping the same concurrency limits.
+
+## [2.0.2] - 2026-12-27
+
+This update fixes two problems with booking notifications. It requires no new database migrations or configuration changes when upgrading from 2.0.1. Keep the existing data directory and key.
+
+### Fixed
+
+- **Interrupted bookings** (#480). Once calrs starts committing a new booking, closing the page or losing the HTTP connection no longer stops calendar writes or notifications. If the booking is cancelled during the calendar write, calrs skips the original confirmation. A failed calendar write still enters the normal retry flow. API clients can replay the completed response with the same idempotency key.
+- **Guest receipts before approval** (#473). The pending email for a new request or a reschedule omits the submitted name, notes and answers. Automatic expiry emails also omit the name from the greeting and recipient header. The host still receives the full request. The guest still receives the invitation after approval.
+
+The disconnect fix applies to new requests while the server is running. It does not repair previously interrupted bookings or recover unfinished work after a server crash.
+
+## [2.0.1] - 2026-12-26
+
+This patch fixes booking page navigation, long meetings and calendar connections. It also adds a Kerio Connect preset.
+
+**Upgrading from 2.0.0** requires no database migrations or configuration changes. Replace the container image or update the binary and templates together. Keep the existing data directory and key. If you are coming from 1.x, follow the [upgrade guide](https://cal.rs/docs/upgrading.html) first.
+
+Docker images are available as `ghcr.io/olivierlambert/calrs:2.0.1`, `:2.0` and `:latest`. The `:next` tag follows prereleases.
+
+### Added
+
+- **Kerio Connect** is available as a CalDAV preset with setup instructions in the source form (#452, by @threema-danilo).
+
+### Fixed
+
+- **Booking pages** dismiss the availability overlay when the browser restores a page after Back or Forward (#475, #477).
+- **Event types** accept durations up to 1,440 minutes in the dashboard (#472). Buffers now allow up to 527,040 minutes (366 days) on each side, and slot searches include conflicts on adjacent days (#484, thanks @Frankkkkk).
+- **Google Calendar** reports an error if it cannot save credentials when connecting or reconnecting a source. The first sync waits for a successful save (#481).
+- **Favicons** update in the admin preview and browser tab after an upload. The admin page confirms the upload and shows a larger preview (#482).
+- **Calendar sources** show how to update a password when a CalDAV server rejects the saved credentials (#485).
+
 ## [2.0.0] - 2026-11-20
 
 **calrs 2.0 is final.** It is rc.4 plus one fix, after four betas and four release candidates tested on real instances.

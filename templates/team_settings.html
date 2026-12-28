@@ -172,13 +172,13 @@
         <span style="display: inline-flex; align-items: center;">
           {% for m in g.members %}
           {% if loop.index0 < 6 %}
-          <span title="{{ m.name }}" style="width: 22px; height: 22px; border-radius: 50%; background: var(--data-busy); color: var(--ink); display: inline-flex; align-items: center; justify-content: center; font-size: 0.55rem; font-weight: 600; flex-shrink: 0; overflow: hidden; border: 2px solid var(--surface);{% if loop.index0 > 0 %} margin-left: -8px;{% endif %}">
+          <span title="{{ m.name }}" style="width: 22px; height: 22px; border-radius: 50%; background: var(--data-busy); color: var(--ink); display: inline-flex; align-items: center; justify-content: center; font-size: 0.55rem; font-weight: 600; flex-shrink: 0; overflow: hidden; border: 2px solid var(--surface);{% if loop.index0 > 0 %} margin-inline-start: -8px;{% endif %}">
             {% if m.has_avatar %}<img src="/avatar/{{ m.id }}" style="width:100%;height:100%;object-fit:cover;">{% else %}{{ m.initials }}{% endif %}
           </span>
           {% endif %}
           {% endfor %}
           {% if g.member_count > 6 %}
-          <span style="width: 22px; height: 22px; border-radius: 50%; background: var(--surface-hover); color: var(--text-muted); display: inline-flex; align-items: center; justify-content: center; font-size: 0.55rem; font-weight: 600; flex-shrink: 0; border: 2px solid var(--surface); margin-left: -8px;">+{{ g.member_count - 6 }}</span>
+          <span style="width: 22px; height: 22px; border-radius: 50%; background: var(--surface-hover); color: var(--text-muted); display: inline-flex; align-items: center; justify-content: center; font-size: 0.55rem; font-weight: 600; flex-shrink: 0; border: 2px solid var(--surface); margin-inline-start: -8px;">+{{ g.member_count - 6 }}</span>
           {% endif %}
         </span>
         <span class="badge badge-muted">{{ t("team-settings-oidc-group") }}</span>
@@ -191,7 +191,7 @@
     <!-- Unified search bar -->
     <div style="position: relative;">
       <input type="text" id="add-member-search" autocomplete="off" placeholder="{{ t('team-form-search-placeholder') }}" aria-label="{{ t('team-form-search-placeholder') }}" style="width: 100%; padding: 0.5rem 0.75rem; border: 1px solid var(--border-hover); border-radius: var(--r-control); font-size: 0.85rem; font-family: inherit; background: var(--paper); color: var(--text);">
-      <div id="add-member-results" style="display: none; position: absolute; top: 100%; left: 0; right: 0; background: var(--surface); border: 1px solid var(--border); border-top: none; border-radius: 0 0 var(--radius) var(--radius); max-height: 300px; overflow-y: auto; z-index: 10; box-shadow: var(--shadow-float);"></div>
+      <div id="add-member-results" style="display: none; position: absolute; top: 100%; inset-inline: 0; background: var(--surface); border: 1px solid var(--border); border-top: none; border-radius: 0 0 var(--radius) var(--radius); max-height: 300px; overflow-y: auto; z-index: 10; box-shadow: var(--shadow-float);"></div>
     </div>
 
     <!-- Hidden inputs for members + groups + admin roles -->
@@ -307,7 +307,7 @@ var MEMBER_COUNT_OTHER = {{ t('teams-member-count', count=2) | tojson }};
     shown.forEach(function(m, i) {
       var av = document.createElement('span');
       av.title = m.name;
-      av.style.cssText = 'width: 22px; height: 22px; border-radius: 50%; background: var(--data-busy); color: var(--ink); display: inline-flex; align-items: center; justify-content: center; font-size: 0.55rem; font-weight: 600; flex-shrink: 0; overflow: hidden; border: 2px solid var(--surface);' + (i > 0 ? ' margin-left: -8px;' : '');
+      av.style.cssText = 'width: 22px; height: 22px; border-radius: 50%; background: var(--data-busy); color: var(--ink); display: inline-flex; align-items: center; justify-content: center; font-size: 0.55rem; font-weight: 600; flex-shrink: 0; overflow: hidden; border: 2px solid var(--surface);' + (i > 0 ? ' margin-inline-start: -8px;' : '');
       if (m.hasAvatar) {
         av.innerHTML = '<img src="/avatar/' + m.id + '" style="width:100%;height:100%;object-fit:cover;">';
       } else {
@@ -317,7 +317,7 @@ var MEMBER_COUNT_OTHER = {{ t('teams-member-count', count=2) | tojson }};
     });
     if (total > 6) {
       var more = document.createElement('span');
-      more.style.cssText = 'width: 22px; height: 22px; border-radius: 50%; background: var(--surface-hover); color: var(--text-muted); display: inline-flex; align-items: center; justify-content: center; font-size: 0.55rem; font-weight: 600; flex-shrink: 0; border: 2px solid var(--surface); margin-left: -8px;';
+      more.style.cssText = 'width: 22px; height: 22px; border-radius: 50%; background: var(--surface-hover); color: var(--text-muted); display: inline-flex; align-items: center; justify-content: center; font-size: 0.55rem; font-weight: 600; flex-shrink: 0; border: 2px solid var(--surface); margin-inline-start: -8px;';
       more.textContent = '+' + (total - 6);
       wrap.appendChild(more);
     }

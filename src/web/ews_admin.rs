@@ -495,23 +495,28 @@ pub(super) async fn admin_update_ews_global(
     // they cached belong to a mailbox they no longer read, and Exchange
     // folder ids are only meaningful in the mailbox they came from.
     #[allow(clippy::type_complexity)]
-    let previous: Option<(
-        Option<String>,
-        Option<String>,
-        Option<String>,
-        Option<String>,
-        bool,
-    )> = sqlx::query_as(
+    let previous: Result<
+        (
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            bool,
+        ),
+        sqlx::Error,
+    > = sqlx::query_as(
         "SELECT ews_global_url, ews_impersonation_domain, ews_impersonation_from_domain, \
                     ews_service_username, \
                     COALESCE(ews_service_password_enc, '') != '' \
              FROM auth_config WHERE id = 'singleton'",
     )
-    .fetch_optional(&state.pool)
-    .await
-    .unwrap_or(None);
+    .fetch_one(&state.pool)
+    .await;
     let (previous_url, previous_domain, previous_from, previous_username, has_stored_password) =
-        previous.unwrap_or((None, None, None, None, false));
+        match previous {
+            Ok(row) => row,
+            Err(e) => return internal_error_response("read global EWS config", &e),
+        };
     let same = |stored: &Option<String>, new: &Option<String>| -> bool {
         stored.as_ref().filter(|s| !s.is_empty()) == new.as_ref()
     };
@@ -570,9 +575,13 @@ pub(super) async fn admin_update_ews_global(
     let new_override =
         ews_global::DomainOverride::new(from_domain.as_deref(), imp_domain.as_deref());
     let mut reconfirm: u64 = 0;
+    let mut lost = 0;
     let saved: anyhow::Result<()> = async {
-        let mut tx = state.pool.begin().await?;
-        sqlx::query(
+        let (mut tx, _guards) =
+            ews_global::begin_settings_change(&state.pool, override_moved || server_moved).await?;
+        // A concurrent save while we waited for a mailbox must not
+        // invalidate the mapping comparison made above.
+        let saved = sqlx::query(
             "UPDATE auth_config SET ews_global_enabled = ?, ews_global_url = ?, \
              ews_service_username = ?, \
              ews_service_password_enc = CASE WHEN ? THEN NULL \
@@ -580,7 +589,8 @@ pub(super) async fn admin_update_ews_global(
              ews_lock_user_sources = ?, ews_auto_provision = ?, \
              ews_impersonation_domain = ?, ews_impersonation_from_domain = ?, \
              updated_at = datetime('now') \
-         WHERE id = 'singleton'",
+         WHERE id = 'singleton' AND ews_global_url IS ? AND ews_service_username IS ? \
+           AND ews_impersonation_domain IS ? AND ews_impersonation_from_domain IS ?",
         )
         .bind(enabled as i64)
         .bind(&url)
@@ -591,14 +601,29 @@ pub(super) async fn admin_update_ews_global(
         .bind(auto_provision as i64)
         .bind(&imp_domain)
         .bind(&from_domain)
+        .bind(&previous_url)
+        .bind(&previous_username)
+        .bind(&previous_domain)
+        .bind(&previous_from)
         .execute(&mut *tx)
         .await?;
+        anyhow::ensure!(
+            saved.rows_affected() == 1,
+            "Exchange settings were not saved"
+        );
         if override_moved {
             // An admin confirmed an address for the mailbox it opened then:
             // one that now maps elsewhere needs a new confirmation.
             reconfirm =
                 ews_global::untrust_remapped(&mut tx, old_override.as_ref(), new_override.as_ref())
                     .await?;
+            lost += ews_global::retarget_managed_sources(&mut tx, new_override.as_ref()).await?;
+        }
+        if server_moved {
+            // Folder IDs cannot be reused on a different Exchange server.
+            for id in ews_global::managed_source_ids(&mut *tx).await? {
+                lost += ews_global::clear_mailbox(&mut tx, &id).await?;
+            }
         }
         tx.commit().await?;
         Ok(())
@@ -608,46 +633,6 @@ pub(super) async fn admin_update_ews_global(
         // No retargeting, cache reload, provisioning or success redirect:
         // the admin must not believe a config was saved when it was not.
         return internal_error_response("save global EWS config", &e);
-    }
-
-    // Event types that lost a calendar selection because their source now
-    // reads another mailbox.
-    let mut lost: u64 = 0;
-    if override_moved {
-        // Each source moves to the mailbox its user's address maps to (or
-        // goes, when that mailbox is another user's) and forgets what it
-        // cached.
-        match ews_global::retarget_managed_sources(&state.pool, new_override.as_ref()).await {
-            Ok(n) => lost += n,
-            Err(e) => {
-                tracing::warn!(error = %e, "could not retarget the managed sources after the domain override changed")
-            }
-        }
-    }
-    if server_moved {
-        // Another Exchange server: folder ids mean nothing there, so every
-        // managed source starts again from discovery.
-        match ews_global::managed_source_ids(&state.pool).await {
-            Ok(ids) => {
-                for id in &ids {
-                    match ews_global::forget_mailbox(&state.pool, id).await {
-                        Ok(n) => lost += n,
-                        Err(e) => {
-                            tracing::warn!(error = %e, source_id = %id, "could not reset a managed source after the Exchange server changed")
-                        }
-                    }
-                }
-                if !ids.is_empty() {
-                    tracing::info!(
-                        sources = ids.len(),
-                        "Exchange server changed: managed sources reset, their calendars will be rediscovered"
-                    );
-                }
-            }
-            Err(e) => {
-                tracing::warn!(error = %e, "could not list managed sources after the Exchange server changed")
-            }
-        }
     }
 
     let new_config = ews_global::load_ews_global_config(&state.pool, &state.secret_key).await;

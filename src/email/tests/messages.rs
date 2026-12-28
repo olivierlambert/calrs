@@ -337,57 +337,47 @@ fn guest_confirmation_email_body_construction() {
 }
 
 #[test]
-fn guest_pending_email_body_excludes_location() {
-    // Mirrors send_guest_pending_notice_ex — location should NOT be included
-    let details = sample_booking_details();
-
-    let time_display = format!(
-        "{} \u{2013} {} ({})",
-        details.start_time, details.end_time, details.guest_timezone
-    );
-
-    let mut rows = vec![
-        EmailRow {
-            label: "Event".to_string(),
-            value: details.event_title.clone(),
-        },
-        EmailRow {
-            label: "Date".to_string(),
-            value: details.date.clone(),
-        },
-        EmailRow {
-            label: "Time".to_string(),
-            value: time_display,
-        },
-        EmailRow {
-            label: "Host".to_string(),
-            value: details.host_name.clone(),
-        },
-    ];
-    // Note: no location row for pending emails
-    if let Some(notes) = &details.notes {
-        rows.push(EmailRow {
-            label: "Notes".to_string(),
-            value: notes.clone(),
-        });
+fn automatic_expiry_keeps_the_submitted_name_out_of_both_bodies() {
+    let details = cancellation_from(&sample_booking_details());
+    let mail = compose_guest_pending_expired(&details, None);
+    for part in [&mail.subject, &mail.plain, &mail.html] {
+        assert!(!part.contains(&details.guest_name));
+        assert!(part.contains(&details.event_title));
     }
+}
 
-    let html = render_html_email_with_actions(
-        &format!("Hi {},", h(&details.guest_name)),
-        &format!(
-            "Your booking request is awaiting confirmation from {}.",
-            h(&details.host_name)
-        ),
-        "#f59e0b",
-        &rows,
-        Some("You\u{2019}ll receive another email once it\u{2019}s confirmed."),
-        &[],
-    );
+#[test]
+fn guest_pending_notice_omits_submitted_text_but_keeps_actions_and_footer() {
+    let details = BookingDetails {
+        answers: vec![BookingAnswer {
+            kind: "short_text".into(),
+            label: "Company".into(),
+            value: "Example Ltd".into(),
+            ..Default::default()
+        }],
+        guest_footer: Some("Contact reception".into()),
+        ..sample_booking_details()
+    };
+    let cancel = "https://cal.rs/booking/cancel/tok1";
+    let reschedule = "https://cal.rs/booking/reschedule/tok2";
+    let guest = compose_guest_pending_notice(&details, Some(cancel), Some(reschedule));
+    let host = compose_host_approval_email(&details, None, None, None, None);
 
-    assert!(html.contains("awaiting confirmation from Alice Smith"));
-    assert!(html.contains("#f59e0b")); // amber accent for pending
-    assert!(!html.contains("Location")); // No location in pending emails
-    assert!(html.contains("Notes"));
+    for text in ["Jane Doe", "Discuss project roadmap", "Example Ltd"] {
+        assert!(host.plain.contains(text));
+        assert!(host.html.contains(text));
+        assert!(!guest.subject.contains(text));
+        assert!(!guest.plain.contains(text));
+        assert!(!guest.html.contains(text));
+    }
+    for body in [&guest.plain, &guest.html] {
+        assert!(body.contains("30min Intro"));
+        assert!(body.contains("Alice Smith"));
+        assert!(body.contains("Contact reception"));
+        assert!(body.contains(cancel));
+        assert!(!body.contains("meet.example.com"));
+    }
+    assert!(guest.html.contains(reschedule));
 }
 
 #[test]
@@ -1166,11 +1156,7 @@ fn pending_notice_is_written_in_the_guest_language() {
         mail.subject,
         "[En attente de confirmation] 30min Intro \u{2014} vendredi 10 avril 2026"
     );
-    assert!(
-        mail.plain.starts_with("Bonjour Jane Doe,"),
-        "{}",
-        mail.plain
-    );
+    assert!(mail.plain.starts_with("Bonjour,"), "{}", mail.plain);
     assert!(mail
         .plain
         .contains("Votre demande de réservation a été envoyée à Alice Smith"));
@@ -1205,7 +1191,7 @@ fn pending_notice_without_a_stored_language_is_english() {
         mail.subject,
         "[Pending confirmation] 30min Intro \u{2014} Friday, April 10, 2026"
     );
-    assert!(mail.plain.starts_with("Hi Jane Doe,"));
+    assert!(mail.plain.starts_with("Hi,"));
     assert!(mail
         .plain
         .contains("Your booking request has been sent to Alice Smith."));

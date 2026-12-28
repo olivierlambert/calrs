@@ -124,8 +124,9 @@ fn permanent_if_refused(e: anyhow::Error) -> anyhow::Error {
 
 #[async_trait]
 impl CalendarProvider for EwsProvider {
-    fn impersonated_mailbox(&self) -> Option<&str> {
+    fn impersonation_target(&self) -> Option<(&str, &str)> {
         self.impersonate()
+            .map(|email| (email, self.endpoint.as_str()))
     }
 
     async fn check_connection(&self) -> Result<bool> {

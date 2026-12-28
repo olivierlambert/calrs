@@ -96,6 +96,43 @@ fn generate_ics_caldav_escapes_backslashes_in_notes() {
     );
 }
 
+/// #474: an agenda is for all invitees. Showing one never widens the
+/// audience of a phone number or a host-only answer.
+#[test]
+fn invitation_description_keeps_paragraphs_and_links_in_one_ics_property() {
+    let mut details = details_with_long_question();
+    details.answers[0].in_calendar = true;
+    details.invitation_description = Some(
+        "**Résumé**, *goals*;\r\n\r\n- [Brief](https://example.com/brief)\n- Discuss\nATTENDEE:example\n<!-- hidden -->".into(),
+    );
+    details.notes = Some("Guest note".into());
+    details.guest_phone = Some("+33612345678".into());
+
+    for (ics, private) in [
+        (generate_ics(&details, "REQUEST"), false),
+        (generate_ics(&details, "PUBLISH"), false),
+        (generate_host_ics(&details), false),
+        (generate_ics_caldav(&details), true),
+    ] {
+        assert!(ics.split("\r\n").all(|line| line.len() <= 75));
+        let unfolded = crate::utils::unfold_ical(&ics);
+        assert!(unfolded.contains(
+            r"DESCRIPTION:Résumé\, goals\;\n\n- Brief (https://example.com/brief)\n- Discuss\nATTENDEE:example\n\n"
+        ), "{ics}");
+        assert!(!unfolded.contains("\r\nATTENDEE:example"));
+        assert!(!unfolded.contains("hidden"));
+        assert!(unfolded.contains("Guest note"));
+        assert_eq!(unfolded.contains("+33612345678"), private);
+        assert_eq!(unfolded.contains("Example Ltd"), private);
+        assert!(!unfolded.contains("At the shop"));
+    }
+
+    details.invitation_description = Some(" \n\t".into());
+    assert!(generate_ics(&details, "REQUEST").contains("DESCRIPTION:Guest note\r\n"));
+    details.notes = None;
+    assert!(!generate_ics(&details, "REQUEST").contains("DESCRIPTION:"));
+}
+
 // --- generate_ics ---
 
 #[test]
@@ -2177,12 +2214,6 @@ fn plain_text_answers_are_separated_from_their_question() {
         mail.plain
     );
     assert!(mail.plain.contains("Where are the tyres? At the shop"));
-    let mail = compose_guest_pending_notice(&details_with_long_question(), None, None);
-    assert!(
-        mail.plain.contains("Company: Example Ltd"),
-        "{}",
-        mail.plain
-    );
     assert_eq!(answer_heading("Notes:"), "Notes:");
     assert_eq!(answer_heading("Company "), "Company:");
 }
@@ -2272,4 +2303,13 @@ fn host_copies_are_published_not_requested() {
     assert!(guest.contains("METHOD:CANCEL\r\n"), "{guest}");
     assert!(guest.contains("mailto:jane@example.com"), "{guest}");
     assert!(guest.contains("mailto:bob@example.com"), "{guest}");
+}
+
+#[test]
+fn html_email_declares_rtl_direction_for_rtl_languages() {
+    let rtl = render_html_email_in("ar", "مرحبا", "رسالة", "#2563eb", &[], None, &[]);
+    assert!(rtl.contains(r#"<html lang="ar" dir="rtl">"#), "{rtl}");
+    let ltr = render_html_email_in("fr", "Bonjour", "Message", "#2563eb", &[], None, &[]);
+    assert!(ltr.contains(r#"<html lang="fr">"#), "{ltr}");
+    assert!(!ltr.contains(r#"dir="rtl""#), "{ltr}");
 }
