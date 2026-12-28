@@ -131,6 +131,16 @@ authenticated calendar interoperability. Use the provider guides for live
 account verification. `CALRS_BINARY` selects another executable. The script
 removes its temporary database and logs and stops its server on exit.
 
+# Prefilled booking links browser test
+
+Run `cargo build`, then `node scripts/test-prefill-browser.mjs` with Node.js
+22+, Python 3 and Chrome. It opens a booking link carrying a name, an email,
+notes and an answer, and checks that they survive the slot picker (timezone
+detection and change, month navigation, reload, back, all three views) up to the
+form, that the guest can edit them and must tick the consent, and that an
+invite keeps its own name and email. `CALRS_BINARY` and `CHROME_BINARY` override
+executable paths.
+
 # Booking questions browser test
 
 Run `cargo build`, then `node scripts/test-questions-browser.mjs` with Node.js

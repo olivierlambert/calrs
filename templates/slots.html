@@ -1073,25 +1073,21 @@
   var basePath = decHtml("{{ base }}");
   var guestTz = decHtml("{{ guest_tz }}");
   var inviteToken = decHtml("{{ invite_token | default(value='') }}");
-  // Prefill values the booking link carried (name, email, notes,
-  // a_<question key>): every link to this event type's pages keeps them, so
-  // they reach the booking form whatever the guest clicks on the way.
-  (function () {
-    var keep = [];
-    new URLSearchParams(window.location.search).forEach(function (v, k) {
-      if (k === 'name' || k === 'email' || k === 'notes' || k.indexOf('a_') === 0) keep.push([k, v]);
-    });
-    if (!keep.length) return;
-    document.addEventListener('click', function (e) {
-      var a = e.target.closest && e.target.closest('a[href]');
-      if (!a) return;
-      var url = new URL(a.href, window.location.href);
-      if (url.origin !== window.location.origin || url.pathname.indexOf(basePath) !== 0) return;
-      keep.forEach(function (p) { if (!url.searchParams.has(p[0])) url.searchParams.set(p[0], p[1]); });
-      a.href = url.toString();
-    }, true);
-  })();
   var rescheduleBase = decHtml("{{ reschedule_base | default('') }}");
+  // Prefill values the booking link carried (name, email, notes,
+  // a_<question key>), added to every link and address of this page so they
+  // reach the booking form whatever the guest does on the way: change month,
+  // reload, go back, open a slot in a new tab. The background fetches leave
+  // them out: the slots do not depend on them, and URLs end up in logs.
+  var prefillSuffix = (function () {
+    if (rescheduleBase) return '';
+    var keep = new URLSearchParams();
+    new URLSearchParams(window.location.search).forEach(function (v, k) {
+      if (k === 'name' || k === 'email' || k === 'notes' || k.indexOf('a_') === 0) keep.append(k, v);
+    });
+    var qs = keep.toString();
+    return qs ? '&' + qs : '';
+  })();
   // can_book is true when the viewer can actually book (public event, valid
   // booking invite, or rescheduling). When false, slot pills render as
   // non-clickable spans — used for logged-in team members viewing private/
@@ -1456,7 +1452,7 @@
       }
       if (guestTz) href += '&tz=' + encodeURIComponent(guestTz);
       if (inviteToken) href += '&invite=' + encodeURIComponent(inviteToken);
-      href += embedSuffix;
+      href += embedSuffix + prefillSuffix;
       if (canBook) {
         html += '<a href="' + href + '" class="slot-pill">' + formatTime(s.start) + '</a>';
       } else {
@@ -1486,7 +1482,7 @@
       var parser = new DOMParser();
       var doc = parser.parseFromString(html, 'text/html');
       var newDataEl = doc.getElementById('calendar-data');
-      if (!newDataEl) { window.location.href = url; return; }
+      if (!newDataEl) { window.location.href = url + prefillSuffix; return; }
 
       var newData = JSON.parse(newDataEl.textContent);
       updateCalendarLayout(newData);
@@ -1523,9 +1519,9 @@
         layout.style.opacity = '1';
       }
       if (typeof calrsLoader !== 'undefined') calrsLoader.hide();
-      history.pushState(null, '', url);
+      history.pushState(null, '', url + prefillSuffix);
     }).catch(function() {
-      window.location.href = url;
+      window.location.href = url + prefillSuffix;
     });
   }
 
@@ -1537,7 +1533,7 @@
       var prevUrl = basePath + '?month=' + data.prevMonth;
       if (guestTz) prevUrl += '&tz=' + encodeURIComponent(guestTz);
       if (inviteToken) prevUrl += '&invite=' + encodeURIComponent(inviteToken);
-      prevUrl += embedSuffix;
+      prevUrl += embedSuffix + prefillSuffix;
       var prev = document.createElement('a');
       prev.href = prevUrl;
       prev.innerHTML = '&larr;';
@@ -1559,7 +1555,7 @@
       var nextUrl = basePath + '?month=' + data.nextMonth;
       if (guestTz) nextUrl += '&tz=' + encodeURIComponent(guestTz);
       if (inviteToken) nextUrl += '&invite=' + encodeURIComponent(inviteToken);
-      nextUrl += embedSuffix;
+      nextUrl += embedSuffix + prefillSuffix;
       var next = document.createElement('a');
       next.href = nextUrl;
       next.innerHTML = '&rarr;';
@@ -1589,6 +1585,7 @@
 
   // Intercept initial server-rendered prev/next arrow links
   document.querySelectorAll('.cal-nav a.cal-nav-link').forEach(function(link) {
+    link.href += prefillSuffix;
     link.addEventListener('click', function(e) {
       e.preventDefault();
       var params = new URLSearchParams(new URL(link.href).search);
@@ -1620,7 +1617,7 @@
     }
     if (guestTz) href += '&tz=' + encodeURIComponent(guestTz);
     if (inviteToken) href += '&invite=' + encodeURIComponent(inviteToken);
-    href += embedSuffix;
+    href += embedSuffix + prefillSuffix;
     return href;
   }
 
