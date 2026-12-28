@@ -725,6 +725,98 @@ async fn the_booking_form_renders_the_questions_accessibly() {
 }
 
 #[tokio::test]
+async fn the_booking_link_prefills_the_guest_and_text_answers() {
+    let (app, pool, _, et_id) = setup_test_app().await;
+    let qs = seed_questions(&pool, &et_id).await;
+    let uri = format!(
+        "{}&name=Jeanne%20Martin&email=jeanne%40example.com&notes=Hi&a_{}=T%23123%22%3E%3Cb%3E&a_nope=x&a_{}=o1",
+        booking_form_uri(None),
+        qs[0].key,
+        qs[1].key
+    );
+    let body = body_string(app.oneshot(get(&uri)).await.unwrap()).await;
+    assert!(body.contains(r#"value="Jeanne Martin""#), "{body}");
+    assert!(body.contains(r#"value="jeanne@example.com""#));
+    assert!(body.contains(">Hi</textarea>"));
+    // The text answer is filled in, escaped.
+    let field = &body[body.find(&format!(r#"name="q_{}""#, qs[0].id)).unwrap()..];
+    let field = &field[..field.find('>').unwrap()];
+    assert!(
+        field.contains(r#"value="T#123&quot;&gt;&lt;b&gt;""#),
+        "{field}"
+    );
+    // A choice question is not prefilled.
+    assert!(!body.contains("checked"));
+}
+
+/// Only text questions take a value from the link: whatever it says about a
+/// choice, a checkbox or a consent, the guest finds them untouched.
+#[tokio::test]
+async fn the_booking_link_never_answers_a_choice_or_a_consent() {
+    let (app, pool, _, et_id) = setup_test_app().await;
+    let qs = seed_questions(&pool, &et_id).await;
+    // From the first choice question to the notes field.
+    let untouched = |body: &str| {
+        let from = body.find("<legend>Where are the tyres").unwrap();
+        body[from..body.find(r#"id="notes""#).unwrap()].to_string()
+    };
+    let plain = body_string(
+        app.clone()
+            .oneshot(get(&booking_form_uri(None)))
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert!(untouched(&plain).contains(&format!(r#"name="q_{}""#, qs[3].id)));
+    for value in ["1", "on", "yes", "true", "o1", "At%20the%20shop"] {
+        let mut uri = booking_form_uri(None);
+        for q in &qs[1..] {
+            uri += &format!("&a_{}={value}&a_{}={value}&q_{}={value}", q.key, q.id, q.id);
+            uri += &format!("&a_{}__o1={value}&q_{}__o1={value}", q.key, q.id);
+        }
+        let response = app.clone().oneshot(get(&uri)).await.unwrap();
+        assert_eq!(response.status(), 200);
+        let body = body_string(response).await;
+        assert_eq!(untouched(&body), untouched(&plain), "{value}");
+    }
+}
+
+/// The values are a starting point: every prefilled field stays editable,
+/// and the booking stores what the guest posts.
+#[tokio::test]
+async fn prefilled_fields_stay_editable() {
+    let (app, pool, _, et_id) = setup_test_app().await;
+    let json = serde_json::json!([
+        {"kind": "short_text", "label": "Ticket"},
+        {"kind": "long_text", "label": "Details"}
+    ]);
+    let qs = parse_editor(&json.to_string(), &[]).unwrap();
+    save(&pool, &et_id, Some(&qs), None).await.unwrap();
+    let qs = load(&pool, &et_id).await.unwrap();
+    let uri = format!(
+        "{}&name=Jeanne&email=jeanne%40example.com&notes=Hi&a_ticket=T-1&a_details=Long",
+        booking_form_uri(None)
+    );
+    let body = body_string(app.oneshot(get(&uri)).await.unwrap()).await;
+    for (name, value) in [
+        ("name", r#"value="Jeanne""#),
+        ("email", r#"value="jeanne@example.com""#),
+        ("notes", ">Hi</textarea>"),
+        (&*format!("q_{}", qs[0].id), r#"value="T-1""#),
+        (&*format!("q_{}", qs[1].id), ">Long</textarea>"),
+    ] {
+        let at = body.find(&format!(r#" name="{name}""#)).unwrap();
+        let start = body[..at].rfind('<').unwrap();
+        let tag = &body[start..start + body[start..].find('>').unwrap()];
+        assert!(body[start..].starts_with("<input") || body[start..].starts_with("<textarea"));
+        assert!(body[start..start + tag.len() + 30].contains(value), "{tag}");
+        for locked in ["readonly", "disabled", r#"type="hidden""#] {
+            assert!(!tag.contains(locked), "{tag}");
+        }
+    }
+}
+
+#[tokio::test]
 async fn the_notes_field_follows_its_mode() {
     let (app, pool, _, et_id) = setup_test_app().await;
     save(&pool, &et_id, None, Some("off")).await.unwrap();

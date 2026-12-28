@@ -138,6 +138,72 @@ async fn quick_invite_without_identity_uses_authenticated_profile() {
     assert!(body.contains("value=\"alice@example.com\""));
 }
 
+/// The host addressed the invite to someone: a link that also carries a name
+/// and an email does not replace them, on a personal or a team page. Only an
+/// invite without an identity takes the link's.
+#[tokio::test]
+async fn invite_identity_wins_over_the_links_prefill() {
+    let (app, pool, _, et_id) = setup_test_app().await;
+    let (alice_id, _) =
+        insert_test_user_with_session(&pool, "Alice Example", "alice@example.com", "alice").await;
+    let (_, team_et) =
+        insert_team_with_et(&pool, "prefill", "prefill-et", &[(&alice_id, "member")]).await;
+    let date = (Utc::now() + Duration::days(1)).format("%Y-%m-%d");
+    let pages = [
+        (et_id, "/u/testuser/test-meeting/book"),
+        (team_et, "/team/prefill/prefill-et/book"),
+    ];
+    for (et, path) in pages {
+        sqlx::query("UPDATE event_types SET visibility = 'private' WHERE id = ?")
+            .bind(&et)
+            .execute(&pool)
+            .await
+            .unwrap();
+        for (name, email, shown) in [
+            (
+                "Bob Guest",
+                "bob@example.net",
+                ["Bob Guest", "bob@example.net"],
+            ),
+            ("", "", ["Link Name", "link@example.org"]),
+        ] {
+            let token = uuid::Uuid::new_v4().to_string();
+            sqlx::query(
+                "INSERT INTO booking_invites (id, event_type_id, token, guest_name, guest_email, max_uses, created_by_user_id) \
+                 VALUES (?, ?, ?, ?, ?, 1, ?)",
+            )
+            .bind(uuid::Uuid::new_v4().to_string())
+            .bind(&et)
+            .bind(&token)
+            .bind(name)
+            .bind(email)
+            .bind(&alice_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+            let response = app
+                .clone()
+                .oneshot(get(&format!(
+                    "{path}?date={date}&time=10:00&invite={token}\
+                     &name=Link%20Name&email=link%40example.org"
+                )))
+                .await
+                .unwrap();
+            assert_eq!(response.status(), 200, "{path}");
+            let body = body_string(response).await;
+            for value in shown {
+                assert!(
+                    body.contains(&format!(r#"value="{value}""#)),
+                    "{path}: {value}"
+                );
+            }
+            let from_link = name.is_empty();
+            assert_eq!(body.contains("Link Name"), from_link, "{path}");
+            assert_eq!(body.contains("link@example.org"), from_link, "{path}");
+        }
+    }
+}
+
 // --- Bulk invite parsing tests ---
 
 #[test]

@@ -25,6 +25,25 @@ running and does not repair earlier bookings.
 
 ![Booking form](images/booking-form.png)
 
+## Prefilled booking links
+
+A link to a booking page, or directly to its form, can fill in the form for the
+guest:
+
+| Query parameter | Fills in |
+|---|---|
+| `name`, `email`, `notes` | The field of that name |
+| `a_<question key>` | A short or long text [booking question](./booking-questions.md); the event type form shows the key of a saved question |
+
+For example `/u/alice/support?name=Jeanne%20Martin&a_ticket=4711`. The values
+follow the guest through the slot picker, and the guest can change all of them
+before booking. The name and email of a personalized invite take precedence over
+the link's. Choices, checkboxes and consents are never filled in: only the guest
+can answer those.
+
+Query parameters are part of the address: they can appear in browser history and
+in server or reverse proxy logs. Do not put sensitive information in them.
+
 ## Timezones and existing installations
 
 New bookings store UTC timestamps. Availability rules remain in the event type's
