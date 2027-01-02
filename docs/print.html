@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-d5e2798b.js";
+            window.path_to_searchindex_js = "searchindex-6dfffb9b.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-43543355.js"></script>
@@ -2161,7 +2161,7 @@ Moving an already confirmed booking queues only <code>booking.rescheduled</code>
 <h2 id="the-request"><a class="header" href="#the-request">The request</a></h2>
 <pre><code>POST /your/endpoint HTTP/1.1
 Content-Type: application/json
-User-Agent: calrs-webhook/2.1.0
+User-Agent: calrs-webhook/2.1.1
 X-Calrs-Event: booking.created
 X-Calrs-Delivery: 5b0f2c1e-8d0e-4a8e-9a43-6a1d1c7f3e21
 X-Calrs-Signature: sha256=4f0c...e9
@@ -2451,7 +2451,7 @@ calrs user disable alice@example.com
 calrs user enable alice@example.com
 </code></pre>
 <h2 id="oidc--sso"><a class="header" href="#oidc--sso">OIDC / SSO</a></h2>
-<p>calrs supports OpenID Connect for single sign-on, tested with Keycloak and compatible with any OIDC provider (Authentik, Auth0, etc.).</p>
+<p>calrs supports OpenID Connect for single sign-on and has been tested with Keycloak.</p>
 <blockquote>
 <p>Using <strong>Authentik</strong>? See the dedicated <a href="#authentik-oidc-sso">Authentik (OIDC SSO)</a> page — it covers the full setup plus the <code>email_verified</code> claim gotcha introduced in Authentik 2025.10 that otherwise blocks every login.</p>
 </blockquote>
@@ -2459,7 +2459,7 @@ calrs user enable alice@example.com
 <ul>
 <li><strong>Authorization code flow with PKCE</strong> — no client secret stored in the browser</li>
 <li><strong>Auto-discovery</strong> — reads <code>.well-known/openid-configuration</code> from the issuer URL</li>
-<li><strong>Claims from the ID token or UserInfo</strong> — the email, name and <code>email_verified</code> claims are read from the ID token; a provider that keeps its ID token minimal is asked at its UserInfo endpoint instead</li>
+<li><strong>Claims from the ID token or UserInfo</strong> — calrs reads the email and its verification status from the ID token. It requests UserInfo only when the token lacks an email address</li>
 <li><strong>User linking by email</strong> — first-time linking requires the provider to assert a verified email. An account already linked to another OIDC subject cannot be claimed through that email, and an account with local MFA is not automatically linked</li>
 <li><strong>Auto-registration</strong> — new users with a verified email are created on first OIDC login when enabled; returning users are identified by their stored OIDC subject</li>
 <li><strong>Group sync</strong> — groups from the <code>groups</code> JWT claim are synced on each login and can be linked to teams</li>
@@ -2473,6 +2473,30 @@ calrs user enable alice@example.com
   --auto-register true
 </code></pre>
 <p>Or from the <strong>Admin dashboard &gt; OIDC</strong> section.</p>
+<h3 id="when-the-provider-omits-email_verified"><a class="header" href="#when-the-provider-omits-email_verified">When the provider omits <code>email_verified</code></a></h3>
+<p>If you see “Your identity provider has not verified your email address” on
+first sign-in, check the claims issued <strong>to calrs</strong>. If a broker sits between
+calrs and your directory, verification in the directory alone is insufficient.
+The broker must send <code>email_verified: true</code> with the verified email address
+in the ID token, or in UserInfo when the token omits the address.</p>
+<p>Creating a local account first does not bypass the check. Both linking
+and automatic registration require verification. An already linked user
+can still sign in with the same OIDC subject if the claim is absent.</p>
+<p>For a new installation, you can use the upstream provider directly for
+OIDC if it supplies the claim.</p>
+<blockquote>
+<p><strong>Changing issuers on an existing installation requires an account
+migration.</strong> A <a href="https://openid.net/specs/openid-connect-core-1_0.html#ClaimStability">subject identifier (<code>sub</code>)</a>
+is unique only within its issuer. calrs matches returning users by
+<code>sub</code> alone. A new issuer can assign the same value to a different
+person, giving them access to the wrong account. A changed <code>sub</code> also
+prevents automatic relinking by email.</p>
+<p>Before switching issuers, verify that you can sign in as a local
+administrator. Disable SSO and gracefully stop calrs. Wait for shutdown
+to finish so that sign-ins already in progress cannot change the mappings
+during migration. Keep SSO disabled until you have migrated and verified
+every account mapping.</p>
+</blockquote>
 <h3 id="keycloak-setup-1"><a class="header" href="#keycloak-setup-1">Keycloak setup</a></h3>
 <ol>
 <li>Create a new <strong>OpenID Connect</strong> client:
@@ -3894,7 +3918,7 @@ and the <a href="#admin-dashboard">Admin Dashboard</a> reference.</p>
 <blockquote>
 <p><strong>Podman</strong> works as a drop-in replacement — just use <code>podman</code> instead of <code>docker</code> in all commands. The Containerfile (Dockerfile) is compatible with both runtimes.</p>
 </blockquote>
-<p><code>latest</code> follows stable releases; <code>next</code> follows prereleases. An exact tag looks like <code>ghcr.io/olivierlambert/calrs:2.1.0</code>, and <code>2.1</code> follows the patch releases of 2.1. The loopback port binding above assumes a reverse proxy on the host; adapt it if your proxy runs in a separate container.</p>
+<p><code>latest</code> follows stable releases; <code>next</code> follows prereleases. An exact tag looks like <code>ghcr.io/olivierlambert/calrs:2.1.1</code>, and <code>2.1</code> follows the patch releases of 2.1. The loopback port binding above assumes a reverse proxy on the host; adapt it if your proxy runs in a separate container.</p>
 <p>The image uses a multi-stage build:</p>
 <ul>
 <li><strong>Builder:</strong> <code>rust:slim-trixie</code> — compiles the release binary</li>
@@ -4140,7 +4164,11 @@ docker logs -f calrs
 <p>Also copy the key and uploaded assets, and retain service/environment configuration and the deployed version. For a filesystem backup of the whole data directory, stop calrs first and copy the directory, preserving ownership and any WAL files. Do not copy only a live SQLite main file while writes continue. Restore into a stopped instance with the matching key, then check access and calendar sync. See <a href="#upgrading-to-v2">Upgrading to v2</a> for rollback.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="upgrading-to-v2"><a class="header" href="#upgrading-to-v2">Upgrading to v2</a></h1>
-<h2 id="from-20x-to-210"><a class="header" href="#from-20x-to-210">From 2.0.x to 2.1.0</a></h2>
+<h2 id="from-210-to-211"><a class="header" href="#from-210-to-211">From 2.1.0 to 2.1.1</a></h2>
+<p>Replace the container image or install the binary and templates together.
+The booking page fixes are in the templates. There are no new migrations
+or configuration changes.</p>
+<h2 id="from-20x-to-21x"><a class="header" href="#from-20x-to-21x">From 2.0.x to 2.1.x</a></h2>
 <p>Stop calrs and <a href="#back-up-and-test-the-upgrade">back up the entire data directory and key</a>.
 Use the matching binary and templates from the same tag, or replace the
 container image. Six migrations run automatically on startup from 2.0.4.
@@ -4173,7 +4201,7 @@ bookings or available slots.</li>
 <tbody>
 <tr><td><code>latest</code></td><td>Stable release tags only. Since 2.0.0 it is on the v2 line, so a 1.x installation that follows <code>latest</code> upgrades to v2 at its next pull</td></tr>
 <tr><td><code>2.1</code> or <code>2.0</code></td><td>The patch releases of the selected minor version</td></tr>
-<tr><td>Exact version, such as <code>2.1.0</code></td><td>That release; recommended when you need a repeatable deployment</td></tr>
+<tr><td>Exact version, such as <code>2.1.1</code></td><td>That release; recommended when you need a repeatable deployment</td></tr>
 <tr><td><code>next</code></td><td>Prerelease tags only (betas and release candidates). It stays on the last release candidate until the next prerelease, so an instance that followed <code>next</code> during the 2.0 candidates should move to <code>latest</code> or an exact tag</td></tr>
 <tr><td><code>main</code></td><td>Builds from the main branch, which can contain unreleased changes</td></tr>
 </tbody>

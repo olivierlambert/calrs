@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-d5e2798b.js";
+            window.path_to_searchindex_js = "searchindex-6dfffb9b.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-43543355.js"></script>
@@ -272,7 +272,7 @@ calrs user disable alice@example.com
 calrs user enable alice@example.com
 </code></pre>
 <h2 id="oidc--sso"><a class="header" href="#oidc--sso">OIDC / SSO</a></h2>
-<p>calrs supports OpenID Connect for single sign-on, tested with Keycloak and compatible with any OIDC provider (Authentik, Auth0, etc.).</p>
+<p>calrs supports OpenID Connect for single sign-on and has been tested with Keycloak.</p>
 <blockquote>
 <p>Using <strong>Authentik</strong>? See the dedicated <a href="./authentik.html">Authentik (OIDC SSO)</a> page — it covers the full setup plus the <code>email_verified</code> claim gotcha introduced in Authentik 2025.10 that otherwise blocks every login.</p>
 </blockquote>
@@ -280,7 +280,7 @@ calrs user enable alice@example.com
 <ul>
 <li><strong>Authorization code flow with PKCE</strong> — no client secret stored in the browser</li>
 <li><strong>Auto-discovery</strong> — reads <code>.well-known/openid-configuration</code> from the issuer URL</li>
-<li><strong>Claims from the ID token or UserInfo</strong> — the email, name and <code>email_verified</code> claims are read from the ID token; a provider that keeps its ID token minimal is asked at its UserInfo endpoint instead</li>
+<li><strong>Claims from the ID token or UserInfo</strong> — calrs reads the email and its verification status from the ID token. It requests UserInfo only when the token lacks an email address</li>
 <li><strong>User linking by email</strong> — first-time linking requires the provider to assert a verified email. An account already linked to another OIDC subject cannot be claimed through that email, and an account with local MFA is not automatically linked</li>
 <li><strong>Auto-registration</strong> — new users with a verified email are created on first OIDC login when enabled; returning users are identified by their stored OIDC subject</li>
 <li><strong>Group sync</strong> — groups from the <code>groups</code> JWT claim are synced on each login and can be linked to teams</li>
@@ -294,6 +294,30 @@ calrs user enable alice@example.com
   --auto-register true
 </code></pre>
 <p>Or from the <strong>Admin dashboard &gt; OIDC</strong> section.</p>
+<h3 id="when-the-provider-omits-email_verified"><a class="header" href="#when-the-provider-omits-email_verified">When the provider omits <code>email_verified</code></a></h3>
+<p>If you see “Your identity provider has not verified your email address” on
+first sign-in, check the claims issued <strong>to calrs</strong>. If a broker sits between
+calrs and your directory, verification in the directory alone is insufficient.
+The broker must send <code>email_verified: true</code> with the verified email address
+in the ID token, or in UserInfo when the token omits the address.</p>
+<p>Creating a local account first does not bypass the check. Both linking
+and automatic registration require verification. An already linked user
+can still sign in with the same OIDC subject if the claim is absent.</p>
+<p>For a new installation, you can use the upstream provider directly for
+OIDC if it supplies the claim.</p>
+<blockquote>
+<p><strong>Changing issuers on an existing installation requires an account
+migration.</strong> A <a href="https://openid.net/specs/openid-connect-core-1_0.html#ClaimStability">subject identifier (<code>sub</code>)</a>
+is unique only within its issuer. calrs matches returning users by
+<code>sub</code> alone. A new issuer can assign the same value to a different
+person, giving them access to the wrong account. A changed <code>sub</code> also
+prevents automatic relinking by email.</p>
+<p>Before switching issuers, verify that you can sign in as a local
+administrator. Disable SSO and gracefully stop calrs. Wait for shutdown
+to finish so that sign-ins already in progress cannot change the mappings
+during migration. Keep SSO disabled until you have migrated and verified
+every account mapping.</p>
+</blockquote>
 <h3 id="keycloak-setup"><a class="header" href="#keycloak-setup">Keycloak setup</a></h3>
 <ol>
 <li>Create a new <strong>OpenID Connect</strong> client:
