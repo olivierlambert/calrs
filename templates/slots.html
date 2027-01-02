@@ -1086,7 +1086,7 @@
 
   // An embed whose owner fixed the format wins over the visitor's stored
   // choice, and is never written back to localStorage.
-  var format = {{ (embed_time_format | default("")) | tojson }} || localStorage.getItem('calrs_time_format') || '24';
+  var format = {{ (embed_time_format | default("")) | tojson }} || calrsPreferences.get('calrs_time_format') || '24';
   var i18n = calData.i18n || {};
   var navPrevLabel = {{ t("pager-previous") | tojson }};
   var navNextLabel = {{ t("pager-next") | tojson }};
@@ -1239,9 +1239,12 @@
     btns.forEach(function(b) {
       b.addEventListener('click', function() {
         format = b.dataset.format;
-        localStorage.setItem('calrs_time_format', format);
+        calrsPreferences.set('calrs_time_format', format);
         applyToggleStyle();
-        if (selectedDate) selectDay(selectedDate);
+        // Update labels in place so expanded days and the selected date survive.
+        document.querySelectorAll('[data-slot-time]').forEach(function(pill) {
+          pill.textContent = formatTime(pill.dataset.slotTime);
+        });
       });
     });
     applyToggleStyle();
@@ -1271,14 +1274,12 @@
 
   // Build calendar grid
   var grid = document.getElementById('cal-grid');
-  var selectedDate = null;
   // Set when a day was activated from the keyboard: the grid it rebuilds
   // (a month change) takes the focus back, which the old cell took with it.
   var refocusGrid = false;
 
   function buildCalendar() {
     grid.innerHTML = '';
-    selectedDate = null;
 
     var myParts = monthYear.split('-');
     var myYear = parseInt(myParts[0], 10);
@@ -1402,8 +1403,6 @@
 
   // Select day and show slots
   function selectDay(dateStr) {
-    selectedDate = dateStr;
-
     var cells = grid.querySelectorAll('.cal-cell');
     cells.forEach(function(c) { c.classList.remove('selected'); });
     var target = grid.querySelector('[data-date="' + dateStr + '"]');
@@ -1440,24 +1439,29 @@
       if (inviteToken) href += '&invite=' + encodeURIComponent(inviteToken);
       href += embedSuffix;
       if (canBook) {
-        html += '<a href="' + href + '" class="slot-pill">' + formatTime(s.start) + '</a>';
+        html += '<a href="' + href + '" class="slot-pill" data-slot-time="' + s.start + '">' + formatTime(s.start) + '</a>';
       } else {
-        html += '<span class="slot-pill" title="' + inviteTitle + '" style="cursor: default; opacity: 0.85;">' + formatTime(s.start) + '</span>';
+        html += '<span class="slot-pill" data-slot-time="' + s.start + '" title="' + inviteTitle + '" style="cursor: default; opacity: 0.85;">' + formatTime(s.start) + '</span>';
       }
     }
     listEl.innerHTML = html;
   }
 
-  // AJAX month navigation — only rebuilds calendar + slots, not the full page
+  // Dynamic group links return an empty calendar shell without deferred=1,
+  // including when the week view crosses into another month.
   var isDynamicGroup = !!calData.deferredLoad || basePath.indexOf('+') !== -1;
-  function navigateMonth(targetYear, targetMonth) {
-    var monthStr = targetYear + '-' + (targetMonth < 10 ? '0' : '') + targetMonth;
+  function monthDataUrl(monthStr) {
     var url = basePath + '?month=' + monthStr;
     if (isDynamicGroup) url += '&deferred=1';
     if (guestTz) url += '&tz=' + encodeURIComponent(guestTz);
     if (inviteToken) url += '&invite=' + encodeURIComponent(inviteToken);
-    url += embedSuffix;
+    return url + embedSuffix;
+  }
 
+  // AJAX month navigation — only rebuilds calendar + slots, not the full page
+  function navigateMonth(targetYear, targetMonth) {
+    var monthStr = targetYear + '-' + (targetMonth < 10 ? '0' : '') + targetMonth;
+    var url = monthDataUrl(monthStr);
     var layout = document.querySelector('.slots-layout');
     if (layout) {
       layout.style.transition = 'opacity 0.15s ease';
@@ -1584,7 +1588,7 @@
 
   // --- View toggle ---
   var serverDefaultView = calData.defaultCalendarView || 'month';
-  var currentView = localStorage.getItem('calrs_calendar_view') || serverDefaultView;
+  var currentView = calrsPreferences.get('calrs_calendar_view') || serverDefaultView;
   var viewToggle = document.getElementById('view-toggle');
   var slotsLayout = document.getElementById('slots-layout');
   var weekViewEl = document.getElementById('week-view');
@@ -1685,9 +1689,9 @@
       for (var j = 0; j < slots.length; j++) {
         var hidden = j >= maxVisible ? ' style="display:none" data-week-overflow="' + i + '"' : '';
         if (canBook) {
-          html += '<a href="' + buildSlotHref(slots[j]) + '" class="week-slot-pill"' + hidden + '>' + formatTime(slots[j].start) + '</a>';
+          html += '<a href="' + buildSlotHref(slots[j]) + '" class="week-slot-pill" data-slot-time="' + slots[j].start + '"' + hidden + '>' + formatTime(slots[j].start) + '</a>';
         } else {
-          html += '<span class="week-slot-pill"' + hidden + ' title="' + inviteTitle + '" style="cursor: default; opacity: 0.85;">' + formatTime(slots[j].start) + '</span>';
+          html += '<span class="week-slot-pill" data-slot-time="' + slots[j].start + '"' + hidden + ' title="' + inviteTitle + '" style="cursor: default; opacity: 0.85;">' + formatTime(slots[j].start) + '</span>';
         }
       }
       if (slots.length > maxVisible) {
@@ -1787,12 +1791,7 @@
       return;
     }
     // Fetch the new month data
-    var url = basePath + '?month=' + targetMonth;
-    if (guestTz) url += '&tz=' + encodeURIComponent(guestTz);
-    if (inviteToken) url += '&invite=' + encodeURIComponent(inviteToken);
-    url += embedSuffix;
-
-    fetch(url).then(function(r) { return r.text(); }).then(function(html) {
+    fetch(monthDataUrl(targetMonth)).then(function(r) { return r.text(); }).then(function(html) {
       var parser = new DOMParser();
       var doc = parser.parseFromString(html, 'text/html');
       var newDataEl = doc.getElementById('calendar-data');
@@ -1860,9 +1859,9 @@
         html += '<div class="column-day-slots">';
         for (var j = 0; j < d.slots.length; j++) {
           if (canBook) {
-            html += '<a href="' + buildSlotHref(d.slots[j]) + '" class="column-slot-pill">' + formatTime(d.slots[j].start) + '</a>';
+            html += '<a href="' + buildSlotHref(d.slots[j]) + '" class="column-slot-pill" data-slot-time="' + d.slots[j].start + '">' + formatTime(d.slots[j].start) + '</a>';
           } else {
-            html += '<span class="column-slot-pill" title="' + inviteTitle + '" style="cursor: default; opacity: 0.85;">' + formatTime(d.slots[j].start) + '</span>';
+            html += '<span class="column-slot-pill" data-slot-time="' + d.slots[j].start + '" title="' + inviteTitle + '" style="cursor: default; opacity: 0.85;">' + formatTime(d.slots[j].start) + '</span>';
           }
         }
         html += '</div></div>';
@@ -1921,7 +1920,7 @@
 
   function switchView(view) {
     currentView = view;
-    localStorage.setItem('calrs_calendar_view', view);
+    calrsPreferences.set('calrs_calendar_view', view);
 
     // Update toggle buttons
     viewToggle.querySelectorAll('button').forEach(function(b) {
@@ -1969,19 +1968,16 @@
 
   // --- Deferred slot loading for dynamic group links ---
   if (calData.deferredLoad) {
-    var deferUrl = basePath + '?deferred=1';
-    if (calData.monthYear) deferUrl += '&month=' + calData.monthYear;
-    if (guestTz) deferUrl += '&tz=' + encodeURIComponent(guestTz);
-    if (inviteToken) deferUrl += '&invite=' + encodeURIComponent(inviteToken);
-    deferUrl += embedSuffix;
-
-    fetch(deferUrl).then(function(r) { return r.text(); }).then(function(html) {
+    fetch(monthDataUrl(calData.monthYear)).then(function(r) { return r.text(); }).then(function(html) {
       var parser = new DOMParser();
       var doc = parser.parseFromString(html, 'text/html');
       var newDataEl = doc.getElementById('calendar-data');
       if (!newDataEl) throw new Error('calendar-data block not found in response');
 
       var newData = JSON.parse(newDataEl.textContent);
+      // A slow initial group sync can finish after week or month navigation.
+      // Keep the slots for the month the guest is now viewing.
+      if (newData.monthYear !== monthYear) return;
       updateCalendarLayout(newData);
       slotData = newData.slotData;
       availableDates = newData.availableDates;

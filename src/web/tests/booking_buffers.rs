@@ -76,7 +76,7 @@ async fn approval_checks_the_pending_requests_own_buffers() {
 /// Sunday of March) and Sydney (first Sunday of October) skip the same local
 /// hour about half a year apart, so one of them always fits; Paris alone can
 /// be 371 days away.
-fn next_spring_change() -> (NaiveDate, &'static str) {
+pub(super) fn next_spring_change() -> (NaiveDate, &'static str) {
     let now = Utc::now();
     let today = now.date_naive();
     let mut candidates = Vec::new();

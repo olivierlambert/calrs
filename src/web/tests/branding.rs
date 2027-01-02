@@ -351,7 +351,7 @@ async fn embedded_slots_page_fixes_the_time_format_and_keeps_the_picker() {
     assert_eq!(selected_options(&body, "tz-select"), ["America/New_York"]);
     // The fixed format wins over the visitor's stored one, and rides along
     // every navigation inside the iframe.
-    assert!(body.contains(r#"var format = "12" || localStorage"#));
+    assert!(body.contains(r#"var format = "12" || calrsPreferences.get"#));
     assert!(body.contains("embed=1&amp;time_format=12"));
 }
 
@@ -412,7 +412,7 @@ async fn embedded_book_form_keeps_the_options_and_the_event_timezone() {
         "{body}"
     );
     assert!(body.contains("/book?embed=1&amp;time_format=12&amp;fixed_tz=1"));
-    assert!(body.contains(r#"var fmt = "12" || localStorage"#));
+    assert!(body.contains(r#"var fmt = "12" || calrsPreferences.get"#));
 }
 
 /// Submit the booking form of the Warsaw event from a browser that reports

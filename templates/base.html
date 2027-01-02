@@ -14,12 +14,28 @@
   {% set icon_version = favicon_version() if favicon_version is defined else "default" %}
   <link rel="icon" href="/favicon?v={{ icon_version }}">
   <script>
+  // Browsers can deny storage in third-party frames or reject writes
+  // when full. Keep a guest's choices usable for the rest of this page.
+  window.calrsPreferences = (function() {
+    var transient = Object.create(null);
+    return {
+      get: function(key) {
+        if (key in transient) return transient[key];
+        try { return localStorage.getItem(key); } catch (e) { return null; }
+      },
+      set: function(key, value) {
+        transient[key] = value;
+        try { localStorage.setItem(key, value); } catch (e) {}
+      }
+    };
+  })();
+
   // Apply theme ASAP to avoid flash. In embed mode the parent controls theme
   // via ?theme= so we skip localStorage and respect the URL param only.
   (function(){
     var embed = {{ embed | default(false) | tojson }};
     var embedTheme = {{ embed_theme | default("") | tojson }};
-    var t = embed ? embedTheme : (localStorage.getItem('calrs_theme') || '');
+    var t = embed ? embedTheme : (calrsPreferences.get('calrs_theme') || '');
     var prefersDark = matchMedia('(prefers-color-scheme:dark)').matches;
     var dark = t === 'dark' || ((t === '' || t === 'auto' || t === 'system') && prefersDark);
     if (dark) document.documentElement.classList.add('dark');
@@ -656,7 +672,7 @@
   var embedTheme = {{ embed_theme | default("") | tojson }};
   function getTheme() {
     if (embed) return embedTheme || 'system';
-    return localStorage.getItem('calrs_theme') || 'system';
+    return calrsPreferences.get('calrs_theme') || 'system';
   }
   function followsSystem(t) { return t === 'system' || t === 'auto' || t === ''; }
   function isDark() {
@@ -675,7 +691,7 @@
   if (btn && !embed) {
     btn.addEventListener('click', function() {
       var next = isDark() ? 'light' : 'dark';
-      localStorage.setItem('calrs_theme', next);
+      calrsPreferences.set('calrs_theme', next);
       apply();
     });
   }

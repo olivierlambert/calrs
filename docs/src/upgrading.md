@@ -1,6 +1,12 @@
 # Upgrading to v2
 
-## From 2.0.x to 2.1.0
+## From 2.1.0 to 2.1.1
+
+Replace the container image or install the binary and templates together.
+The booking page fixes are in the templates. There are no new migrations
+or configuration changes.
+
+## From 2.0.x to 2.1.x
 
 Stop calrs and [back up the entire data directory and key](#back-up-and-test-the-upgrade).
 Use the matching binary and templates from the same tag, or replace the
@@ -33,7 +39,7 @@ No configuration change is required.
 |---|---|
 | `latest` | Stable release tags only. Since 2.0.0 it is on the v2 line, so a 1.x installation that follows `latest` upgrades to v2 at its next pull |
 | `2.1` or `2.0` | The patch releases of the selected minor version |
-| Exact version, such as `2.1.0` | That release; recommended when you need a repeatable deployment |
+| Exact version, such as `2.1.1` | That release; recommended when you need a repeatable deployment |
 | `next` | Prerelease tags only (betas and release candidates). It stays on the last release candidate until the next prerelease, so an instance that followed `next` during the 2.0 candidates should move to `latest` or an exact tag |
 | `main` | Builds from the main branch, which can contain unreleased changes |
 

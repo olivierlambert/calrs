@@ -386,14 +386,10 @@ async fn redteam_clock_rollback_cannot_hide_a_resource_reservation() {
 
 #[test]
 fn redteam_spring_slots_use_elapsed_duration_and_real_start_times() {
-    let host: Tz = "Europe/Paris".parse().unwrap();
+    // Next year's March transition can be outside the 366-day booking window.
+    let (date, zone) = super::booking_buffers::next_spring_change();
+    let host: Tz = zone.parse().unwrap();
     let today = Utc::now().with_timezone(&host).date_naive();
-    // Find a future spring transition Sunday, so this regression never expires.
-    let year = today.year() + 1;
-    let mut date = NaiveDate::from_ymd_opt(year, 3, 31).unwrap();
-    while date.weekday() != chrono::Weekday::Sun {
-        date -= Duration::days(1);
-    }
     let offset = (date - today).num_days() as i32;
     let days = compute_slots_from_rules(
         &[(0, "01:00".into(), "05:00".into())],
@@ -412,7 +408,12 @@ fn redteam_spring_slots_use_elapsed_duration_and_real_start_times() {
     );
     let slots: Vec<_> = days.iter().flat_map(|d| &d.slots).collect();
     let slot = slots.iter().find(|s| s.host_time == "01:30").unwrap();
-    assert_eq!((&slot.start[..], &slot.end[..]), ("00:30", "02:30"));
+    let expected_utc = match zone {
+        "Europe/Paris" => ("00:30", "02:30"),
+        "Australia/Sydney" => ("15:30", "17:30"),
+        _ => panic!("unexpected spring transition zone {zone}"),
+    };
+    assert_eq!((&slot.start[..], &slot.end[..]), expected_utc);
     assert!(slots.iter().all(|s| !s.host_time.starts_with("02:")));
 }
 
