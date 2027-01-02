@@ -157,10 +157,16 @@ and automatic registration require verification. An already linked user
 can still sign in with the same OIDC subject if the claim is absent.
 
 For a new installation, you can use the upstream provider directly for
-OIDC if it supplies the claim. If users have already signed in through a
-broker, plan an account migration before changing issuers. Their subject
-identifiers (`sub`) can change, and calrs will not automatically relink
-an existing OIDC account by email.
+OIDC if it supplies the claim.
+
+> **Changing issuers on an existing installation requires an account
+> migration.** A [subject identifier (`sub`)](https://openid.net/specs/openid-connect-core-1_0.html#ClaimStability)
+> is unique only within its issuer. calrs matches returning users by
+> `sub` alone. A new issuer can assign the same value to a different
+> person, giving them access to the wrong account. A changed `sub` also
+> prevents automatic relinking by email. Keep a local administrator
+> account available, disable SSO before switching issuers, and leave it
+> disabled until you have migrated and verified every account mapping.
 
 ### Keycloak setup
 
