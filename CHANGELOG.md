@@ -204,6 +204,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [2.1.1] - 2027-01-02
+
+### Fixed
+
+- **Group availability.** Paging into another month in week view now loads shared times for dynamic group links such as `/u/alice+bob/review`. Previously, whole weeks could appear empty.
+- **Embedded booking.** Guests can pick a time and open the booking form even when their browser blocks local storage. Display preferences then apply only to the current page.
+- **Time format.** Switching between 12-hour and 24-hour time updates the visible slots immediately in week and column views.
+
+### Upgrading from 2.1.0
+
+Install the matching binary and templates together or replace the container image. This patch requires no database migration or configuration change.
+
 ## [2.1.0] - 2026-12-27
 
 Hosts can now see how long they have to answer a booking request, receive a text when one arrives and move a meeting directly from the dashboard.
