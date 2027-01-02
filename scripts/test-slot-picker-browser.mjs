@@ -18,10 +18,33 @@ await withBrowser('slot-picker', async ({ call, evaluate, go, sql, submit, until
   const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString().slice(0, 7)
   const click = selector => evaluate(`document.querySelector('${selector}').click()`)
   const firstTime = view => evaluate(`document.querySelector('.${view}-slot-pill')?.textContent`)
+  const group = `/u/host+peer/review?tz=UTC&month=${month}`
+
+  // Hold the first availability response until the next month has rendered.
+  const { identifier } = await call('Page.addScriptToEvaluateOnNewDocument', {
+    source: `const fetchSlots = window.fetch.bind(window)
+      window.fetch = async (url, options) => {
+        if (!String(url).includes('deferred=1')) return fetchSlots(url, options)
+        window.fetch = fetchSlots
+        const html = await (await fetchSlots(url, options)).text()
+        return new Promise(resolve => {
+          window.releaseSlots = () => resolve({ text: () => html })
+        })
+      }`,
+  })
+  await go(group)
+  await call('Page.removeScriptToEvaluateOnNewDocument', { identifier })
+  await until(() => evaluate('!!window.releaseSlots'), 'held group slots')
+  await click('#main-cal-nav a:last-child')
+  const slotCount = () => evaluate('document.querySelectorAll(".cal-cell.has-slots").length')
+  await until(async () => await slotCount() > 7, 'next month with group slots')
+  const count = await slotCount()
+  await evaluate('releaseSlots()')
+  assert.equal(await slotCount(), count, 'late response must preserve the current month')
 
   // Dynamic groups load the actual slots separately. Move far enough to
   // need a full week outside the initial month's spill-over days.
-  await go(`/u/host+peer/review?tz=UTC&month=${month}`)
+  await go(group)
   await until(() => evaluate('document.querySelectorAll("a.slot-pill").length'), 'initial group slots')
   await click('[data-view="week"]')
   const title = () => evaluate('document.querySelector("#cal-header-title").textContent')

@@ -208,7 +208,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ### Fixed
 
-- **Group availability.** Paging into another month in week view now loads shared times for dynamic group links such as `/u/alice+bob/review`. Previously, whole weeks could appear empty.
+- **Group availability.** Paging into another month in week view now loads shared times for dynamic group links such as `/u/alice+bob/review`. A slow response for the first month can no longer clear the new month's slots.
 - **Embedded booking.** Guests can pick a time and open the booking form even when their browser blocks local storage. Display preferences then apply only to the current page.
 - **Time format.** Switching between 12-hour and 24-hour time updates the visible slots immediately in week and column views.
 

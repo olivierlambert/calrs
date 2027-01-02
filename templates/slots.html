@@ -1975,6 +1975,9 @@
       if (!newDataEl) throw new Error('calendar-data block not found in response');
 
       var newData = JSON.parse(newDataEl.textContent);
+      // A slow initial group sync can finish after week or month navigation.
+      // Keep the slots for the month the guest is now viewing.
+      if (newData.monthYear !== monthYear) return;
       updateCalendarLayout(newData);
       slotData = newData.slotData;
       availableDates = newData.availableDates;

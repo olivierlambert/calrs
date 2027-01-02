@@ -152,11 +152,15 @@ calrs and your directory, verification in the directory alone is insufficient.
 The broker must send `email_verified: true` with the verified email address
 in the ID token, or in UserInfo when the token omits the address.
 
-If the broker cannot pass that claim through, consider configuring calrs
-to use the upstream provider directly for OIDC. Creating a local account
-first does not bypass the check. Both linking and automatic registration
-require verification. An already linked user can still sign in with the
-same OIDC subject if the claim is absent.
+Creating a local account first does not bypass the check. Both linking
+and automatic registration require verification. An already linked user
+can still sign in with the same OIDC subject if the claim is absent.
+
+For a new installation, you can use the upstream provider directly for
+OIDC if it supplies the claim. If users have already signed in through a
+broker, plan an account migration before changing issuers. Their subject
+identifiers (`sub`) can change, and calrs will not automatically relink
+an existing OIDC account by email.
 
 ### Keycloak setup
 
