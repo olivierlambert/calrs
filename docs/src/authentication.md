@@ -118,7 +118,7 @@ calrs user enable alice@example.com
 
 ## OIDC / SSO
 
-calrs supports OpenID Connect for single sign-on, tested with Keycloak and compatible with any OIDC provider (Authentik, Auth0, etc.).
+calrs supports OpenID Connect for single sign-on and has been tested with Keycloak.
 
 > Using **Authentik**? See the dedicated [Authentik (OIDC SSO)](./authentik.md) page — it covers the full setup plus the `email_verified` claim gotcha introduced in Authentik 2025.10 that otherwise blocks every login.
 
@@ -126,7 +126,7 @@ calrs supports OpenID Connect for single sign-on, tested with Keycloak and compa
 
 - **Authorization code flow with PKCE** — no client secret stored in the browser
 - **Auto-discovery** — reads `.well-known/openid-configuration` from the issuer URL
-- **Claims from the ID token or UserInfo** — the email, name and `email_verified` claims are read from the ID token; a provider that keeps its ID token minimal is asked at its UserInfo endpoint instead
+- **Claims from the ID token or UserInfo** — calrs reads the email and its verification status from the ID token. It requests UserInfo only when the token lacks an email address
 - **User linking by email** — first-time linking requires the provider to assert a verified email. An account already linked to another OIDC subject cannot be claimed through that email, and an account with local MFA is not automatically linked
 - **Auto-registration** — new users with a verified email are created on first OIDC login when enabled; returning users are identified by their stored OIDC subject
 - **Group sync** — groups from the `groups` JWT claim are synced on each login and can be linked to teams
@@ -143,6 +143,20 @@ calrs config oidc \
 ```
 
 Or from the **Admin dashboard > OIDC** section.
+
+### When the provider omits `email_verified`
+
+If you see “Your identity provider has not verified your email address” on
+first sign-in, check the claims issued **to calrs**. If a broker sits between
+calrs and your directory, verification in the directory alone is insufficient.
+The broker must send `email_verified: true` with the verified email address
+in the ID token, or in UserInfo when the token omits the address.
+
+If the broker cannot pass that claim through, consider configuring calrs
+to use the upstream provider directly for OIDC. Creating a local account
+first does not bypass the check. Both linking and automatic registration
+require verification. An already linked user can still sign in with the
+same OIDC subject if the claim is absent.
 
 ### Keycloak setup
 
