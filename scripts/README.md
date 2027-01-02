@@ -17,6 +17,13 @@ release. `vendor/chrono-tz/CALRS.md` has the refresh steps.
 
 # Functional checks
 
+## Slot picker
+
+Run `cargo build`, then `node scripts/test-slot-picker-browser.mjs` with Node.js
+22+, Python 3 and Chrome. The test checks dynamic group availability across a
+month boundary, time format changes and embedded booking with storage blocked.
+Set `CALRS_BINARY` or `CHROME_BINARY` to use a different executable.
+
 ## Booking timezones
 
 Run `cargo build`, then `python3 scripts/test-booking-timezones.py`.

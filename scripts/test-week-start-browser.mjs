@@ -195,7 +195,9 @@ try {
         try { return (await weekDates())[0] !== before } catch { return false }
       }, 'next week with slots across the month boundary')
       dates = await weekDates()
-      assert.equal((new Date(`${dates[0]}T12:00:00`) - new Date(`${before}T12:00:00`)) / 86400000, 7)
+      // ISO dates parse at UTC midnight. Local noons can be 167 or 169
+      // hours apart when the test machine changes clocks during the week.
+      assert.equal((Date.parse(dates[0]) - Date.parse(before)) / 86400000, 7)
       assert.deepEqual(await weekHeaders(), labels.slice(i).concat(labels.slice(0, i)))
     }
     await pickView('column')
