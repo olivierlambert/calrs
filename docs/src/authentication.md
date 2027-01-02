@@ -164,9 +164,13 @@ OIDC if it supplies the claim.
 > is unique only within its issuer. calrs matches returning users by
 > `sub` alone. A new issuer can assign the same value to a different
 > person, giving them access to the wrong account. A changed `sub` also
-> prevents automatic relinking by email. Keep a local administrator
-> account available, disable SSO before switching issuers, and leave it
-> disabled until you have migrated and verified every account mapping.
+> prevents automatic relinking by email.
+>
+> Before switching issuers, verify that you can sign in as a local
+> administrator. Disable SSO and gracefully stop calrs. Wait for shutdown
+> to finish so that sign-ins already in progress cannot change the mappings
+> during migration. Keep SSO disabled until you have migrated and verified
+> every account mapping.
 
 ### Keycloak setup
 
